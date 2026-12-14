@@ -501,36 +501,39 @@ function buildDeviceMesh(
   return device;
 }
 
+function createBookHalfShape(
+  w: number,
+  h: number,
+  outerR: number,
+  spineR: number,
+  side: 'left' | 'right'
+): THREE.Shape {
+  const shape = new THREE.Shape();
+  const hw = w / 2;
+  const hh = h / 2;
+  const rLeft = side === 'left' ? outerR : spineR;
+  const rRight = side === 'right' ? outerR : spineR;
+
+  shape.moveTo(-hw + rLeft, -hh);
+  shape.lineTo(hw - rRight, -hh);
+  shape.quadraticCurveTo(hw, -hh, hw, -hh + rRight);
+  shape.lineTo(hw, hh - rRight);
+  shape.quadraticCurveTo(hw, hh, hw - rRight, hh);
+  shape.lineTo(-hw + rLeft, hh);
+  shape.quadraticCurveTo(-hw, hh, -hw, hh - rLeft);
+  shape.lineTo(-hw, -hh + rLeft);
+  shape.quadraticCurveTo(-hw, -hh, -hw + rLeft, -hh);
+  return shape;
+}
+
 function createSplitHalfScreenGeometry(
   w: number,
   h: number,
-  r: number,
+  outerR: number,
   side: 'left' | 'right'
 ): THREE.ShapeGeometry {
-  const shape = new THREE.Shape();
-  const x = -w / 2;
-  const y = -h / 2;
-  const rad = Math.min(r, w / 2, h / 2);
-
-  if (side === 'left') {
-    shape.moveTo(x + rad, y);
-    shape.lineTo(x + w, y);
-    shape.lineTo(x + w, y + h);
-    shape.lineTo(x + rad, y + h);
-    shape.quadraticCurveTo(x, y + h, x, y + h - rad);
-    shape.lineTo(x, y + rad);
-    shape.quadraticCurveTo(x, y, x + rad, y);
-  } else {
-    shape.moveTo(x, y);
-    shape.lineTo(x + w - rad, y);
-    shape.quadraticCurveTo(x + w, y, x + w, y + rad);
-    shape.lineTo(x + w, y + h - rad);
-    shape.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
-    shape.lineTo(x, y + h);
-    shape.lineTo(x, y);
-  }
-
-  const geo = new THREE.ShapeGeometry(shape, 24);
+  const shape = createBookHalfShape(w, h, outerR, 0.02, side);
+  const geo = new THREE.ShapeGeometry(shape, 36);
   const pos = geo.attributes.position;
   const uv = geo.attributes.uv;
   for (let i = 0; i < pos.count; i++) {
@@ -543,42 +546,47 @@ function createSplitHalfScreenGeometry(
   return geo;
 }
 
+/**
+ * iPhone Duo — Official Apple proportions:
+ * Open: 164.6mm (W) x 117.8mm (H) x 5.2mm (D) -> ~1.40:1 landscape
+ * Horizontal pill dual-lens camera plateau on top-left back, outer 5.4" cover display on right back.
+ */
 function buildFoldableIphoneDuoMesh(
   frameHex: string,
   screenTexture: THREE.Texture,
   foldAngleDeg: number
 ): THREE.Group {
   const root = new THREE.Group();
-  const halfW = 1.92;
-  const h = 4.35;
-  const d = 0.14;
-  const bezel = 0.065;
+  const halfW = 2.63; // Total open width ~5.26
+  const h = 3.77; // Ratio 5.26 / 3.77 ≈ 1.40:1
+  const d = 0.145; // Ultra-thin 5.2mm profile
+  const bezel = 0.08;
 
   const frameMat = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color(frameHex),
-    metalness: 0.88,
-    roughness: 0.24,
+    metalness: 0.9,
+    roughness: 0.22,
     clearcoat: 0.2,
-    envMapIntensity: 1.35,
+    envMapIntensity: 1.4,
   });
   const backMat = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(frameHex).multiplyScalar(0.95),
-    metalness: 0.15,
+    color: new THREE.Color(frameHex).multiplyScalar(0.96),
+    metalness: 0.12,
     roughness: 0.42,
     clearcoat: 0.45,
     envMapIntensity: 1.1,
   });
   const bezelMat = new THREE.MeshPhysicalMaterial({
-    color: 0x0a0a0b,
+    color: 0x09090a,
     metalness: 0.1,
-    roughness: 0.08,
+    roughness: 0.07,
     clearcoat: 1.0,
-    envMapIntensity: 1.2,
+    envMapIntensity: 1.25,
   });
 
-  // Central hinge spine
+  // Central cylindrical titanium spine hinge
   const hinge = new THREE.Mesh(
-    new THREE.CylinderGeometry(d * 0.62, d * 0.62, h - 0.14, 24),
+    new THREE.CylinderGeometry(d * 0.65, d * 0.65, h - 0.06, 28),
     frameMat
   );
   hinge.position.set(0, 0, -0.01);
@@ -588,75 +596,137 @@ function buildFoldableIphoneDuoMesh(
 
   const makeHalf = (side: 'left' | 'right') => {
     const pivot = new THREE.Group();
-    const offset = side === 'left' ? -halfW / 2 - 0.015 : halfW / 2 + 0.015;
+    const offset = side === 'left' ? -halfW / 2 - 0.01 : halfW / 2 + 0.01;
     const inner = new THREE.Group();
     inner.position.x = offset;
 
-    // Half metallic frame
-    const bodyGeo = new THREE.ExtrudeGeometry(createRoundedRectShape(halfW, h, 0.26), {
-      depth: d,
-      bevelEnabled: true,
-      bevelThickness: 0.02,
-      bevelSize: 0.018,
-      bevelSegments: 4,
-      curveSegments: 20,
-    });
+    // Asymmetric book-style titanium frame (tight spine corner, sweeping outer corner)
+    const bodyGeo = new THREE.ExtrudeGeometry(
+      createBookHalfShape(halfW, h, 0.36, 0.04, side),
+      {
+        depth: d,
+        bevelEnabled: true,
+        bevelThickness: 0.018,
+        bevelSize: 0.016,
+        bevelSegments: 8,
+        curveSegments: 36,
+      }
+    );
     bodyGeo.translate(0, 0, -d / 2);
     inner.add(new THREE.Mesh(bodyGeo, frameMat));
 
-    // Inner bezel & half screen
-    const frontGeo = new THREE.ShapeGeometry(createRoundedRectShape(halfW - 0.02, h - 0.02, 0.24), 20);
+    // Inner uninterrupted 7.6" display bezel & screen (under-display FaceTime cam)
+    const frontGeo = new THREE.ShapeGeometry(
+      createBookHalfShape(halfW - 0.016, h - 0.016, 0.35, 0.03, side),
+      36
+    );
     const frontMesh = new THREE.Mesh(frontGeo, bezelMat);
-    frontMesh.position.z = d / 2 + 0.021;
+    frontMesh.position.z = d / 2 + 0.0185;
     inner.add(frontMesh);
 
     const screenGeo = createSplitHalfScreenGeometry(
-      halfW - bezel * 1.4,
-      h - bezel * 2,
-      0.2,
+      halfW - bezel,
+      h - bezel * 1.8,
+      0.29,
       side
     );
     const screenMesh = new THREE.Mesh(screenGeo, createScreenMaterial(screenTexture));
-    screenMesh.position.z = d / 2 + 0.023;
+    screenMesh.position.z = d / 2 + 0.02;
     inner.add(screenMesh);
 
-    // Back frosted glass
-    const backGeo = new THREE.ShapeGeometry(createRoundedRectShape(halfW - 0.03, h - 0.03, 0.24), 20);
-    const backMesh = new THREE.Mesh(backGeo, backMat);
-    backMesh.rotation.y = Math.PI;
-    backMesh.position.z = -d / 2 - 0.021;
-    inner.add(backMesh);
-
-    // Rear Pro Camera on left half back
     if (side === 'left') {
-      const bumpGeo = new THREE.ExtrudeGeometry(createRoundedRectShape(0.82, 0.82, 0.16), {
-        depth: 0.04,
-        bevelEnabled: true,
-        bevelThickness: 0.012,
-        bevelSize: 0.012,
-        bevelSegments: 3,
-      });
-      const bump = new THREE.Mesh(bumpGeo, backMat);
-      bump.rotation.y = Math.PI;
-      bump.position.set(-halfW / 2 + 0.56, h / 2 - 0.56, -d / 2 - 0.022);
-      inner.add(bump);
+      // Back frosted glass on left half
+      const backGeo = new THREE.ShapeGeometry(
+        createBookHalfShape(halfW - 0.016, h - 0.016, 0.35, 0.03, side),
+        36
+      );
+      const backMesh = new THREE.Mesh(backGeo, backMat);
+      backMesh.rotation.y = Math.PI;
+      backMesh.position.z = -d / 2 - 0.0185;
+      inner.add(backMesh);
 
-      const lensMat = new THREE.MeshPhysicalMaterial({
+      // Horizontal pill-shaped raised camera plateau (48MP Dual Fusion) at top-left back
+      const pillW = 1.42;
+      const pillH = 0.58;
+      const pillGeo = new THREE.ExtrudeGeometry(
+        createRoundedRectShape(pillW, pillH, 0.28),
+        {
+          depth: 0.045,
+          bevelEnabled: true,
+          bevelThickness: 0.014,
+          bevelSize: 0.014,
+          bevelSegments: 5,
+          curveSegments: 28,
+        }
+      );
+      const pill = new THREE.Mesh(pillGeo, backMat);
+      pill.rotation.y = Math.PI;
+      const px = -halfW / 2 + pillW / 2 + 0.22;
+      const py = h / 2 - pillH / 2 - 0.22;
+      pill.position.set(px, py, -d / 2 - 0.019);
+      inner.add(pill);
+
+      const ringMat = new THREE.MeshStandardMaterial({
+        color: new THREE.Color(frameHex).multiplyScalar(0.85),
+        metalness: 0.95,
+        roughness: 0.14,
+      });
+      const sapphireMat = new THREE.MeshPhysicalMaterial({
         color: 0x0b0f19,
         metalness: 0.2,
-        roughness: 0.05,
-        clearcoat: 1,
+        roughness: 0.04,
+        clearcoat: 1.0,
       });
-      for (const [lx, ly] of [
-        [0.18, 0.18],
-        [0.18, -0.18],
-        [-0.18, 0],
-      ]) {
-        const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.045, 24), lensMat);
-        lens.rotation.x = Math.PI / 2;
-        lens.position.set(-halfW / 2 + 0.56 + lx, h / 2 - 0.56 + ly, -d / 2 - 0.078);
-        inner.add(lens);
+
+      // Two side-by-side circular lenses
+      for (const lx of [0.36, -0.06]) {
+        const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.045, 28), ringMat);
+        ring.rotation.x = Math.PI / 2;
+        ring.position.set(px + lx, py, -d / 2 - 0.072);
+        inner.add(ring);
+
+        const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.145, 0.048, 28), sapphireMat);
+        glass.rotation.x = Math.PI / 2;
+        glass.position.set(px + lx, py, -d / 2 - 0.074);
+        inner.add(glass);
       }
+
+      // True Tone flash on the right of the lenses (in back view, -X from pill center)
+      const flash = new THREE.Mesh(
+        new THREE.CircleGeometry(0.065, 20),
+        new THREE.MeshStandardMaterial({ color: 0xf6e6c2, roughness: 0.3 })
+      );
+      flash.rotation.y = Math.PI;
+      flash.position.set(px - 0.44, py, -d / 2 - 0.079);
+      inner.add(flash);
+    } else {
+      // Right half back = 5.4" Outer Cover Display
+      const coverBezelGeo = new THREE.ShapeGeometry(
+        createBookHalfShape(halfW - 0.016, h - 0.016, 0.35, 0.03, side),
+        36
+      );
+      const coverBezel = new THREE.Mesh(coverBezelGeo, bezelMat);
+      coverBezel.rotation.y = Math.PI;
+      coverBezel.position.z = -d / 2 - 0.0185;
+      inner.add(coverBezel);
+
+      const coverScreenGeo = new THREE.ShapeGeometry(
+        createBookHalfShape(halfW - bezel * 1.4, h - bezel * 2, 0.29, 0.03, side),
+        36
+      );
+      const pos = coverScreenGeo.attributes.position;
+      const uv = coverScreenGeo.attributes.uv;
+      const cw = halfW - bezel * 1.4;
+      const ch = h - bezel * 2;
+      for (let i = 0; i < pos.count; i++) {
+        uv.setXY(i, (pos.getX(i) + cw / 2) / cw, (pos.getY(i) + ch / 2) / ch);
+      }
+      uv.needsUpdate = true;
+
+      const coverScreen = new THREE.Mesh(coverScreenGeo, createScreenMaterial(screenTexture));
+      coverScreen.rotation.y = Math.PI;
+      coverScreen.position.z = -d / 2 - 0.02;
+      inner.add(coverScreen);
     }
 
     pivot.add(inner);
@@ -669,97 +739,151 @@ function buildFoldableIphoneDuoMesh(
   return root;
 }
 
+/**
+ * Curved watch strap profile extruded across band width for realistic wrist-wrap silhouette
+ */
+function createCurvedStrapGeometry(
+  bandWidth: number,
+  thickness: number,
+  isTop: boolean
+): THREE.ExtrudeGeometry {
+  const shape = new THREE.Shape();
+  const sign = isTop ? 1 : -1;
+  // Side profile in (Z, Y) plane curving smoothly backward around an invisible wrist
+  const pts: Array<[number, number]> = [
+    [0, 0],
+    [0.05, 0.45 * sign],
+    [-0.18, 0.98 * sign],
+    [-0.65, 1.42 * sign],
+    [-1.25, 1.68 * sign],
+    [-1.25 - thickness * 0.3, 1.68 * sign - thickness * 0.95 * sign],
+    [-0.65, 1.42 * sign - thickness * sign],
+    [-0.18 - thickness * 0.7, 0.98 * sign - thickness * 0.5 * sign],
+    [-thickness, 0],
+  ];
+  shape.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) {
+    shape.lineTo(pts[i][0], pts[i][1]);
+  }
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: bandWidth,
+    bevelEnabled: true,
+    bevelThickness: 0.03,
+    bevelSize: 0.025,
+    bevelSegments: 4,
+    curveSegments: 24,
+  });
+  // Rotate so extrusion depth runs along X (band width) and profile lies in Y-Z
+  geo.translate(0, 0, -bandWidth / 2);
+  geo.rotateY(Math.PI / 2);
+  return geo;
+}
+
+/**
+ * Apple Watch — Official Series proportions (39.7mm x 46mm x 9.7mm) with curved wrist straps
+ */
 function buildAppleWatchMesh(frameHex: string, screenTexture: THREE.Texture): THREE.Group {
   const watch = new THREE.Group();
-  const w = 1.72;
-  const h = 2.08;
-  const d = 0.34;
+  const w = 1.98;
+  const h = 2.3;
+  const d = 0.36;
 
   const caseMat = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color(frameHex),
-    metalness: 0.88,
-    roughness: 0.22,
-    clearcoat: 0.25,
-    envMapIntensity: 1.4,
+    metalness: 0.9,
+    roughness: 0.2,
+    clearcoat: 0.3,
+    envMapIntensity: 1.45,
   });
   const glassMat = new THREE.MeshPhysicalMaterial({
-    color: 0x09090a,
+    color: 0x070708,
     metalness: 0.1,
-    roughness: 0.06,
+    roughness: 0.05,
     clearcoat: 1.0,
-    envMapIntensity: 1.3,
+    clearcoatRoughness: 0.04,
+    envMapIntensity: 1.4,
   });
-  const bandMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(frameHex).multiplyScalar(0.55),
-    roughness: 0.72,
-    metalness: 0.05,
+  const bandMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(frameHex).multiplyScalar(0.45),
+    roughness: 0.68,
+    metalness: 0.04,
+    clearcoat: 0.08,
   });
 
-  // Watch Titanium Case
-  const caseGeo = new THREE.ExtrudeGeometry(createRoundedRectShape(w, h, 0.42), {
+  // Rounded Pebble Watch Case
+  const caseGeo = new THREE.ExtrudeGeometry(createRoundedRectShape(w, h, 0.46), {
     depth: d,
     bevelEnabled: true,
-    bevelThickness: 0.045,
-    bevelSize: 0.04,
-    bevelSegments: 6,
-    curveSegments: 28,
+    bevelThickness: 0.085,
+    bevelSize: 0.075,
+    bevelSegments: 12,
+    curveSegments: 48,
   });
   caseGeo.translate(0, 0, -d / 2);
   watch.add(new THREE.Mesh(caseGeo, caseMat));
 
-  // Front Black Glass + Screen
+  // Front Curved Bezel Glass + OLED Screen
   const frontGlass = new THREE.Mesh(
-    new THREE.ShapeGeometry(createRoundedRectShape(w - 0.08, h - 0.08, 0.36), 24),
+    new THREE.ShapeGeometry(createRoundedRectShape(w - 0.06, h - 0.06, 0.4), 40),
     glassMat
   );
-  frontGlass.position.z = d / 2 + 0.046;
+  frontGlass.position.z = d / 2 + 0.086;
   watch.add(frontGlass);
 
-  const screenGeo = createNormalizedScreenGeometry(w - 0.22, h - 0.22, 0.3);
+  const screenGeo = createNormalizedScreenGeometry(w - 0.22, h - 0.22, 0.32);
   const screenMesh = new THREE.Mesh(screenGeo, createScreenMaterial(screenTexture));
-  screenMesh.position.z = d / 2 + 0.049;
+  screenMesh.position.z = d / 2 + 0.088;
   watch.add(screenMesh);
 
-  // Digital Crown + Side Button
-  const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.14, 24), caseMat);
-  crown.rotation.z = Math.PI / 2;
-  crown.position.set(w / 2 + 0.08, 0.36, 0.02);
-  watch.add(crown);
+  // Knurled Digital Crown with subtle orange accent ring + Flush Side Button
+  const crownGroup = new THREE.Group();
+  const crownBody = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.15, 28), caseMat);
+  crownBody.rotation.z = Math.PI / 2;
+  crownGroup.add(crownBody);
+  const crownRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.12, 0.018, 12, 24),
+    new THREE.MeshStandardMaterial({ color: 0xfa5414, roughness: 0.35 })
+  );
+  crownRing.rotation.y = Math.PI / 2;
+  crownRing.position.x = 0.076;
+  crownGroup.add(crownRing);
+  crownGroup.position.set(w / 2 + 0.095, 0.38, 0.02);
+  watch.add(crownGroup);
 
-  const sideBtn = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.44, 0.12), caseMat);
-  sideBtn.position.set(w / 2 + 0.05, -0.32, 0.02);
+  const sideBtn = new THREE.Mesh(
+    new THREE.ExtrudeGeometry(createRoundedRectShape(0.42, 0.11, 0.05), {
+      depth: 0.05,
+      bevelEnabled: true,
+      bevelThickness: 0.015,
+      bevelSize: 0.015,
+      bevelSegments: 3,
+    }),
+    caseMat
+  );
+  sideBtn.rotation.y = Math.PI / 2;
+  sideBtn.rotation.z = Math.PI / 2;
+  sideBtn.position.set(w / 2 + 0.065, -0.34, 0.02);
   watch.add(sideBtn);
 
   // Back Optical Heart-Rate Sensor Dome
   const sensorBack = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.46, 0.52, 0.06, 32),
+    new THREE.CylinderGeometry(0.48, 0.56, 0.07, 36),
     glassMat
   );
   sensorBack.rotation.x = Math.PI / 2;
-  sensorBack.position.z = -d / 2 - 0.055;
+  sensorBack.position.z = -d / 2 - 0.095;
   watch.add(sensorBack);
 
-  // Top & Bottom Watch Bands
-  const bandW = 1.06;
-  const bandH = 1.45;
-  const bandGeo = new THREE.ExtrudeGeometry(createRoundedRectShape(bandW, bandH, 0.18), {
-    depth: 0.12,
-    bevelEnabled: true,
-    bevelThickness: 0.02,
-    bevelSize: 0.02,
-    bevelSegments: 3,
-  });
-  bandGeo.translate(0, 0, -0.06);
+  // Curved Top & Bottom Sport Bands wrapping naturally around wrist
+  const topStrap = new THREE.Mesh(createCurvedStrapGeometry(1.16, 0.14, true), bandMat);
+  topStrap.position.set(0, h / 2 - 0.02, -0.04);
+  watch.add(topStrap);
 
-  const topBand = new THREE.Mesh(bandGeo, bandMat);
-  topBand.position.set(0, h / 2 + bandH / 2 - 0.06, -0.06);
-  topBand.rotation.x = 0.14;
-  watch.add(topBand);
-
-  const bottomBand = new THREE.Mesh(bandGeo, bandMat);
-  bottomBand.position.set(0, -h / 2 - bandH / 2 + 0.06, -0.06);
-  bottomBand.rotation.x = -0.14;
-  watch.add(bottomBand);
+  const bottomStrap = new THREE.Mesh(createCurvedStrapGeometry(1.16, 0.14, false), bandMat);
+  bottomStrap.position.set(0, -h / 2 + 0.02, -0.04);
+  watch.add(bottomStrap);
 
   return watch;
 }
@@ -954,9 +1078,9 @@ export const MockupStudio: React.FC = () => {
     if (deviceId === 'iphone-duo') {
       const duoSpec: DeviceSpec = {
         ...SINGLE_SPECS['iphone-16-pro'],
-        width: 3.84,
-        height: 4.35,
-        bezel: 0.07,
+        width: 5.26,
+        height: 3.77,
+        bezel: 0.08,
       };
       const tex = userImg1
         ? buildScreenTexture(userImg1, duoSpec, fitMode)
@@ -965,8 +1089,8 @@ export const MockupStudio: React.FC = () => {
     } else if (deviceId === 'apple-watch') {
       const watchSpec: DeviceSpec = {
         ...SINGLE_SPECS['iphone-16-pro'],
-        width: 1.72,
-        height: 2.08,
+        width: 1.98,
+        height: 2.3,
         bezel: 0.11,
       };
       const tex = userImg1
