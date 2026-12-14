@@ -40,9 +40,11 @@ export const MattingStudio: React.FC = () => {
   const srcRGBARef = useRef<Uint8ClampedArray | null>(null);
 
   const [rawMask, setRawMask] = useState<Uint8ClampedArray | null>(null);
+  const [hasMatted, setHasMatted] = useState<boolean>(false);
+  const [matteDurationMs, setMatteDurationMs] = useState<number | null>(null);
   const [history, setHistory] = useState<Uint8ClampedArray[]>([]);
   const [historyIdx, setHistoryIdx] = useState<number>(-1);
-  const [progress, setProgress] = useState<ModelProgress>({ status: 'idle', message: '请上传图片' });
+  const [progress, setProgress] = useState<ModelProgress>({ status: 'idle', message: '' });
 
   // Simplified 3-mode workflow
   const [mode, setMode] = useState<StudioMode>('auto');
@@ -104,58 +106,59 @@ export const MattingStudio: React.FC = () => {
 
   const runAutoMatte = useCallback(
     async (rgba: Uint8ClampedArray, w: number, h: number) => {
+      const startTime = performance.now();
       try {
         const mask = await aiMattingClient.runAutoMatte(rgba, w, h, setProgress);
+        const elapsed = Math.round(performance.now() - startTime);
         setSamPoints([]);
         setSamBox(null);
         setHistory([new Uint8ClampedArray(mask)]);
         setHistoryIdx(0);
         setRawMask(new Uint8ClampedArray(mask));
+        setHasMatted(true);
+        setMatteDurationMs(elapsed);
       } catch (err) {
         setProgress({
           status: 'error',
-          message: err instanceof Error ? err.message : '自动抠图失败',
+          message: err instanceof Error ? err.message : '抠图失败',
         });
       }
     },
     []
   );
 
-  const loadImageFile = useCallback(
-    (file: File) => {
-      const url = URL.createObjectURL(file);
-      const img = new Image();
-      img.onload = () => {
-        const maxSide = 1600;
-        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
-        const w = Math.max(1, Math.round(img.width * scale));
-        const h = Math.max(1, Math.round(img.height * scale));
+  const loadImageFile = useCallback((file: File) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const maxSide = 1600;
+      const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+      const w = Math.max(1, Math.round(img.width * scale));
+      const h = Math.max(1, Math.round(img.height * scale));
 
-        const off = document.createElement('canvas');
-        off.width = w;
-        off.height = h;
-        const ctx = off.getContext('2d')!;
-        ctx.drawImage(img, 0, 0, w, h);
-        const rgba = new Uint8ClampedArray(ctx.getImageData(0, 0, w, h).data);
+      const off = document.createElement('canvas');
+      off.width = w;
+      off.height = h;
+      const ctx = off.getContext('2d')!;
+      ctx.drawImage(img, 0, 0, w, h);
+      const rgba = new Uint8ClampedArray(ctx.getImageData(0, 0, w, h).data);
 
-        srcRGBARef.current = rgba;
-        const fullOpaque = new Uint8ClampedArray(w * h).fill(255);
-        setImgSize({ width: w, height: h });
-        setImageKey(`${file.name}-${file.size}-${Date.now()}`);
-        setHistory([fullOpaque]);
-        setHistoryIdx(0);
-        setRawMask(fullOpaque);
-        setSamPoints([]);
-        setSamBox(null);
-        URL.revokeObjectURL(url);
-
-        // Automatically start RMBG-1.4 right after upload!
-        void runAutoMatte(rgba, w, h);
-      };
-      img.src = url;
-    },
-    [runAutoMatte]
-  );
+      srcRGBARef.current = rgba;
+      const fullOpaque = new Uint8ClampedArray(w * h).fill(255);
+      setImgSize({ width: w, height: h });
+      setImageKey(`${file.name}-${file.size}-${Date.now()}`);
+      setHistory([fullOpaque]);
+      setHistoryIdx(0);
+      setRawMask(fullOpaque);
+      setHasMatted(false);
+      setMatteDurationMs(null);
+      setProgress({ status: 'idle', message: '' });
+      setSamPoints([]);
+      setSamBox(null);
+      URL.revokeObjectURL(url);
+    };
+    img.src = url;
+  }, []);
 
   // Support Ctrl+V / Cmd+V image paste
   useEffect(() => {
@@ -317,6 +320,7 @@ export const MattingStudio: React.FC = () => {
       );
       const combined = applyMaskBoolean(rawMask, samMask, samBooleanMode);
       pushMaskHistory(combined);
+      setHasMatted(true);
     } catch (err) {
       setProgress({
         status: 'error',
@@ -440,6 +444,7 @@ export const MattingStudio: React.FC = () => {
       isDrawingRef.current = false;
       lastDrawPosRef.current = null;
       pushMaskHistory(workingMaskRef.current);
+      setHasMatted(true);
       workingMaskRef.current = null;
     }
   };
@@ -512,10 +517,26 @@ export const MattingStudio: React.FC = () => {
                 }}
               />
             </label>
-            {(progress.status === 'loading' || progress.status === 'running' || progress.status === 'error') && (
-              <span className={`truncate max-w-[240px] ${progress.status === 'error' ? 'text-rose-400' : 'text-indigo-300'}`}>
-                {progress.message}
-              </span>
+            {imgSize && (
+              <>
+                {progress.status === 'loading' || progress.status === 'running' ? (
+                  <span className="px-2.5 py-1 rounded-full bg-indigo-500/20 text-indigo-300 font-medium animate-pulse">
+                    {progress.message} {typeof progress.progress === 'number' ? `${progress.progress}%` : ''}
+                  </span>
+                ) : progress.status === 'error' ? (
+                  <span className="px-2.5 py-1 rounded-full bg-rose-500/20 text-rose-300 font-medium truncate max-w-[240px]">
+                    {progress.message}
+                  </span>
+                ) : hasMatted ? (
+                  <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 font-medium">
+                    ✓ 已抠图{matteDurationMs !== null ? ` (${(matteDurationMs / 1000).toFixed(1)}s)` : ''}
+                  </span>
+                ) : (
+                  <span className="px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-300 font-medium">
+                    未抠图（原图）
+                  </span>
+                )}
+              </>
             )}
           </div>
 
@@ -670,16 +691,23 @@ export const MattingStudio: React.FC = () => {
               className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-xs font-semibold text-white flex items-center justify-center gap-1.5"
             >
               <Sparkles className="w-3.5 h-3.5" />
-              重新抠图
+              {progress.status === 'loading' || progress.status === 'running'
+                ? '抠图中...'
+                : hasMatted
+                  ? '重新抠图'
+                  : '一键抠图'}
             </button>
             <button
-              disabled={!imgSize}
+              disabled={!imgSize || !hasMatted}
               onClick={() => {
                 if (imgSize) {
                   pushMaskHistory(new Uint8ClampedArray(imgSize.width * imgSize.height).fill(255));
+                  setHasMatted(false);
+                  setMatteDurationMs(null);
+                  setProgress({ status: 'idle', message: '' });
                 }
               }}
-              className="w-full py-1.5 rounded-xl border border-neutral-800 text-xs text-neutral-400 hover:text-neutral-200 flex items-center justify-center gap-1.5"
+              className="w-full py-1.5 rounded-xl border border-neutral-800 text-xs text-neutral-400 hover:text-neutral-200 disabled:opacity-30 flex items-center justify-center gap-1.5"
             >
               <RotateCcw className="w-3 h-3" />
               还原原图
