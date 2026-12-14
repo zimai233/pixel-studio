@@ -165,18 +165,10 @@ function createRoundedRectShape(w: number, h: number, r: number): THREE.Shape {
   return shape;
 }
 
-function createScreenMaterial(screenTexture: THREE.Texture): THREE.MeshPhysicalMaterial {
-  return new THREE.MeshPhysicalMaterial({
+function createScreenMaterial(screenTexture: THREE.Texture): THREE.MeshBasicMaterial {
+  return new THREE.MeshBasicMaterial({
     map: screenTexture,
-    emissiveMap: screenTexture,
-    emissive: new THREE.Color(0xffffff),
-    emissiveIntensity: 0.78,
-    roughness: 0.08,
-    metalness: 0.02,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.04,
-    reflectivity: 0.9,
-    envMapIntensity: 1.15,
+    toneMapped: false,
   });
 }
 
@@ -185,9 +177,9 @@ function createContactShadowMesh(width: number): THREE.Mesh {
   canvas.width = 256;
   canvas.height = 256;
   const ctx = canvas.getContext('2d')!;
-  const grad = ctx.createRadialGradient(128, 128, 10, 128, 128, 124);
-  grad.addColorStop(0, 'rgba(24, 22, 20, 0.28)');
-  grad.addColorStop(0.55, 'rgba(24, 22, 20, 0.10)');
+  const grad = ctx.createRadialGradient(128, 128, 8, 128, 128, 124);
+  grad.addColorStop(0, 'rgba(24, 22, 20, 0.38)');
+  grad.addColorStop(0.5, 'rgba(24, 22, 20, 0.14)');
   grad.addColorStop(1, 'rgba(24, 22, 20, 0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 256, 256);
@@ -307,20 +299,44 @@ function createPlaceholderTexture(deviceName: string, hint: string): THREE.Canva
   canvas.height = 1440;
   const ctx = canvas.getContext('2d')!;
 
-  const grad = ctx.createLinearGradient(0, 0, 720, 1440);
-  grad.addColorStop(0, '#f3f0ec');
-  grad.addColorStop(1, '#dfd6c8');
-  ctx.fillStyle = grad;
+  // Rich dark editorial studio wallpaper
+  const bg = ctx.createLinearGradient(0, 0, 720, 1440);
+  bg.addColorStop(0, '#181412');
+  bg.addColorStop(0.5, '#261d17');
+  bg.addColorStop(1, '#12100e');
+  ctx.fillStyle = bg;
   ctx.fillRect(0, 0, 720, 1440);
 
-  ctx.fillStyle = '#645034';
-  ctx.font = '600 42px Inter, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText(deviceName, 360, 670);
+  // Warm ambient glow
+  const glow = ctx.createRadialGradient(360, 520, 40, 360, 520, 520);
+  glow.addColorStop(0, 'rgba(250, 84, 20, 0.42)');
+  glow.addColorStop(0.55, 'rgba(100, 80, 52, 0.22)');
+  glow.addColorStop(1, 'rgba(24, 20, 18, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, 720, 1440);
 
-  ctx.fillStyle = '#8b8175';
-  ctx.font = '400 26px Inter, sans-serif';
-  ctx.fillText(hint, 360, 730);
+  // Subtle lockscreen clock & glass card
+  ctx.fillStyle = 'rgba(243, 240, 236, 0.92)';
+  ctx.font = '600 132px Inter, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('09:41', 360, 340);
+
+  ctx.fillStyle = 'rgba(243, 240, 236, 0.65)';
+  ctx.font = '500 30px Inter, sans-serif';
+  ctx.fillText(deviceName, 360, 405);
+
+  // Glass prompt card
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(110, 960, 500, 130, 36);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#f3f0ec';
+  ctx.font = '500 28px Inter, sans-serif';
+  ctx.fillText(hint, 360, 1036);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -1146,8 +1162,8 @@ export const MockupStudio: React.FC = () => {
     scene.add(rimLight);
 
     // Subtle grounded contact shadow beneath the device
-    const shadowPlane = createContactShadowMesh(5.2);
-    shadowPlane.position.y = -2.85;
+    const shadowPlane = createContactShadowMesh(5.6);
+    shadowPlane.position.y = -2.42;
     scene.add(shadowPlane);
 
     const group = new THREE.Group();
