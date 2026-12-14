@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { FileDown, Scissors, Sparkles, Wrench } from 'lucide-react';
+import { FileDown, Scissors, Wrench } from 'lucide-react';
 import { CompressAndConvert } from './components/CompressAndConvert';
 import { MattingStudio } from './components/MattingStudio';
 import { QuickToolkit } from './components/QuickToolkit';
@@ -9,23 +9,25 @@ export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<StudioTab>('matting');
 
   return (
-    <div className="min-h-screen flex flex-col bg-neutral-950 text-neutral-100">
-      <header className="border-b border-neutral-800/80 bg-neutral-950/90 backdrop-blur sticky top-0 z-20">
-        <div className="max-w-[1600px] mx-auto px-4 h-13 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center">
-              <Sparkles className="w-4 h-4 text-white" />
-            </div>
-            <span className="text-sm font-bold tracking-tight text-white">Pixel Studio</span>
+    <div className="min-h-screen flex flex-col bg-[#f3f0ec] text-[#181614]">
+      <header className="border-b border-[#e2dacf] bg-[#f3f0ec]/90 backdrop-blur sticky top-0 z-20">
+        <div className="max-w-[1520px] mx-auto px-5 h-14 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2.5">
+            <span className="w-6 h-6 rounded-md bg-[#efebe6] border border-[#e2dacf] flex items-center justify-center text-[#f05a4a] font-bold text-sm shadow-2xs">
+              +
+            </span>
+            <span className="text-[15px] font-semibold tracking-tight text-[#181614]">
+              Pixel Studio
+            </span>
           </div>
 
-          <nav className="flex items-center gap-1 bg-neutral-900 p-1 rounded-xl border border-neutral-800">
+          <nav className="flex items-center gap-1 bg-[#efebe6] p-1 rounded-xl border border-[#e2dacf]">
             <button
               onClick={() => setActiveTab('matting')}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition ${
                 activeTab === 'matting'
-                  ? 'bg-indigo-600 text-white'
-                  : 'text-neutral-400 hover:text-neutral-200'
+                  ? 'bg-[#f3f0ec] text-[#645034] border border-[#e2dacf] shadow-2xs'
+                  : 'text-[#92897d] hover:text-[#545454]'
               }`}
             >
               <Scissors className="w-3.5 h-3.5" />
@@ -35,8 +37,8 @@ export const App: React.FC = () => {
               onClick={() => setActiveTab('compress')}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition ${
                 activeTab === 'compress'
-                  ? 'bg-indigo-600 text-white'
-                  : 'text-neutral-400 hover:text-neutral-200'
+                  ? 'bg-[#f3f0ec] text-[#645034] border border-[#e2dacf] shadow-2xs'
+                  : 'text-[#92897d] hover:text-[#545454]'
               }`}
             >
               <FileDown className="w-3.5 h-3.5" />
@@ -46,8 +48,8 @@ export const App: React.FC = () => {
               onClick={() => setActiveTab('toolkit')}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition ${
                 activeTab === 'toolkit'
-                  ? 'bg-indigo-600 text-white'
-                  : 'text-neutral-400 hover:text-neutral-200'
+                  ? 'bg-[#f3f0ec] text-[#645034] border border-[#e2dacf] shadow-2xs'
+                  : 'text-[#92897d] hover:text-[#545454]'
               }`}
             >
               <Wrench className="w-3.5 h-3.5" />
@@ -59,7 +61,7 @@ export const App: React.FC = () => {
         </div>
       </header>
 
-      <main className="flex-1 max-w-[1600px] w-full mx-auto p-4">
+      <main className="flex-1 max-w-[1520px] w-full mx-auto p-4 sm:p-5">
         <div className={activeTab === 'matting' ? 'block h-full' : 'hidden'}>
           <MattingStudio />
         </div>

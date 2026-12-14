@@ -47,12 +47,10 @@ export const QuickToolkit: React.FC = () => {
     ctx.drawImage(imgEl, -imgEl.width / 2, -imgEl.height / 2);
     ctx.restore();
 
-    // Composite mosaic strokes if any
     if (mosaicMaskCanvasRef.current) {
       ctx.drawImage(mosaicMaskCanvasRef.current, 0, 0, w, h);
     }
 
-    // Draw tiled watermark
     if (watermarkText.trim()) {
       ctx.save();
       ctx.globalAlpha = watermarkOpacity;
@@ -121,51 +119,51 @@ export const QuickToolkit: React.FC = () => {
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-full">
-      <div className="lg:col-span-4 bg-neutral-900/80 border border-neutral-800 rounded-2xl p-5 flex flex-col gap-5">
+      <div className="lg:col-span-4 bg-[#efebe6] border border-[#e2dacf] rounded-2xl p-5 flex flex-col gap-5 shadow-[0_1px_3px_rgba(0,0,0,0.06)]">
         <div>
-          <h2 className="text-base font-semibold text-white">旋转 / 翻转 / 水印 / 打码</h2>
+          <h2 className="text-base font-semibold text-[#181614]">旋转 / 翻转 / 水印 / 打码</h2>
         </div>
 
         <div className="grid grid-cols-3 gap-2">
           <button
             disabled={!imgEl}
             onClick={() => setRotation((r) => (r + 90) % 360)}
-            className="py-2 px-3 rounded-xl bg-neutral-950 border border-neutral-800 hover:border-neutral-700 text-xs flex items-center justify-center gap-1.5 disabled:opacity-40"
+            className="py-2 px-3 rounded-xl bg-[#f3f0ec] border border-[#e2dacf] hover:bg-[#e9e3db] text-xs text-[#181614] flex items-center justify-center gap-1.5 disabled:opacity-40 transition"
           >
-            <RotateCw className="w-3.5 h-3.5" /> 旋转90°
+            <RotateCw className="w-3.5 h-3.5 text-[#645034]" /> 旋转90°
           </button>
           <button
             disabled={!imgEl}
             onClick={() => setFlipH((v) => !v)}
-            className="py-2 px-3 rounded-xl bg-neutral-950 border border-neutral-800 hover:border-neutral-700 text-xs flex items-center justify-center gap-1.5 disabled:opacity-40"
+            className="py-2 px-3 rounded-xl bg-[#f3f0ec] border border-[#e2dacf] hover:bg-[#e9e3db] text-xs text-[#181614] flex items-center justify-center gap-1.5 disabled:opacity-40 transition"
           >
-            <FlipHorizontal className="w-3.5 h-3.5" /> 水平翻转
+            <FlipHorizontal className="w-3.5 h-3.5 text-[#645034]" /> 水平翻转
           </button>
           <button
             disabled={!imgEl}
             onClick={() => setFlipV((v) => !v)}
-            className="py-2 px-3 rounded-xl bg-neutral-950 border border-neutral-800 hover:border-neutral-700 text-xs flex items-center justify-center gap-1.5 disabled:opacity-40"
+            className="py-2 px-3 rounded-xl bg-[#f3f0ec] border border-[#e2dacf] hover:bg-[#e9e3db] text-xs text-[#181614] flex items-center justify-center gap-1.5 disabled:opacity-40 transition"
           >
-            <FlipVertical className="w-3.5 h-3.5" /> 垂直翻转
+            <FlipVertical className="w-3.5 h-3.5 text-[#645034]" /> 垂直翻转
           </button>
         </div>
 
-        <div className="border-t border-neutral-800 pt-4 space-y-3">
-          <label className="text-xs font-medium text-neutral-300 flex items-center gap-1.5">
-            <Stamp className="w-3.5 h-3.5 text-indigo-400" />
+        <div className="border-t border-[#e2dacf] pt-4 space-y-3">
+          <label className="text-xs font-medium text-[#545454] flex items-center gap-1.5">
+            <Stamp className="w-3.5 h-3.5 text-[#645034]" />
             平铺文字水印
           </label>
           <input
             type="text"
-            placeholder="输入水印文字，如：仅限内部使用"
+            placeholder="输入水印文字"
             value={watermarkText}
             onChange={(e) => setWatermarkText(e.target.value)}
-            className="w-full px-3 py-2 rounded-xl bg-neutral-950 border border-neutral-800 text-xs text-white focus:outline-none focus:border-indigo-500"
+            className="w-full px-3 py-2 rounded-xl bg-[#f3f0ec] border border-[#e2dacf] text-xs text-[#181614] placeholder:text-[#92897d] focus:outline-none focus:border-[#645034]"
           />
           <div>
-            <div className="flex justify-between text-xs text-neutral-400 mb-1">
+            <div className="flex justify-between text-xs text-[#545454] mb-1">
               <span>水印透明度</span>
-              <span>{Math.round(watermarkOpacity * 100)}%</span>
+              <span className="font-mono text-[#645034]">{Math.round(watermarkOpacity * 100)}%</span>
             </div>
             <input
               type="range"
@@ -174,19 +172,19 @@ export const QuickToolkit: React.FC = () => {
               step={0.05}
               value={watermarkOpacity}
               onChange={(e) => setWatermarkOpacity(Number(e.target.value))}
-              className="w-full accent-indigo-500"
+              className="w-full accent-[#645034]"
             />
           </div>
         </div>
 
-        <div className="border-t border-neutral-800 pt-4">
+        <div className="border-t border-[#e2dacf] pt-4">
           <button
             disabled={!imgEl}
             onClick={() => setMosaicMode((m) => !m)}
             className={`w-full py-2.5 rounded-xl border text-xs font-medium transition ${
               mosaicMode
-                ? 'bg-amber-500/20 border-amber-500 text-amber-200'
-                : 'bg-neutral-950 border-neutral-800 text-neutral-300'
+                ? 'bg-[#fa5414] border-[#c12d0b] text-white'
+                : 'bg-[#f3f0ec] border-[#e2dacf] text-[#545454] hover:bg-[#e9e3db]'
             }`}
           >
             {mosaicMode ? '马赛克画笔已开启 (在图上涂抹)' : '开启隐私马赛克画笔'}
@@ -196,18 +194,18 @@ export const QuickToolkit: React.FC = () => {
         <button
           disabled={!imgEl}
           onClick={handleDownload}
-          className="mt-auto w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-sm font-medium text-white flex items-center justify-center gap-2"
+          className="btn-tactile-dark mt-auto w-full py-2.5 px-4 rounded-xl disabled:opacity-40 text-sm font-medium flex items-center justify-center gap-2"
         >
           <Download className="w-4 h-4" />
-          导出编辑后图片
+          导出图片
         </button>
       </div>
 
-      <div className="lg:col-span-8 bg-neutral-900/60 border border-neutral-800 rounded-2xl p-4 flex items-center justify-center bg-checkerboard min-h-[460px]">
+      <div className="lg:col-span-8 bg-[#efebe6] border border-[#e2dacf] rounded-2xl p-4 flex items-center justify-center bg-checkerboard min-h-[460px] shadow-[0_1px_3px_rgba(0,0,0,0.06)]">
         {!imgEl ? (
-          <label className="cursor-pointer flex flex-col items-center justify-center p-10 border-2 border-dashed border-neutral-700 hover:border-indigo-500 rounded-2xl bg-neutral-950/70">
-            <Upload className="w-10 h-10 text-indigo-400 mb-3" />
-            <p className="text-sm text-neutral-200">点击上传图片进行旋转、水印或打码</p>
+          <label className="cursor-pointer flex flex-col items-center justify-center p-10 border border-dashed border-[#c9bfb2] hover:border-[#645034] rounded-xl bg-[#efebe6]/90 transition">
+            <Upload className="w-9 h-9 text-[#645034] mb-3" />
+            <p className="text-sm text-[#181614] font-medium">点击上传图片进行旋转、水印或打码</p>
             <input
               type="file"
               accept="image/*"
@@ -234,7 +232,7 @@ export const QuickToolkit: React.FC = () => {
             onMouseLeave={() => {
               isPaintingMosaicRef.current = false;
             }}
-            className={`max-w-full max-h-[68vh] object-contain rounded-lg shadow-2xl ${
+            className={`max-w-full max-h-[68vh] object-contain rounded-lg shadow-[0_8px_30px_rgba(24,22,20,0.12)] border border-[#e2dacf] ${
               mosaicMode ? 'cursor-crosshair' : ''
             }`}
           />
