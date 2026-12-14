@@ -34,22 +34,22 @@ const DEVICE_SPECS: Record<DeviceId, DeviceSpec> = {
     name: 'iPhone 16 Pro',
     tag: 'Apple',
     width: 2.15,
-    height: 4.44,
+    height: 4.5,
     depth: 0.24,
-    cornerRadius: 0.36,
-    bezel: 0.06,
-    screenCornerRadius: 0.3,
+    cornerRadius: 0.34,
+    bezel: 0.052,
+    screenCornerRadius: 0.29,
   },
   'android-flagship': {
     id: 'android-flagship',
     name: 'Android 旗舰',
     tag: 'Android',
     width: 2.2,
-    height: 4.6,
+    height: 4.62,
     depth: 0.23,
-    cornerRadius: 0.16,
-    bezel: 0.055,
-    screenCornerRadius: 0.11,
+    cornerRadius: 0.14,
+    bezel: 0.05,
+    screenCornerRadius: 0.1,
   },
 };
 
@@ -252,6 +252,91 @@ function createCameraLensAssembly(
   return lens;
 }
 
+/**
+ * Smooth rounded pill-shaped side button with chamfered bevels
+ */
+function createPillButton(
+  length: number,
+  thickness: number,
+  protrusion: number,
+  mat: THREE.Material
+): THREE.Mesh {
+  const shape = createRoundedRectShape(thickness, length, thickness * 0.48);
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: protrusion,
+    bevelEnabled: true,
+    bevelThickness: 0.006,
+    bevelSize: 0.006,
+    bevelSegments: 4,
+    curveSegments: 1,
+  });
+  geo.rotateY(Math.PI / 2);
+  geo.translate(-protrusion / 2, 0, 0);
+  return new THREE.Mesh(geo, mat);
+}
+
+/**
+ * Detailed bottom USB-C port (pill bezel + recessed cavity + inner tongue) + speaker holes
+ */
+function createBottomPortAssembly(isIphone: boolean, rimMat: THREE.Material): THREE.Group {
+  const grp = new THREE.Group();
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x0b0b0c, roughness: 0.8 });
+  const tongueMat = new THREE.MeshStandardMaterial({ color: 0x44423e, metalness: 0.7, roughness: 0.3 });
+
+  // Outer chamfered USB-C pill rim
+  const rimShape = createRoundedRectShape(0.32, 0.095, 0.046);
+  const rimGeo = new THREE.ExtrudeGeometry(rimShape, {
+    depth: 0.012,
+    bevelEnabled: true,
+    bevelThickness: 0.004,
+    bevelSize: 0.004,
+    bevelSegments: 3,
+    curveSegments: 1,
+  });
+  rimGeo.rotateX(Math.PI / 2);
+  grp.add(new THREE.Mesh(rimGeo, rimMat));
+
+  // Dark inner cavity
+  const cavityShape = createRoundedRectShape(0.28, 0.072, 0.035);
+  const cavityMesh = new THREE.Mesh(new THREE.ShapeGeometry(cavityShape, 1), darkMat);
+  cavityMesh.rotation.x = Math.PI / 2;
+  cavityMesh.position.y = -0.014;
+  grp.add(cavityMesh);
+
+  // Inner USB-C contact tongue
+  const tongue = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.008, 0.022), tongueMat);
+  tongue.position.y = -0.015;
+  grp.add(tongue);
+
+  // Flanking speaker holes
+  const holeGeo = new THREE.CylinderGeometry(0.016, 0.016, 0.006, 16);
+  const leftCount = isIphone ? 3 : 4;
+  const rightCount = isIphone ? 5 : 4;
+
+  for (let i = 0; i < leftCount; i++) {
+    const hole = new THREE.Mesh(holeGeo, darkMat);
+    hole.position.set(-0.36 - i * 0.068, -0.004, 0);
+    grp.add(hole);
+  }
+  for (let i = 0; i < rightCount; i++) {
+    const hole = new THREE.Mesh(holeGeo, darkMat);
+    hole.position.set(0.36 + i * 0.068, -0.004, 0);
+    grp.add(hole);
+  }
+
+  if (isIphone) {
+    // Two tiny pentalobe screws flanking USB-C
+    const screwGeo = new THREE.CylinderGeometry(0.014, 0.014, 0.004, 16);
+    for (const sx of [-0.23, 0.23]) {
+      const screw = new THREE.Mesh(screwGeo, tongueMat);
+      screw.position.set(sx, -0.003, 0);
+      grp.add(screw);
+    }
+  }
+
+  return grp;
+}
+
 function buildPhoneMesh(
   spec: DeviceSpec,
   frameHex: string,
@@ -329,48 +414,61 @@ function buildPhoneMesh(
     device.add(band);
   }
 
-  // Physical Side Buttons
+  // Physical Pill-Shaped Side Buttons
   if (isIphone) {
     // Right: Power + Camera Control
-    const powerBtn = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.48, 0.046), frameMat);
-    powerBtn.position.set(spec.width / 2 + bevelS + 0.008, 0.46, 0);
+    const powerBtn = createPillButton(0.48, 0.052, 0.024, frameMat);
+    powerBtn.position.set(spec.width / 2 + bevelS, 0.56, 0);
     device.add(powerBtn);
 
-    const camCtrl = new THREE.Mesh(
-      new THREE.BoxGeometry(0.018, 0.3, 0.042),
-      new THREE.MeshStandardMaterial({ color: 0x3a3835, metalness: 0.6, roughness: 0.3 })
+    const camCtrl = createPillButton(
+      0.32,
+      0.048,
+      0.008,
+      new THREE.MeshStandardMaterial({ color: 0x3b3834, metalness: 0.65, roughness: 0.28 })
     );
-    camCtrl.position.set(spec.width / 2 + bevelS + 0.002, -0.78, 0);
+    camCtrl.position.set(spec.width / 2 + bevelS - 0.002, -0.78, 0);
     device.add(camCtrl);
 
-    // Left: Action + Vol Up + Vol Down
-    const actionBtn = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.17, 0.046), frameMat);
-    actionBtn.position.set(-spec.width / 2 - bevelS - 0.008, 1.14, 0);
+    // Left: Action + Vol Up + Vol Down + SIM Tray outline
+    const actionBtn = createPillButton(0.17, 0.052, 0.024, frameMat);
+    actionBtn.position.set(-spec.width / 2 - bevelS, 1.24, 0);
     device.add(actionBtn);
 
-    const volUp = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.34, 0.046), frameMat);
-    volUp.position.set(-spec.width / 2 - bevelS - 0.008, 0.74, 0);
+    const volUp = createPillButton(0.34, 0.052, 0.024, frameMat);
+    volUp.position.set(-spec.width / 2 - bevelS, 0.8, 0);
     device.add(volUp);
 
-    const volDown = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.34, 0.046), frameMat);
-    volDown.position.set(-spec.width / 2 - bevelS - 0.008, 0.3, 0);
+    const volDown = createPillButton(0.34, 0.052, 0.024, frameMat);
+    volDown.position.set(-spec.width / 2 - bevelS, 0.36, 0);
     device.add(volDown);
+
+    const simTray = createPillButton(0.46, 0.056, 0.004, bandMat);
+    simTray.position.set(-spec.width / 2 - bevelS - 0.001, -0.65, 0);
+    device.add(simTray);
   } else {
     // Android: Volume Rocker + Power on right
-    const volRocker = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.68, 0.046), frameMat);
-    volRocker.position.set(spec.width / 2 + bevelS + 0.008, 0.85, 0);
+    const volRocker = createPillButton(0.68, 0.05, 0.024, frameMat);
+    volRocker.position.set(spec.width / 2 + bevelS, 0.85, 0);
     device.add(volRocker);
 
-    const powerBtn = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.34, 0.046), frameMat);
-    powerBtn.position.set(spec.width / 2 + bevelS + 0.008, 0.18, 0);
+    const powerBtn = createPillButton(0.34, 0.05, 0.024, frameMat);
+    powerBtn.position.set(spec.width / 2 + bevelS, 0.18, 0);
     device.add(powerBtn);
   }
 
-  // Bottom USB-C port & speaker holes
-  const portMat = new THREE.MeshStandardMaterial({ color: 0x121212, roughness: 0.7 });
-  const usbc = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.022, 0.085), portMat);
-  usbc.position.set(0, -spec.height / 2 - bevelS - 0.002, 0);
-  device.add(usbc);
+  // Bottom USB-C Port & Speaker Grilles
+  const bottomAssembly = createBottomPortAssembly(isIphone, frameMat);
+  bottomAssembly.position.set(0, -spec.height / 2 - bevelS + 0.002, 0);
+  device.add(bottomAssembly);
+
+  // Top Earpiece Speaker Slit
+  const earpiece = new THREE.Mesh(
+    new THREE.ShapeGeometry(createRoundedRectShape(0.36, 0.016, 0.008), 1),
+    new THREE.MeshBasicMaterial({ color: 0x050506 })
+  );
+  earpiece.position.set(0, spec.height / 2 - spec.bezel * 0.52, spec.depth / 2 + bevelT + 0.0025);
+  device.add(earpiece);
 
   // 2. Flush Front OLED Bezel & Crisp Screen
   const frontZ = spec.depth / 2 + bevelT + 0.001;
