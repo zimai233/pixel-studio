@@ -711,11 +711,28 @@ export const MockupStudio: React.FC = () => {
         });
         setImgRect(computePresetRect(img, 'cover'));
         setFitMode('cover');
+        setImgScale(1);
+        setImgOffsetX(0);
+        setImgOffsetY(0);
       };
       img.src = url;
     },
     [computePresetRect]
   );
+
+  // Unified effective rect shared identically by both 2D Flat Editor and 3D Screen Texture
+  const effectiveRect = React.useMemo(() => {
+    const cx = imgRect.x + imgRect.w / 2 + imgOffsetX / 100;
+    const cy = imgRect.y + imgRect.h / 2 + imgOffsetY / 100;
+    const w = imgRect.w * imgScale;
+    const h = imgRect.h * imgScale;
+    return {
+      x: cx - w / 2,
+      y: cy - h / 2,
+      w,
+      h,
+    };
+  }, [imgRect, imgScale, imgOffsetX, imgOffsetY]);
 
   const buildScreenTexture = useCallback(
     (
@@ -748,11 +765,10 @@ export const MockupStudio: React.FC = () => {
           }
         }
       } else {
-        // Draw using exact normalized imgRect (edited in 2D Flat Editor or preset)
-        const dx = (imgRect.x + imgOffsetX / 100) * targetW;
-        const dy = (imgRect.y + imgOffsetY / 100) * targetH;
-        const dw = imgRect.w * imgScale * targetW;
-        const dh = imgRect.h * imgScale * targetH;
+        const dx = effectiveRect.x * targetW;
+        const dy = effectiveRect.y * targetH;
+        const dw = effectiveRect.w * targetW;
+        const dh = effectiveRect.h * targetH;
         ctx.drawImage(img, dx, dy, dw, dh);
       }
 
@@ -761,7 +777,7 @@ export const MockupStudio: React.FC = () => {
       tex.anisotropy = 8;
       return tex;
     },
-    [imgRect, imgScale, imgOffsetX, imgOffsetY]
+    [effectiveRect, imgScale, imgOffsetX, imgOffsetY]
   );
 
   useEffect(() => {
@@ -1351,6 +1367,9 @@ export const MockupStudio: React.FC = () => {
               <button
                 onClick={() => {
                   setImgRect({ x: 0, y: 0, w: 1, h: 1 });
+                  setImgScale(1);
+                  setImgOffsetX(0);
+                  setImgOffsetY(0);
                   setFitMode('stretch');
                 }}
                 className="px-2.5 py-1.5 rounded-lg border border-[#e2dacf] bg-[#f3f0ec] hover:bg-[#e9e3db] text-xs text-[#545454]"
@@ -1362,6 +1381,9 @@ export const MockupStudio: React.FC = () => {
                   <button
                     onClick={() => {
                       setImgRect(computePresetRect(userImg, 'cover'));
+                      setImgScale(1);
+                      setImgOffsetX(0);
+                      setImgOffsetY(0);
                       setFitMode('cover');
                     }}
                     className="px-2.5 py-1.5 rounded-lg border border-[#e2dacf] bg-[#f3f0ec] hover:bg-[#e9e3db] text-xs text-[#545454]"
@@ -1371,6 +1393,9 @@ export const MockupStudio: React.FC = () => {
                   <button
                     onClick={() => {
                       setImgRect(computePresetRect(userImg, 'contain'));
+                      setImgScale(1);
+                      setImgOffsetX(0);
+                      setImgOffsetY(0);
                       setFitMode('contain');
                     }}
                     className="px-2.5 py-1.5 rounded-lg border border-[#e2dacf] bg-[#f3f0ec] hover:bg-[#e9e3db] text-xs text-[#545454]"
@@ -1403,10 +1428,10 @@ export const MockupStudio: React.FC = () => {
               {userImgUrl && (
                 <div
                   style={{
-                    left: `${imgRect.x * 100}%`,
-                    top: `${imgRect.y * 100}%`,
-                    width: `${imgRect.w * 100}%`,
-                    height: `${imgRect.h * 100}%`,
+                    left: `${effectiveRect.x * 100}%`,
+                    top: `${effectiveRect.y * 100}%`,
+                    width: `${effectiveRect.w * 100}%`,
+                    height: `${effectiveRect.h * 100}%`,
                   }}
                   className="pointer-events-none absolute opacity-30"
                 >
@@ -1429,10 +1454,10 @@ export const MockupStudio: React.FC = () => {
                 {userImgUrl ? (
                   <div
                     style={{
-                      left: `${imgRect.x * 100}%`,
-                      top: `${imgRect.y * 100}%`,
-                      width: `${imgRect.w * 100}%`,
-                      height: `${imgRect.h * 100}%`,
+                      left: `${effectiveRect.x * 100}%`,
+                      top: `${effectiveRect.y * 100}%`,
+                      width: `${effectiveRect.w * 100}%`,
+                      height: `${effectiveRect.h * 100}%`,
                     }}
                     className="pointer-events-none absolute"
                   >
@@ -1483,10 +1508,10 @@ export const MockupStudio: React.FC = () => {
               {userImgUrl && (
                 <div
                   style={{
-                    left: `${imgRect.x * 100}%`,
-                    top: `${imgRect.y * 100}%`,
-                    width: `${imgRect.w * 100}%`,
-                    height: `${imgRect.h * 100}%`,
+                    left: `${effectiveRect.x * 100}%`,
+                    top: `${effectiveRect.y * 100}%`,
+                    width: `${effectiveRect.w * 100}%`,
+                    height: `${effectiveRect.h * 100}%`,
                   }}
                   onPointerDown={(e) => {
                     e.stopPropagation();
