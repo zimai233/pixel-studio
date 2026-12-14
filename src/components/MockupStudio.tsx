@@ -894,7 +894,10 @@ export const MockupStudio: React.FC = () => {
   const [frameColor, setFrameColor] = useState<string>('#aca499');
   const [bgId, setBgId] = useState<string>('paper');
   const [customBg, setCustomBg] = useState<string>('#e9e3db');
-  const [fitMode, setFitMode] = useState<'cover' | 'contain'>('cover');
+  const [fitMode, setFitMode] = useState<'cover' | 'stretch' | 'contain' | 'tile'>('cover');
+  const [imgScale, setImgScale] = useState<number>(1);
+  const [imgOffsetX, setImgOffsetX] = useState<number>(0);
+  const [imgOffsetY, setImgOffsetY] = useState<number>(0);
   const [userImg1, setUserImg1] = useState<HTMLImageElement | null>(null);
   const [userImg2, setUserImg2] = useState<HTMLImageElement | null>(null);
 
@@ -930,7 +933,11 @@ export const MockupStudio: React.FC = () => {
   }, []);
 
   const buildScreenTexture = useCallback(
-    (img: HTMLImageElement, spec: DeviceSpec, mode: 'cover' | 'contain'): THREE.CanvasTexture => {
+    (
+      img: HTMLImageElement,
+      spec: DeviceSpec,
+      mode: 'cover' | 'stretch' | 'contain' | 'tile'
+    ): THREE.CanvasTexture => {
       const screenW = spec.width - spec.bezel * 2;
       const screenH =
         spec.cutout === 'classic' ? spec.height - spec.bezel * 3.6 : spec.height - spec.bezel * 2;
@@ -944,20 +951,40 @@ export const MockupStudio: React.FC = () => {
       ctx.fillStyle = '#181614';
       ctx.fillRect(0, 0, targetW, targetH);
 
-      const scale =
-        mode === 'cover'
-          ? Math.max(targetW / img.width, targetH / img.height)
-          : Math.min(targetW / img.width, targetH / img.height);
-      const dw = img.width * scale;
-      const dh = img.height * scale;
-      ctx.drawImage(img, (targetW - dw) / 2, (targetH - dh) / 2, dw, dh);
+      const ox = (imgOffsetX / 100) * targetW;
+      const oy = (imgOffsetY / 100) * targetH;
+
+      if (mode === 'stretch') {
+        const dw = targetW * imgScale;
+        const dh = targetH * imgScale;
+        ctx.drawImage(img, (targetW - dw) / 2 + ox, (targetH - dh) / 2 + oy, dw, dh);
+      } else if (mode === 'tile') {
+        const tileW = Math.max(32, Math.round((targetW / 2) * imgScale));
+        const tileH = Math.max(32, Math.round(tileW * (img.height / img.width)));
+        const startX = ((ox % tileW) - tileW) % tileW;
+        const startY = ((oy % tileH) - tileH) % tileH;
+        for (let y = startY; y < targetH; y += tileH) {
+          for (let x = startX; x < targetW; x += tileW) {
+            ctx.drawImage(img, x, y, tileW, tileH);
+          }
+        }
+      } else {
+        const baseScale =
+          mode === 'cover'
+            ? Math.max(targetW / img.width, targetH / img.height)
+            : Math.min(targetW / img.width, targetH / img.height);
+        const s = baseScale * imgScale;
+        const dw = img.width * s;
+        const dh = img.height * s;
+        ctx.drawImage(img, (targetW - dw) / 2 + ox, (targetH - dh) / 2 + oy, dw, dh);
+      }
 
       const tex = new THREE.CanvasTexture(canvas);
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = 8;
       return tex;
     },
-    []
+    [imgScale, imgOffsetX, imgOffsetY]
   );
 
   useEffect(() => {
@@ -1431,29 +1458,91 @@ export const MockupStudio: React.FC = () => {
           </div>
         </div>
 
-        <div className="border-t border-[#e2dacf] pt-3">
-          <h3 className="text-xs font-semibold text-[#545454] mb-2">画面填充方式</h3>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              onClick={() => setFitMode('cover')}
-              className={`py-1.5 rounded-lg text-xs border transition ${
-                fitMode === 'cover'
-                  ? 'border-[#645034] bg-[#f3f0ec] text-[#181614] font-medium'
-                  : 'border-[#e2dacf] bg-[#f3f0ec]/60 text-[#545454]'
-              }`}
-            >
-              铺满屏幕
-            </button>
-            <button
-              onClick={() => setFitMode('contain')}
-              className={`py-1.5 rounded-lg text-xs border transition ${
-                fitMode === 'contain'
-                  ? 'border-[#645034] bg-[#f3f0ec] text-[#181614] font-medium'
-                  : 'border-[#e2dacf] bg-[#f3f0ec]/60 text-[#545454]'
-              }`}
-            >
-              完整适应
-            </button>
+        <div className="border-t border-[#e2dacf] pt-3 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-semibold text-[#545454]">屏幕内容填充</h3>
+            {(imgScale !== 1 || imgOffsetX !== 0 || imgOffsetY !== 0) && (
+              <button
+                onClick={() => {
+                  setImgScale(1);
+                  setImgOffsetX(0);
+                  setImgOffsetY(0);
+                }}
+                className="text-[11px] text-[#645034] hover:underline"
+              >
+                重置位置
+              </button>
+            )}
+          </div>
+          <div className="grid grid-cols-2 gap-1.5">
+            {(
+              [
+                { id: 'cover', label: '等比铺满' },
+                { id: 'stretch', label: '拉伸铺满' },
+                { id: 'contain', label: '等比完整' },
+                { id: 'tile', label: '平铺重复' },
+              ] as const
+            ).map((m) => (
+              <button
+                key={m.id}
+                onClick={() => setFitMode(m.id)}
+                className={`py-1.5 rounded-lg text-xs border transition ${
+                  fitMode === m.id
+                    ? 'border-[#645034] bg-[#f3f0ec] text-[#181614] font-medium'
+                    : 'border-[#e2dacf] bg-[#f3f0ec]/60 text-[#545454] hover:bg-[#e9e3db]'
+                }`}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="space-y-2 pt-1">
+            <div>
+              <div className="flex justify-between text-[11px] text-[#545454] mb-0.5">
+                <span>画面缩放</span>
+                <span className="font-mono text-[#645034]">{Math.round(imgScale * 100)}%</span>
+              </div>
+              <input
+                type="range"
+                min={0.5}
+                max={2}
+                step={0.05}
+                value={imgScale}
+                onChange={(e) => setImgScale(Number(e.target.value))}
+                className="w-full accent-[#645034]"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <div className="flex justify-between text-[11px] text-[#545454] mb-0.5">
+                  <span>左右</span>
+                  <span className="font-mono text-[#645034]">{imgOffsetX}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={-50}
+                  max={50}
+                  value={imgOffsetX}
+                  onChange={(e) => setImgOffsetX(Number(e.target.value))}
+                  className="w-full accent-[#645034]"
+                />
+              </div>
+              <div>
+                <div className="flex justify-between text-[11px] text-[#545454] mb-0.5">
+                  <span>上下</span>
+                  <span className="font-mono text-[#645034]">{imgOffsetY}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={-50}
+                  max={50}
+                  value={imgOffsetY}
+                  onChange={(e) => setImgOffsetY(Number(e.target.value))}
+                  className="w-full accent-[#645034]"
+                />
+              </div>
+            </div>
           </div>
         </div>
 
