@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { Download, Layers, Maximize2, RotateCcw, Smartphone, Tablet, Upload, Watch, X, ZoomIn, ZoomOut } from 'lucide-react';
 
 type DeviceId =
@@ -213,6 +214,91 @@ function createNormalizedScreenGeometry(w: number, h: number, r: number): THREE.
   }
   uv.needsUpdate = true;
   return geo;
+}
+
+const gltfLoader = new GLTFLoader();
+const gltfCache = new Map<string, THREE.Group>();
+
+async function loadNormalizedGltf(
+  url: string,
+  targetHeight: number,
+  screenNodeNames: string[],
+  screenTexture: THREE.Texture,
+  frameHex?: string
+): Promise<THREE.Group> {
+  let base = gltfCache.get(url);
+  if (!base) {
+    const gltf = await gltfLoader.loadAsync(url);
+    base = gltf.scene;
+    gltfCache.set(url, base);
+  }
+
+  const clone = base.clone(true);
+  const screenNames = new Set(screenNodeNames.map((n) => n.toLowerCase()));
+  let foundScreen = false;
+
+  clone.traverse((child) => {
+    if (!(child instanceof THREE.Mesh)) return;
+    const nodeName = child.name.toLowerCase();
+    if (screenNames.has(nodeName)) {
+      const screenMat = createScreenMaterial(screenTexture);
+      child.material = Array.isArray(child.material)
+        ? child.material.map(() => screenMat)
+        : screenMat;
+      foundScreen = true;
+    } else if (frameHex) {
+      // Optionally tint metallic frame materials subtly while preserving dark glass/lenses
+      const mats = Array.isArray(child.material) ? child.material : [child.material];
+      const nextMats = mats.map((m) => {
+        if (m instanceof THREE.MeshStandardMaterial) {
+          const c = m.clone();
+          if (c.metalness > 0.4 && c.color.r + c.color.g + c.color.b > 0.35) {
+            c.color.set(frameHex);
+          }
+          return c;
+        }
+        return m;
+      });
+      child.material = Array.isArray(child.material) ? nextMats : nextMats[0];
+    }
+  });
+
+  if (!foundScreen) {
+    let bestMesh: THREE.Mesh | null = null;
+    let bestScore = 0;
+    clone.traverse((child) => {
+      if (!(child instanceof THREE.Mesh)) return;
+      child.geometry.computeBoundingBox();
+      const box = child.geometry.boundingBox;
+      if (!box) return;
+      const size = new THREE.Vector3();
+      box.getSize(size);
+      const area = size.x * size.y + size.x * size.z + size.y * size.z;
+      if (area > bestScore) {
+        bestScore = area;
+        bestMesh = child;
+      }
+    });
+    if (bestMesh) {
+      const m = bestMesh as THREE.Mesh;
+      const screenMat = createScreenMaterial(screenTexture);
+      m.material = Array.isArray(m.material) ? m.material.map(() => screenMat) : screenMat;
+    }
+  }
+
+  // Normalize scale and center at (0, 0, 0)
+  const box = new THREE.Box3().setFromObject(clone);
+  const size = new THREE.Vector3();
+  const center = new THREE.Vector3();
+  box.getSize(size);
+  box.getCenter(center);
+
+  const scale = targetHeight / Math.max(0.001, size.y);
+  const wrapper = new THREE.Group();
+  clone.position.set(-center.x * scale, -center.y * scale, -center.z * scale);
+  clone.scale.setScalar(scale);
+  wrapper.add(clone);
+  return wrapper;
 }
 
 function createPlaceholderTexture(deviceName: string, hint: string): THREE.CanvasTexture {
@@ -1098,88 +1184,200 @@ export const MockupStudio: React.FC = () => {
     const root = rootGroupRef.current;
     if (!root) return;
 
-    while (root.children.length > 0) {
-      root.remove(root.children[0]);
-    }
+    let cancelled = false;
 
-    if (deviceId === 'iphone-duo') {
-      const duoSpec: DeviceSpec = {
-        ...SINGLE_SPECS['iphone-16-pro'],
-        width: 5.26,
-        height: 3.77,
-        bezel: 0.08,
-      };
-      const tex = userImg1
-        ? buildScreenTexture(userImg1, duoSpec, fitMode)
-        : createPlaceholderTexture('iPhone Duo', '上传折叠屏界面截图');
-      root.add(buildFoldableIphoneDuoMesh(frameColor, tex, foldAngle));
-    } else if (deviceId === 'apple-watch') {
-      const watchSpec: DeviceSpec = {
-        ...SINGLE_SPECS['iphone-16-pro'],
-        width: 1.98,
-        height: 2.3,
-        bezel: 0.11,
-      };
-      const tex = userImg1
-        ? buildScreenTexture(userImg1, watchSpec, fitMode)
-        : createPlaceholderTexture('Apple Watch', '上传表盘 / App 截图');
-      root.add(buildAppleWatchMesh(frameColor, tex));
-    } else if (deviceId === 'dual-iphones') {
-      const spec = SINGLE_SPECS['iphone-16-pro'];
-      const tex1 = userImg1
-        ? buildScreenTexture(userImg1, spec, fitMode)
-        : createPlaceholderTexture('主屏界面', '上传主屏幕截图');
-      const tex2 = (userImg2 ?? userImg1)
-        ? buildScreenTexture((userImg2 ?? userImg1)!, spec, fitMode)
-        : createPlaceholderTexture('副屏界面', '上传副屏幕截图');
+    const clearRoot = () => {
+      while (root.children.length > 0) {
+        root.remove(root.children[0]);
+      }
+    };
 
-      const leftPhone = buildDeviceMesh(spec, frameColor, tex1);
-      leftPhone.position.set(-1.15, -0.15, 0.35);
-      leftPhone.rotation.set(-0.04, 0.24, 0.06);
-      root.add(leftPhone);
+    const setupScene = async () => {
+      if (deviceId === 'iphone-16-pro' || deviceId === 'iphone-15') {
+        const spec = SINGLE_SPECS[deviceId];
+        const tex = userImg1
+          ? buildScreenTexture(userImg1, spec, fitMode)
+          : createPlaceholderTexture(spec.name, '上传你的界面截图');
+        try {
+          const glbModel = await loadNormalizedGltf(
+            './models/iphone-15-pro.glb',
+            4.42,
+            ['front', 'screen', 'display', 'glass'],
+            tex,
+            frameColor
+          );
+          if (cancelled) return;
+          clearRoot();
+          root.add(glbModel);
+        } catch {
+          if (cancelled) return;
+          clearRoot();
+          root.add(buildDeviceMesh(spec, frameColor, tex));
+        }
+      } else if (deviceId === 'ipad-pro') {
+        const spec = SINGLE_SPECS['ipad-pro'];
+        const tex = userImg1
+          ? buildScreenTexture(userImg1, spec, fitMode)
+          : createPlaceholderTexture(spec.name, '上传你的界面截图');
+        try {
+          const glbModel = await loadNormalizedGltf(
+            './models/ipad-pro.glb',
+            5.35,
+            ['front', 'screen', 'display'],
+            tex,
+            frameColor
+          );
+          if (cancelled) return;
+          clearRoot();
+          root.add(glbModel);
+        } catch {
+          if (cancelled) return;
+          clearRoot();
+          root.add(buildDeviceMesh(spec, frameColor, tex));
+        }
+      } else if (deviceId === 'dual-iphones') {
+        const spec = SINGLE_SPECS['iphone-16-pro'];
+        const tex1 = userImg1
+          ? buildScreenTexture(userImg1, spec, fitMode)
+          : createPlaceholderTexture('主屏界面', '上传主屏幕截图');
+        const tex2 = (userImg2 ?? userImg1)
+          ? buildScreenTexture((userImg2 ?? userImg1)!, spec, fitMode)
+          : createPlaceholderTexture('副屏界面', '上传副屏幕截图');
 
-      const rightPhone = buildDeviceMesh(spec, frameColor, tex2);
-      rightPhone.position.set(1.15, 0.18, -0.35);
-      rightPhone.rotation.set(0.04, -0.24, -0.05);
-      root.add(rightPhone);
-    } else if (deviceId === 'iphone-ipad-combo') {
-      const padSpec = SINGLE_SPECS['ipad-pro'];
-      const phoneSpec = SINGLE_SPECS['iphone-16-pro'];
-      const padTex = (userImg2 ?? userImg1)
-        ? buildScreenTexture((userImg2 ?? userImg1)!, padSpec, fitMode)
-        : createPlaceholderTexture('iPad Pro', '上传平板端界面');
-      const phoneTex = userImg1
-        ? buildScreenTexture(userImg1, phoneSpec, fitMode)
-        : createPlaceholderTexture('iPhone 16 Pro', '上传手机端界面');
+        try {
+          const [leftPhone, rightPhone] = await Promise.all([
+            loadNormalizedGltf(
+              './models/iphone-15-pro.glb',
+              4.35,
+              ['front', 'screen', 'display', 'glass'],
+              tex1,
+              frameColor
+            ),
+            loadNormalizedGltf(
+              './models/iphone-15-pro.glb',
+              4.35,
+              ['front', 'screen', 'display', 'glass'],
+              tex2,
+              frameColor
+            ),
+          ]);
+          if (cancelled) return;
+          clearRoot();
+          leftPhone.position.set(-1.18, -0.15, 0.35);
+          leftPhone.rotation.set(-0.04, 0.24, 0.06);
+          rightPhone.position.set(1.18, 0.18, -0.35);
+          rightPhone.rotation.set(0.04, -0.24, -0.05);
+          root.add(leftPhone);
+          root.add(rightPhone);
+        } catch {
+          if (cancelled) return;
+          clearRoot();
+          const lp = buildDeviceMesh(spec, frameColor, tex1);
+          lp.position.set(-1.15, -0.15, 0.35);
+          lp.rotation.set(-0.04, 0.24, 0.06);
+          const rp = buildDeviceMesh(spec, frameColor, tex2);
+          rp.position.set(1.15, 0.18, -0.35);
+          rp.rotation.set(0.04, -0.24, -0.05);
+          root.add(lp);
+          root.add(rp);
+        }
+      } else if (deviceId === 'iphone-ipad-combo') {
+        const padSpec = SINGLE_SPECS['ipad-pro'];
+        const phoneSpec = SINGLE_SPECS['iphone-16-pro'];
+        const padTex = (userImg2 ?? userImg1)
+          ? buildScreenTexture((userImg2 ?? userImg1)!, padSpec, fitMode)
+          : createPlaceholderTexture('iPad Pro', '上传平板端界面');
+        const phoneTex = userImg1
+          ? buildScreenTexture(userImg1, phoneSpec, fitMode)
+          : createPlaceholderTexture('iPhone 16 Pro', '上传手机端界面');
 
-      const pad = buildDeviceMesh(padSpec, frameColor, padTex);
-      pad.position.set(0.65, 0.15, -0.55);
-      pad.rotation.set(0, -0.14, 0);
-      root.add(pad);
+        try {
+          const [pad, phone] = await Promise.all([
+            loadNormalizedGltf(
+              './models/ipad-pro.glb',
+              5.35,
+              ['front', 'screen', 'display'],
+              padTex,
+              frameColor
+            ),
+            loadNormalizedGltf(
+              './models/iphone-15-pro.glb',
+              4.35,
+              ['front', 'screen', 'display', 'glass'],
+              phoneTex,
+              frameColor
+            ),
+          ]);
+          if (cancelled) return;
+          clearRoot();
+          pad.position.set(0.65, 0.15, -0.55);
+          pad.rotation.set(0, -0.14, 0);
+          phone.position.set(-1.55, -0.45, 0.65);
+          phone.rotation.set(-0.04, 0.22, 0.03);
+          root.add(pad);
+          root.add(phone);
+        } catch {
+          if (cancelled) return;
+          clearRoot();
+          const pad = buildDeviceMesh(padSpec, frameColor, padTex);
+          pad.position.set(0.65, 0.15, -0.55);
+          pad.rotation.set(0, -0.14, 0);
+          const phone = buildDeviceMesh(phoneSpec, frameColor, phoneTex);
+          phone.position.set(-1.55, -0.45, 0.65);
+          phone.rotation.set(-0.04, 0.22, 0.03);
+          root.add(pad);
+          root.add(phone);
+        }
+      } else if (deviceId === 'iphone-duo') {
+        clearRoot();
+        const duoSpec: DeviceSpec = {
+          ...SINGLE_SPECS['iphone-16-pro'],
+          width: 5.26,
+          height: 3.77,
+          bezel: 0.08,
+        };
+        const tex = userImg1
+          ? buildScreenTexture(userImg1, duoSpec, fitMode)
+          : createPlaceholderTexture('iPhone Duo', '上传折叠屏界面截图');
+        root.add(buildFoldableIphoneDuoMesh(frameColor, tex, foldAngle));
+      } else if (deviceId === 'apple-watch') {
+        clearRoot();
+        const watchSpec: DeviceSpec = {
+          ...SINGLE_SPECS['iphone-16-pro'],
+          width: 1.98,
+          height: 2.3,
+          bezel: 0.11,
+        };
+        const tex = userImg1
+          ? buildScreenTexture(userImg1, watchSpec, fitMode)
+          : createPlaceholderTexture('Apple Watch', '上传表盘 / App 截图');
+        root.add(buildAppleWatchMesh(frameColor, tex));
+      } else {
+        clearRoot();
+        const spec = SINGLE_SPECS[deviceId] ?? SINGLE_SPECS['iphone-16-pro'];
+        const tex = userImg1
+          ? buildScreenTexture(userImg1, spec, fitMode)
+          : createPlaceholderTexture(spec.name, '上传你的界面截图');
+        root.add(buildDeviceMesh(spec, frameColor, tex));
+      }
 
-      const phone = buildDeviceMesh(phoneSpec, frameColor, phoneTex);
-      phone.position.set(-1.55, -0.45, 0.65);
-      phone.rotation.set(-0.04, 0.22, 0.03);
-      root.add(phone);
-    } else {
-      const spec = SINGLE_SPECS[deviceId] ?? SINGLE_SPECS['iphone-16-pro'];
-      const tex = userImg1
-        ? buildScreenTexture(userImg1, spec, fitMode)
-        : createPlaceholderTexture(spec.name, '上传你的界面截图');
-      root.add(buildDeviceMesh(spec, frameColor, tex));
-    }
+      if (!cancelled && cameraRef.current && controlsRef.current) {
+        const dist =
+          deviceId === 'iphone-ipad-combo'
+            ? 10.6
+            : deviceId === 'ipad-pro' || deviceId === 'dual-iphones' || deviceId === 'iphone-duo'
+              ? 9.4
+              : 7.6;
+        cameraRef.current.position.set(2.0, 0.6, dist);
+        controlsRef.current.target.set(0, 0, 0);
+        controlsRef.current.update();
+      }
+    };
 
-    if (cameraRef.current && controlsRef.current) {
-      const dist =
-        deviceId === 'iphone-ipad-combo'
-          ? 10.6
-          : deviceId === 'ipad-pro' || deviceId === 'dual-iphones' || deviceId === 'iphone-duo'
-            ? 9.4
-            : 7.6;
-      cameraRef.current.position.set(2.0, 0.6, dist);
-      controlsRef.current.target.set(0, 0, 0);
-      controlsRef.current.update();
-    }
+    void setupScene();
+    return () => {
+      cancelled = true;
+    };
   }, [deviceId, frameColor, userImg1, userImg2, fitMode, foldAngle, buildScreenTexture]);
 
   const setPresetAngle = (x: number, y: number, z: number) => {
