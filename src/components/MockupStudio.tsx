@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   Check,
   Download,
@@ -337,6 +337,12 @@ function createBottomPortAssembly(isIphone: boolean, rimMat: THREE.Material): TH
   return grp;
 }
 
+function smoothGeo(geo: THREE.BufferGeometry): THREE.BufferGeometry {
+  const merged = mergeVertices(geo, 1e-4);
+  merged.computeVertexNormals();
+  return merged;
+}
+
 function buildPhoneMesh(
   spec: DeviceSpec,
   frameHex: string,
@@ -347,61 +353,61 @@ function buildPhoneMesh(
 
   const frameMat = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color(frameHex),
-    metalness: 0.9,
-    roughness: 0.22,
-    clearcoat: 0.22,
-    clearcoatRoughness: 0.25,
-    envMapIntensity: 1.35,
-  });
-
-  const backGlassMat = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(frameHex).multiplyScalar(0.95),
-    metalness: 0.1,
-    roughness: 0.44,
-    clearcoat: 0.35,
-    clearcoatRoughness: 0.3,
+    metalness: 0.78,
+    roughness: 0.3,
+    clearcoat: 0.12,
+    clearcoatRoughness: 0.32,
     envMapIntensity: 1.05,
   });
 
+  const backGlassMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(frameHex).multiplyScalar(0.96),
+    metalness: 0.06,
+    roughness: 0.48,
+    clearcoat: 0.25,
+    clearcoatRoughness: 0.35,
+    envMapIntensity: 0.9,
+  });
+
   const bezelGlassMat = new THREE.MeshPhysicalMaterial({
-    color: 0x070708,
-    metalness: 0.1,
-    roughness: 0.06,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.04,
-    envMapIntensity: 1.2,
+    color: 0x09090a,
+    metalness: 0.05,
+    roughness: 0.08,
+    clearcoat: 0.9,
+    clearcoatRoughness: 0.08,
+    envMapIntensity: 0.85,
   });
 
   const lensRingMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(frameHex).multiplyScalar(0.88),
-    metalness: 0.95,
-    roughness: 0.14,
-    envMapIntensity: 1.5,
+    color: new THREE.Color(frameHex).multiplyScalar(0.9),
+    metalness: 0.85,
+    roughness: 0.22,
+    envMapIntensity: 1.1,
   });
 
   const sapphireMat = new THREE.MeshPhysicalMaterial({
-    color: 0x090d16,
-    metalness: 0.15,
-    roughness: 0.04,
+    color: 0x0b0f18,
+    metalness: 0.1,
+    roughness: 0.05,
     clearcoat: 1.0,
     ior: 1.77,
-    envMapIntensity: 1.8,
+    envMapIntensity: 1.2,
   });
 
-  // 1. High-resolution Squircle Metallic Chassis (16-step smooth bevel)
-  const bevelT = 0.024;
-  const bevelS = 0.022;
+  // 1. High-resolution Squircle Metallic Chassis with smooth interpolated bevel normals
+  const bevelT = 0.022;
+  const bevelS = 0.02;
   const bodyShape = createRoundedRectShape(spec.width, spec.height, spec.cornerRadius);
-  const bodyGeo = new THREE.ExtrudeGeometry(bodyShape, {
+  const rawBodyGeo = new THREE.ExtrudeGeometry(bodyShape, {
     depth: spec.depth,
     bevelEnabled: true,
     bevelThickness: bevelT,
     bevelSize: bevelS,
-    bevelSegments: 16,
+    bevelSegments: 14,
     curveSegments: 1,
   });
-  bodyGeo.translate(0, 0, -spec.depth / 2);
-  device.add(new THREE.Mesh(bodyGeo, frameMat));
+  rawBodyGeo.translate(0, 0, -spec.depth / 2);
+  device.add(new THREE.Mesh(smoothGeo(rawBodyGeo), frameMat));
 
   // Subtle antenna bands
   const bandMat = new THREE.MeshStandardMaterial({ color: 0x35322e, roughness: 0.55 });
@@ -467,16 +473,23 @@ function buildPhoneMesh(
     new THREE.ShapeGeometry(createRoundedRectShape(0.36, 0.016, 0.008), 1),
     new THREE.MeshBasicMaterial({ color: 0x050506 })
   );
-  earpiece.position.set(0, spec.height / 2 - spec.bezel * 0.52, spec.depth / 2 + bevelT + 0.0025);
+  earpiece.position.set(0, spec.height / 2 - spec.bezel * 0.52, spec.depth / 2 + bevelT + 0.0065);
   device.add(earpiece);
 
-  // 2. Flush Front OLED Bezel & Crisp Screen
-  const frontZ = spec.depth / 2 + bevelT + 0.001;
-  const frontGeo = new THREE.ShapeGeometry(
-    createRoundedRectShape(spec.width - 0.01, spec.height - 0.01, spec.cornerRadius - 0.005),
-    1
+  // 2. 2.5D Curved Front OLED Bezel Glass & Crisp Screen
+  const frontZ = spec.depth / 2 + bevelT - 0.002;
+  const rawFrontGeo = new THREE.ExtrudeGeometry(
+    createRoundedRectShape(spec.width - 0.022, spec.height - 0.022, spec.cornerRadius - 0.01),
+    {
+      depth: 0.002,
+      bevelEnabled: true,
+      bevelThickness: 0.005,
+      bevelSize: 0.005,
+      bevelSegments: 6,
+      curveSegments: 1,
+    }
   );
-  const frontMesh = new THREE.Mesh(frontGeo, bezelGlassMat);
+  const frontMesh = new THREE.Mesh(smoothGeo(rawFrontGeo), bezelGlassMat);
   frontMesh.position.z = frontZ;
   device.add(frontMesh);
 
@@ -484,7 +497,7 @@ function buildPhoneMesh(
   const screenH = spec.height - spec.bezel * 2;
   const screenGeo = createNormalizedScreenGeometry(screenW, screenH, spec.screenCornerRadius);
   const screenMesh = new THREE.Mesh(screenGeo, createScreenMaterial(screenTexture));
-  screenMesh.position.z = frontZ + 0.002;
+  screenMesh.position.z = frontZ + 0.0078;
   device.add(screenMesh);
 
   // Front Cutouts
@@ -493,31 +506,38 @@ function buildPhoneMesh(
       new THREE.ShapeGeometry(createRoundedRectShape(0.48, 0.13, 0.065), 1),
       new THREE.MeshBasicMaterial({ color: 0x050506 })
     );
-    island.position.set(0, screenH / 2 - 0.135, frontZ + 0.004);
+    island.position.set(0, screenH / 2 - 0.135, frontZ + 0.009);
     device.add(island);
 
     const frontCam = new THREE.Mesh(
       new THREE.CircleGeometry(0.03, 20),
       new THREE.MeshBasicMaterial({ color: 0x162440 })
     );
-    frontCam.position.set(0.13, screenH / 2 - 0.135, frontZ + 0.0045);
+    frontCam.position.set(0.13, screenH / 2 - 0.135, frontZ + 0.0095);
     device.add(frontCam);
   } else {
     const hole = new THREE.Mesh(
       new THREE.CircleGeometry(0.048, 28),
       new THREE.MeshBasicMaterial({ color: 0x050506 })
     );
-    hole.position.set(0, screenH / 2 - 0.13, frontZ + 0.004);
+    hole.position.set(0, screenH / 2 - 0.13, frontZ + 0.009);
     device.add(hole);
   }
 
-  // 3. Flush Back Frosted Glass
-  const backZ = -spec.depth / 2 - bevelT - 0.001;
-  const backGeo = new THREE.ShapeGeometry(
-    createRoundedRectShape(spec.width - 0.01, spec.height - 0.01, spec.cornerRadius - 0.005),
-    1
+  // 3. 2.5D Flush Back Frosted Glass
+  const backZ = -spec.depth / 2 - bevelT + 0.002;
+  const rawBackGeo = new THREE.ExtrudeGeometry(
+    createRoundedRectShape(spec.width - 0.022, spec.height - 0.022, spec.cornerRadius - 0.01),
+    {
+      depth: 0.002,
+      bevelEnabled: true,
+      bevelThickness: 0.005,
+      bevelSize: 0.005,
+      bevelSegments: 6,
+      curveSegments: 1,
+    }
   );
-  const backMesh = new THREE.Mesh(backGeo, backGlassMat);
+  const backMesh = new THREE.Mesh(smoothGeo(rawBackGeo), backGlassMat);
   backMesh.rotation.y = Math.PI;
   backMesh.position.z = backZ;
   device.add(backMesh);
@@ -525,22 +545,22 @@ function buildPhoneMesh(
   // 4. Rear Camera System (positioned on Top-Left when viewing the Back = +X, +Y in world space)
   if (isIphone) {
     const bumpSize = 0.94;
-    const bumpGeo = new THREE.ExtrudeGeometry(
+    const rawBumpGeo = new THREE.ExtrudeGeometry(
       createRoundedRectShape(bumpSize, bumpSize, 0.22),
       {
-        depth: 0.042,
+        depth: 0.04,
         bevelEnabled: true,
         bevelThickness: 0.016,
         bevelSize: 0.016,
-        bevelSegments: 8,
+        bevelSegments: 10,
         curveSegments: 1,
       }
     );
-    const bump = new THREE.Mesh(bumpGeo, backGlassMat);
+    const bump = new THREE.Mesh(smoothGeo(rawBumpGeo), backGlassMat);
     bump.rotation.y = Math.PI;
     const bx = spec.width / 2 - bumpSize / 2 - 0.14;
     const by = spec.height / 2 - bumpSize / 2 - 0.14;
-    bump.position.set(bx, by, backZ);
+    bump.position.set(bx, by, backZ - 0.005);
     device.add(bump);
 
     const lensZ = backZ - 0.056;
@@ -764,21 +784,40 @@ export const MockupStudio: React.FC = () => {
     container.appendChild(renderer.domElement);
     rendererRef.current = renderer;
 
+    // Warm Diffused Studio Dome Environment (soft creamy reflections, zero harsh black/white contrast)
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    const studioEnvScene = new RoomEnvironment();
-    const softboxMat = new THREE.MeshBasicMaterial({ color: 0xfff8ee });
-    const leftStrip = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 12), softboxMat);
-    leftStrip.position.set(-7, 2, 5);
-    leftStrip.lookAt(0, 0, 0);
-    studioEnvScene.add(leftStrip);
+    const studioEnvScene = new THREE.Scene();
 
-    const rightStrip = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 12), softboxMat);
-    rightStrip.position.set(7, 3, 4);
-    rightStrip.lookAt(0, 0, 0);
-    studioEnvScene.add(rightStrip);
+    const domeGeo = new THREE.SphereGeometry(20, 32, 24);
+    const domeMat = new THREE.MeshBasicMaterial({ color: 0xdfd8ce, side: THREE.BackSide });
+    studioEnvScene.add(new THREE.Mesh(domeGeo, domeMat));
 
-    scene.environment = pmremGenerator.fromScene(studioEnvScene, 0.035).texture;
-    studioEnvScene.dispose();
+    const overhead = new THREE.Mesh(
+      new THREE.PlaneGeometry(14, 14),
+      new THREE.MeshBasicMaterial({ color: 0xfffaf2 })
+    );
+    overhead.position.set(0, 12, 2);
+    overhead.lookAt(0, 0, 0);
+    studioEnvScene.add(overhead);
+
+    const leftBounce = new THREE.Mesh(
+      new THREE.PlaneGeometry(6, 14),
+      new THREE.MeshBasicMaterial({ color: 0xf9f3ea })
+    );
+    leftBounce.position.set(-10, 1, 6);
+    leftBounce.lookAt(0, 0, 0);
+    studioEnvScene.add(leftBounce);
+
+    const rightBounce = new THREE.Mesh(
+      new THREE.PlaneGeometry(6, 14),
+      new THREE.MeshBasicMaterial({ color: 0xf4ede2 })
+    );
+    rightBounce.position.set(10, 2, 5);
+    rightBounce.lookAt(0, 0, 0);
+    studioEnvScene.add(rightBounce);
+
+    scene.environment = pmremGenerator.fromScene(studioEnvScene, 0.06).texture;
+    studioEnvScene.clear();
     pmremGenerator.dispose();
 
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -788,17 +827,13 @@ export const MockupStudio: React.FC = () => {
     controls.maxDistance = 14;
     controlsRef.current = controls;
 
-    const keyLight = new THREE.DirectionalLight(0xfff9f0, 1.35);
-    keyLight.position.set(5, 8, 6);
-    scene.add(keyLight);
+    // Soft natural studio lighting (no harsh multi-directional hotspots)
+    const hemi = new THREE.HemisphereLight(0xfffaf2, 0xd6cdc2, 0.65);
+    scene.add(hemi);
 
-    const fillLight = new THREE.DirectionalLight(0xeef2ff, 0.75);
-    fillLight.position.set(-6, 1, 5);
-    scene.add(fillLight);
-
-    const rimLight = new THREE.DirectionalLight(0xffffff, 1.0);
-    rimLight.position.set(-3, -2, -6);
-    scene.add(rimLight);
+    const softKey = new THREE.DirectionalLight(0xfff8ee, 0.55);
+    softKey.position.set(4, 7, 6);
+    scene.add(softKey);
 
     const shadowPlane = createContactShadowMesh(5.6);
     shadowPlane.position.y = -2.42;
