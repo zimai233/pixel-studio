@@ -1353,19 +1353,98 @@ export const MockupStudio: React.FC = () => {
             </div>
           </div>
 
-          {/* Center Visible Screen Frame */}
-          <div className="flex-1 flex items-center justify-center p-6 overflow-hidden">
+          {/* Center Visible Screen Frame (Overflow remains visible at lower opacity for easy handle dragging) */}
+          <div className="flex-1 flex items-center justify-center p-10 overflow-hidden">
             <div
               ref={editorFrameRef}
               style={{
                 aspectRatio: `${screenAspect}`,
-                height: 'min(74vh, 680px)',
-                borderRadius: deviceId === 'iphone-16-pro' ? '36px' : '16px',
+                height: 'min(68vh, 620px)',
               }}
-              className="relative bg-[#141210] border-2 border-[#645034] shadow-[0_16px_48px_rgba(24,22,20,0.18)] overflow-hidden"
+              className="relative"
             >
-              {/* Uploaded Image with 4-corner stretch handles */}
-              {userImgUrl ? (
+              {/* 1. Faded overflow preview outside screen bounds */}
+              {userImgUrl && (
+                <div
+                  style={{
+                    left: `${imgRect.x * 100}%`,
+                    top: `${imgRect.y * 100}%`,
+                    width: `${imgRect.w * 100}%`,
+                    height: `${imgRect.h * 100}%`,
+                  }}
+                  className="pointer-events-none absolute opacity-30"
+                >
+                  <img
+                    src={userImgUrl}
+                    alt=""
+                    draggable={false}
+                    className="w-full h-full object-fill"
+                  />
+                </div>
+              )}
+
+              {/* 2. Crisp clipped visible screen area */}
+              <div
+                style={{
+                  borderRadius: deviceId === 'iphone-16-pro' ? '36px' : '16px',
+                }}
+                className="absolute inset-0 bg-[#141210] border-2 border-[#645034] shadow-[0_16px_48px_rgba(24,22,20,0.18)] overflow-hidden"
+              >
+                {userImgUrl ? (
+                  <div
+                    style={{
+                      left: `${imgRect.x * 100}%`,
+                      top: `${imgRect.y * 100}%`,
+                      width: `${imgRect.w * 100}%`,
+                      height: `${imgRect.h * 100}%`,
+                    }}
+                    className="pointer-events-none absolute"
+                  >
+                    <img
+                      src={userImgUrl}
+                      alt="屏幕编辑图片"
+                      draggable={false}
+                      className="w-full h-full object-fill"
+                    />
+                  </div>
+                ) : (
+                  <label className="absolute inset-0 flex flex-col items-center justify-center cursor-pointer text-[#f3f0ec]/70 hover:text-white transition">
+                    <Upload className="w-8 h-8 mb-2 text-[#fa5414]" />
+                    <span className="text-xs font-medium">点击上传界面图进行平铺拉伸编辑</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) loadScreenImage(f);
+                      }}
+                    />
+                  </label>
+                )}
+
+                {/* 3x3 Grid Overlay */}
+                {showGrid && (
+                  <div className="pointer-events-none absolute inset-0">
+                    <div className="absolute left-1/3 top-0 bottom-0 w-px bg-white/25" />
+                    <div className="absolute left-2/3 top-0 bottom-0 w-px bg-white/25" />
+                    <div className="absolute top-1/3 left-0 right-0 h-px bg-white/25" />
+                    <div className="absolute top-2/3 left-0 right-0 h-px bg-white/25" />
+                    <div className="absolute left-1/2 top-0 bottom-0 w-px border-l border-dashed border-[#fa5414]/45" />
+                    <div className="absolute top-1/2 left-0 right-0 h-px border-t border-dashed border-[#fa5414]/45" />
+                  </div>
+                )}
+
+                {/* Front Camera Safe-Area Indicator */}
+                {deviceId === 'iphone-16-pro' ? (
+                  <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 w-20 h-5 rounded-full bg-black/80 border border-white/20" />
+                ) : (
+                  <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 w-3.5 h-3.5 rounded-full bg-black/80 border border-white/20" />
+                )}
+              </div>
+
+              {/* 3. Unclipped interactive drag box + 4 corner handles */}
+              {userImgUrl && (
                 <div
                   style={{
                     left: `${imgRect.x * 100}%`,
@@ -1382,16 +1461,8 @@ export const MockupStudio: React.FC = () => {
                       origRect: { ...imgRect },
                     };
                   }}
-                  className="absolute cursor-move ring-2 ring-[#fa5414]"
+                  className="absolute z-10 cursor-move ring-2 ring-[#fa5414]"
                 >
-                  <img
-                    src={userImgUrl}
-                    alt="屏幕编辑图片"
-                    draggable={false}
-                    className="w-full h-full object-fill pointer-events-none"
-                  />
-
-                  {/* 4 Corner Handles */}
                   {(['nw', 'ne', 'sw', 'se'] as const).map((corner) => (
                     <div
                       key={corner}
@@ -1416,39 +1487,6 @@ export const MockupStudio: React.FC = () => {
                     />
                   ))}
                 </div>
-              ) : (
-                <label className="absolute inset-0 flex flex-col items-center justify-center cursor-pointer text-[#f3f0ec]/70 hover:text-white transition">
-                  <Upload className="w-8 h-8 mb-2 text-[#fa5414]" />
-                  <span className="text-xs font-medium">点击上传界面图进行平铺拉伸编辑</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      if (f) loadScreenImage(f);
-                    }}
-                  />
-                </label>
-              )}
-
-              {/* 3x3 Grid Overlay (4-quadrant / 9-grid guides) */}
-              {showGrid && (
-                <div className="pointer-events-none absolute inset-0">
-                  <div className="absolute left-1/3 top-0 bottom-0 w-px bg-white/25" />
-                  <div className="absolute left-2/3 top-0 bottom-0 w-px bg-white/25" />
-                  <div className="absolute top-1/3 left-0 right-0 h-px bg-white/25" />
-                  <div className="absolute top-2/3 left-0 right-0 h-px bg-white/25" />
-                  <div className="absolute left-1/2 top-0 bottom-0 w-px border-l border-dashed border-[#fa5414]/45" />
-                  <div className="absolute top-1/2 left-0 right-0 h-px border-t border-dashed border-[#fa5414]/45" />
-                </div>
-              )}
-
-              {/* Front Camera Safe-Area Indicator */}
-              {deviceId === 'iphone-16-pro' ? (
-                <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 w-20 h-5 rounded-full bg-black/80 border border-white/20" />
-              ) : (
-                <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 w-3.5 h-3.5 rounded-full bg-black/80 border border-white/20" />
               )}
             </div>
           </div>
