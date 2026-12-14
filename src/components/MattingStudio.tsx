@@ -42,8 +42,10 @@ export const MattingStudio: React.FC = () => {
   const [rawMask, setRawMask] = useState<Uint8ClampedArray | null>(null);
   const [hasMatted, setHasMatted] = useState<boolean>(false);
   const [matteDurationMs, setMatteDurationMs] = useState<number | null>(null);
-  const [history, setHistory] = useState<Uint8ClampedArray[]>([]);
-  const [historyIdx, setHistoryIdx] = useState<number>(-1);
+  const [historyState, setHistoryState] = useState<{
+    entries: Array<{ mask: Uint8ClampedArray; hasMatted: boolean }>;
+    index: number;
+  }>({ entries: [], index: -1 });
   const [progress, setProgress] = useState<ModelProgress>({ status: 'idle', message: '' });
 
   // Simplified 3-mode workflow
@@ -77,32 +79,60 @@ export const MattingStudio: React.FC = () => {
   const workingMaskRef = useRef<Uint8ClampedArray | null>(null);
   const boxStartRef = useRef<{ x: number; y: number } | null>(null);
 
-  const pushMaskHistory = useCallback((mask: Uint8ClampedArray) => {
-    const next = new Uint8ClampedArray(mask);
-    setHistory((prev) => {
-      const sliced = prev.slice(0, historyIdx + 1);
-      const appended = [...sliced, next].slice(-20);
-      setHistoryIdx(appended.length - 1);
-      return appended;
+  const canUndo = historyState.index > 0;
+  const canRedo = historyState.index >= 0 && historyState.index < historyState.entries.length - 1;
+
+  const pushMaskHistory = useCallback((mask: Uint8ClampedArray, matted: boolean) => {
+    const nextMask = new Uint8ClampedArray(mask);
+    setHistoryState((prev) => {
+      const sliced = prev.entries.slice(0, prev.index + 1);
+      const appended = [...sliced, { mask: nextMask, hasMatted: matted }].slice(-30);
+      return { entries: appended, index: appended.length - 1 };
     });
-    setRawMask(next);
-  }, [historyIdx]);
+    setRawMask(nextMask);
+    setHasMatted(matted);
+  }, []);
 
-  const handleUndo = () => {
-    if (historyIdx > 0) {
-      const nextIdx = historyIdx - 1;
-      setHistoryIdx(nextIdx);
-      setRawMask(new Uint8ClampedArray(history[nextIdx]));
-    }
-  };
+  const handleUndo = useCallback(() => {
+    setHistoryState((prev) => {
+      if (prev.index <= 0) return prev;
+      const nextIdx = prev.index - 1;
+      const entry = prev.entries[nextIdx];
+      setRawMask(new Uint8ClampedArray(entry.mask));
+      setHasMatted(entry.hasMatted);
+      return { ...prev, index: nextIdx };
+    });
+  }, []);
 
-  const handleRedo = () => {
-    if (historyIdx < history.length - 1) {
-      const nextIdx = historyIdx + 1;
-      setHistoryIdx(nextIdx);
-      setRawMask(new Uint8ClampedArray(history[nextIdx]));
-    }
-  };
+  const handleRedo = useCallback(() => {
+    setHistoryState((prev) => {
+      if (prev.index < 0 || prev.index >= prev.entries.length - 1) return prev;
+      const nextIdx = prev.index + 1;
+      const entry = prev.entries[nextIdx];
+      setRawMask(new Uint8ClampedArray(entry.mask));
+      setHasMatted(entry.hasMatted);
+      return { ...prev, index: nextIdx };
+    });
+  }, []);
+
+  // Keyboard shortcut: Ctrl+Z / Cmd+Z to undo, Ctrl+Shift+Z / Cmd+Shift+Z / Ctrl+Y to redo
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) {
+          handleRedo();
+        } else {
+          handleUndo();
+        }
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        handleRedo();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleUndo, handleRedo]);
 
   const runAutoMatte = useCallback(
     async (rgba: Uint8ClampedArray, w: number, h: number) => {
@@ -112,10 +142,7 @@ export const MattingStudio: React.FC = () => {
         const elapsed = Math.round(performance.now() - startTime);
         setSamPoints([]);
         setSamBox(null);
-        setHistory([new Uint8ClampedArray(mask)]);
-        setHistoryIdx(0);
-        setRawMask(new Uint8ClampedArray(mask));
-        setHasMatted(true);
+        pushMaskHistory(mask, true);
         setMatteDurationMs(elapsed);
       } catch (err) {
         setProgress({
@@ -124,7 +151,7 @@ export const MattingStudio: React.FC = () => {
         });
       }
     },
-    []
+    [pushMaskHistory]
   );
 
   const loadImageFile = useCallback((file: File) => {
@@ -147,8 +174,10 @@ export const MattingStudio: React.FC = () => {
       const fullOpaque = new Uint8ClampedArray(w * h).fill(255);
       setImgSize({ width: w, height: h });
       setImageKey(`${file.name}-${file.size}-${Date.now()}`);
-      setHistory([fullOpaque]);
-      setHistoryIdx(0);
+      setHistoryState({
+        entries: [{ mask: new Uint8ClampedArray(fullOpaque), hasMatted: false }],
+        index: 0,
+      });
       setRawMask(fullOpaque);
       setHasMatted(false);
       setMatteDurationMs(null);
@@ -319,8 +348,7 @@ export const MattingStudio: React.FC = () => {
         setProgress
       );
       const combined = applyMaskBoolean(rawMask, samMask, samBooleanMode);
-      pushMaskHistory(combined);
-      setHasMatted(true);
+      pushMaskHistory(combined, true);
     } catch (err) {
       setProgress({
         status: 'error',
@@ -443,8 +471,7 @@ export const MattingStudio: React.FC = () => {
     if (isDrawingRef.current && workingMaskRef.current) {
       isDrawingRef.current = false;
       lastDrawPosRef.current = null;
-      pushMaskHistory(workingMaskRef.current);
-      setHasMatted(true);
+      pushMaskHistory(workingMaskRef.current, true);
       workingMaskRef.current = null;
     }
   };
@@ -543,16 +570,17 @@ export const MattingStudio: React.FC = () => {
           <div className="flex items-center gap-2">
             <button
               onClick={handleUndo}
-              disabled={historyIdx <= 0}
-              title="撤销"
-              className="p-1.5 rounded-lg border border-neutral-800 text-neutral-300 hover:bg-neutral-800 disabled:opacity-30"
+              disabled={!canUndo}
+              title="撤销上一步 (Ctrl+Z)"
+              className="px-2 py-1.5 rounded-lg border border-neutral-800 text-xs text-neutral-300 hover:bg-neutral-800 disabled:opacity-30 flex items-center gap-1"
             >
-              <Undo2 className="w-4 h-4" />
+              <Undo2 className="w-3.5 h-3.5" />
+              撤销
             </button>
             <button
               onClick={handleRedo}
-              disabled={historyIdx >= history.length - 1}
-              title="重做"
+              disabled={!canRedo}
+              title="重做 (Ctrl+Shift+Z)"
               className="p-1.5 rounded-lg border border-neutral-800 text-neutral-300 hover:bg-neutral-800 disabled:opacity-30"
             >
               <Redo2 className="w-4 h-4" />
@@ -701,8 +729,7 @@ export const MattingStudio: React.FC = () => {
               disabled={!imgSize || !hasMatted}
               onClick={() => {
                 if (imgSize) {
-                  pushMaskHistory(new Uint8ClampedArray(imgSize.width * imgSize.height).fill(255));
-                  setHasMatted(false);
+                  pushMaskHistory(new Uint8ClampedArray(imgSize.width * imgSize.height).fill(255), false);
                   setMatteDurationMs(null);
                   setProgress({ status: 'idle', message: '' });
                 }
@@ -813,6 +840,22 @@ export const MattingStudio: React.FC = () => {
                 onChange={(e) => setBrushSize(Number(e.target.value))}
                 className="w-full accent-amber-500"
               />
+            </div>
+            <div className="flex gap-2 pt-1">
+              <button
+                onClick={handleUndo}
+                disabled={!canUndo}
+                className="flex-1 py-1.5 rounded-lg border border-neutral-800 bg-neutral-900 text-xs text-neutral-200 hover:bg-neutral-800 flex items-center justify-center gap-1 disabled:opacity-30"
+              >
+                <Undo2 className="w-3.5 h-3.5" /> 撤销上一步
+              </button>
+              <button
+                onClick={handleRedo}
+                disabled={!canRedo}
+                className="flex-1 py-1.5 rounded-lg border border-neutral-800 bg-neutral-900 text-xs text-neutral-200 hover:bg-neutral-800 flex items-center justify-center gap-1 disabled:opacity-30"
+              >
+                <Redo2 className="w-3.5 h-3.5" /> 重做
+              </button>
             </div>
           </div>
         )}
