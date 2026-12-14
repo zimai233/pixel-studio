@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {
   Download,
   Maximize2,
@@ -34,29 +33,29 @@ const DEVICE_SPECS: Record<DeviceId, DeviceSpec> = {
     name: 'iPhone 16 Pro',
     tag: 'Apple',
     width: 2.15,
-    height: 4.42,
-    depth: 0.23,
-    cornerRadius: 0.35,
-    bezel: 0.065,
-    screenCornerRadius: 0.29,
+    height: 4.44,
+    depth: 0.24,
+    cornerRadius: 0.36,
+    bezel: 0.06,
+    screenCornerRadius: 0.3,
   },
   'android-flagship': {
     id: 'android-flagship',
     name: 'Android 旗舰',
     tag: 'Android',
-    width: 2.18,
-    height: 4.58,
-    depth: 0.22,
-    cornerRadius: 0.2,
-    bezel: 0.058,
-    screenCornerRadius: 0.15,
+    width: 2.2,
+    height: 4.6,
+    depth: 0.23,
+    cornerRadius: 0.16,
+    bezel: 0.055,
+    screenCornerRadius: 0.11,
   },
 };
 
 const FRAME_COLORS = [
-  { id: 'titanium', label: '原色钛', hex: '#aca499' },
+  { id: 'titanium', label: '原色钛', hex: '#aba398' },
   { id: 'space-black', label: '深空黑', hex: '#282726' },
-  { id: 'silver', label: '星光银', hex: '#e7e3dd' },
+  { id: 'silver', label: '星光银', hex: '#e6e2dc' },
   { id: 'desert', label: '沙漠金', hex: '#cbb092' },
 ];
 
@@ -67,19 +66,20 @@ const BG_OPTIONS = [
   { id: 'dark', label: '深墨', hex: '#181614' },
 ];
 
+/**
+ * High-resolution continuous-curvature squircle (48 segments per corner)
+ */
 function createRoundedRectShape(w: number, h: number, r: number): THREE.Shape {
   const shape = new THREE.Shape();
   const hw = w / 2;
   const hh = h / 2;
   const rad = Math.min(r, hw * 0.92, hh * 0.92);
-  const steps = 16;
-  const power = 2.4;
+  const steps = 48;
+  const power = 2.5;
 
   const addCorner = (
     cx: number,
     cy: number,
-    sx: number,
-    sy: number,
     startAngle: number,
     endAngle: number
   ) => {
@@ -87,25 +87,21 @@ function createRoundedRectShape(w: number, h: number, r: number): THREE.Shape {
       const t = startAngle + ((endAngle - startAngle) * i) / steps;
       const cos = Math.cos(t);
       const sin = Math.sin(t);
-      const px = cx + sx * rad * Math.sign(cos) * Math.pow(Math.abs(cos), 2 / power);
-      const py = cy + sy * rad * Math.sign(sin) * Math.pow(Math.abs(sin), 2 / power);
-      if (i === 0 && startAngle === -Math.PI / 2) {
-        shape.moveTo(px, py);
-      } else {
-        shape.lineTo(px, py);
-      }
+      const px = cx + rad * Math.sign(cos) * Math.pow(Math.abs(cos), 2 / power);
+      const py = cy + rad * Math.sign(sin) * Math.pow(Math.abs(sin), 2 / power);
+      shape.lineTo(px, py);
     }
   };
 
   shape.moveTo(-hw + rad, -hh);
   shape.lineTo(hw - rad, -hh);
-  addCorner(hw - rad, -hh + rad, 1, 1, -Math.PI / 2, 0);
+  addCorner(hw - rad, -hh + rad, -Math.PI / 2, 0);
   shape.lineTo(hw, hh - rad);
-  addCorner(hw - rad, hh - rad, 1, 1, 0, Math.PI / 2);
+  addCorner(hw - rad, hh - rad, 0, Math.PI / 2);
   shape.lineTo(-hw + rad, hh);
-  addCorner(-hw + rad, hh - rad, 1, 1, Math.PI / 2, Math.PI);
+  addCorner(-hw + rad, hh - rad, Math.PI / 2, Math.PI);
   shape.lineTo(-hw, -hh + rad);
-  addCorner(-hw + rad, -hh + rad, 1, 1, Math.PI, Math.PI * 1.5);
+  addCorner(-hw + rad, -hh + rad, Math.PI, Math.PI * 1.5);
   shape.closePath();
 
   return shape;
@@ -144,7 +140,7 @@ function createContactShadowMesh(width: number): THREE.Mesh {
 
 function createNormalizedScreenGeometry(w: number, h: number, r: number): THREE.ShapeGeometry {
   const shape = createRoundedRectShape(w, h, r);
-  const geo = new THREE.ShapeGeometry(shape, 32);
+  const geo = new THREE.ShapeGeometry(shape, 1);
   const pos = geo.attributes.position;
   const uv = geo.attributes.uv;
   for (let i = 0; i < pos.count; i++) {
@@ -152,89 +148,6 @@ function createNormalizedScreenGeometry(w: number, h: number, r: number): THREE.
   }
   uv.needsUpdate = true;
   return geo;
-}
-
-const gltfLoader = new GLTFLoader();
-const gltfCache = new Map<string, THREE.Group>();
-
-async function loadNormalizedGltf(
-  url: string,
-  targetHeight: number,
-  screenNodeNames: string[],
-  screenTexture: THREE.Texture,
-  frameHex?: string
-): Promise<THREE.Group> {
-  let base = gltfCache.get(url);
-  if (!base) {
-    const gltf = await gltfLoader.loadAsync(url);
-    base = gltf.scene;
-    gltfCache.set(url, base);
-  }
-
-  const clone = base.clone(true);
-  const screenNames = new Set(screenNodeNames.map((n) => n.toLowerCase()));
-  let foundScreen = false;
-
-  clone.traverse((child) => {
-    if (!(child instanceof THREE.Mesh)) return;
-    const nodeName = child.name.toLowerCase();
-    if (screenNames.has(nodeName)) {
-      const screenMat = createScreenMaterial(screenTexture);
-      child.material = Array.isArray(child.material)
-        ? child.material.map(() => screenMat)
-        : screenMat;
-      foundScreen = true;
-    } else if (frameHex) {
-      const mats = Array.isArray(child.material) ? child.material : [child.material];
-      const nextMats = mats.map((m) => {
-        if (m instanceof THREE.MeshStandardMaterial) {
-          const c = m.clone();
-          if (c.metalness > 0.4 && c.color.r + c.color.g + c.color.b > 0.35) {
-            c.color.set(frameHex);
-          }
-          return c;
-        }
-        return m;
-      });
-      child.material = Array.isArray(child.material) ? nextMats : nextMats[0];
-    }
-  });
-
-  if (!foundScreen) {
-    let bestMesh: THREE.Mesh | null = null;
-    let bestScore = 0;
-    clone.traverse((child) => {
-      if (!(child instanceof THREE.Mesh)) return;
-      child.geometry.computeBoundingBox();
-      const box = child.geometry.boundingBox;
-      if (!box) return;
-      const size = new THREE.Vector3();
-      box.getSize(size);
-      const area = size.x * size.y + size.x * size.z + size.y * size.z;
-      if (area > bestScore) {
-        bestScore = area;
-        bestMesh = child;
-      }
-    });
-    if (bestMesh) {
-      const m = bestMesh as THREE.Mesh;
-      const screenMat = createScreenMaterial(screenTexture);
-      m.material = Array.isArray(m.material) ? m.material.map(() => screenMat) : screenMat;
-    }
-  }
-
-  const box = new THREE.Box3().setFromObject(clone);
-  const size = new THREE.Vector3();
-  const center = new THREE.Vector3();
-  box.getSize(size);
-  box.getCenter(center);
-
-  const scale = targetHeight / Math.max(0.001, size.y);
-  const wrapper = new THREE.Group();
-  clone.position.set(-center.x * scale, -center.y * scale, -center.z * scale);
-  clone.scale.setScalar(scale);
-  wrapper.add(clone);
-  return wrapper;
 }
 
 function createPlaceholderTexture(deviceName: string, hint: string): THREE.CanvasTexture {
@@ -283,160 +196,301 @@ function createPlaceholderTexture(deviceName: string, hint: string): THREE.Canva
   return tex;
 }
 
-function buildAndroidFlagshipMesh(
+function createCameraLensAssembly(
+  outerR: number,
+  ringMat: THREE.Material,
+  darkRimMat: THREE.Material,
+  sapphireMat: THREE.Material
+): THREE.Group {
+  const lens = new THREE.Group();
+
+  // Chamfered metallic outer ring (LatheGeometry)
+  const pts = [
+    new THREE.Vector2(outerR * 0.72, 0),
+    new THREE.Vector2(outerR, 0),
+    new THREE.Vector2(outerR, 0.032),
+    new THREE.Vector2(outerR * 0.9, 0.048),
+    new THREE.Vector2(outerR * 0.74, 0.048),
+    new THREE.Vector2(outerR * 0.74, 0.015),
+  ];
+  const ringGeo = new THREE.LatheGeometry(pts, 48);
+  ringGeo.rotateX(-Math.PI / 2);
+  lens.add(new THREE.Mesh(ringGeo, ringMat));
+
+  // Inner dark anodized housing
+  const innerHousing = new THREE.Mesh(
+    new THREE.CylinderGeometry(outerR * 0.74, outerR * 0.74, 0.036, 40),
+    darkRimMat
+  );
+  innerHousing.rotation.x = Math.PI / 2;
+  innerHousing.position.z = -0.022;
+  lens.add(innerHousing);
+
+  // Sapphire glass disc
+  const glass = new THREE.Mesh(
+    new THREE.CylinderGeometry(outerR * 0.68, outerR * 0.68, 0.01, 40),
+    sapphireMat
+  );
+  glass.rotation.x = Math.PI / 2;
+  glass.position.z = -0.04;
+  lens.add(glass);
+
+  // Subtle coated optical aperture iris
+  const iris = new THREE.Mesh(
+    new THREE.CircleGeometry(outerR * 0.34, 32),
+    new THREE.MeshStandardMaterial({
+      color: 0x182644,
+      metalness: 0.85,
+      roughness: 0.12,
+    })
+  );
+  iris.rotation.y = Math.PI;
+  iris.position.z = -0.046;
+  lens.add(iris);
+
+  return lens;
+}
+
+function buildPhoneMesh(
   spec: DeviceSpec,
   frameHex: string,
   screenTexture: THREE.Texture
 ): THREE.Group {
   const device = new THREE.Group();
+  const isIphone = spec.id === 'iphone-16-pro';
 
   const frameMat = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color(frameHex),
     metalness: 0.9,
     roughness: 0.22,
-    clearcoat: 0.2,
+    clearcoat: 0.22,
+    clearcoatRoughness: 0.25,
     envMapIntensity: 1.35,
   });
 
   const backGlassMat = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(frameHex).multiplyScalar(0.92),
-    metalness: 0.15,
-    roughness: 0.38,
-    clearcoat: 0.5,
-    envMapIntensity: 1.1,
+    color: new THREE.Color(frameHex).multiplyScalar(0.95),
+    metalness: 0.1,
+    roughness: 0.44,
+    clearcoat: 0.35,
+    clearcoatRoughness: 0.3,
+    envMapIntensity: 1.05,
   });
 
   const bezelGlassMat = new THREE.MeshPhysicalMaterial({
-    color: 0x080809,
+    color: 0x070708,
     metalness: 0.1,
     roughness: 0.06,
     clearcoat: 1.0,
-    envMapIntensity: 1.25,
+    clearcoatRoughness: 0.04,
+    envMapIntensity: 1.2,
   });
 
   const lensRingMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(frameHex).multiplyScalar(0.85),
+    color: new THREE.Color(frameHex).multiplyScalar(0.88),
     metalness: 0.95,
     roughness: 0.14,
     envMapIntensity: 1.5,
   });
 
   const sapphireMat = new THREE.MeshPhysicalMaterial({
-    color: 0x0b0f19,
-    metalness: 0.2,
+    color: 0x090d16,
+    metalness: 0.15,
     roughness: 0.04,
     clearcoat: 1.0,
     ior: 1.77,
     envMapIntensity: 1.8,
   });
 
-  // 1. Sleek Aluminum/Titanium Chassis
+  // 1. High-resolution Squircle Metallic Chassis (16-step smooth bevel)
+  const bevelT = 0.024;
+  const bevelS = 0.022;
   const bodyShape = createRoundedRectShape(spec.width, spec.height, spec.cornerRadius);
   const bodyGeo = new THREE.ExtrudeGeometry(bodyShape, {
     depth: spec.depth,
     bevelEnabled: true,
-    bevelThickness: 0.022,
-    bevelSize: 0.02,
-    bevelSegments: 10,
-    curveSegments: 48,
+    bevelThickness: bevelT,
+    bevelSize: bevelS,
+    bevelSegments: 16,
+    curveSegments: 1,
   });
   bodyGeo.translate(0, 0, -spec.depth / 2);
   device.add(new THREE.Mesh(bodyGeo, frameMat));
 
-  // Antenna bands
-  const bandMat = new THREE.MeshStandardMaterial({ color: 0x33302c, roughness: 0.6 });
+  // Subtle antenna bands
+  const bandMat = new THREE.MeshStandardMaterial({ color: 0x35322e, roughness: 0.55 });
   for (const ay of [spec.height * 0.36, -spec.height * 0.36]) {
     const band = new THREE.Mesh(
-      new THREE.BoxGeometry(spec.width + 0.042, 0.018, spec.depth * 0.72),
+      new THREE.BoxGeometry(spec.width + bevelS * 2 + 0.004, 0.018, spec.depth * 0.72),
       bandMat
     );
     band.position.y = ay;
     device.add(band);
   }
 
-  // Right-side Volume Rocker + Power Button (Android flagship layout)
-  const volRocker = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.68, 0.045), frameMat);
-  volRocker.position.set(spec.width / 2 + 0.026, 0.85, 0);
-  device.add(volRocker);
+  // Physical Side Buttons
+  if (isIphone) {
+    // Right: Power + Camera Control
+    const powerBtn = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.48, 0.046), frameMat);
+    powerBtn.position.set(spec.width / 2 + bevelS + 0.008, 0.46, 0);
+    device.add(powerBtn);
 
-  const powerBtn = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.34, 0.045), frameMat);
-  powerBtn.position.set(spec.width / 2 + 0.026, 0.18, 0);
-  device.add(powerBtn);
+    const camCtrl = new THREE.Mesh(
+      new THREE.BoxGeometry(0.018, 0.3, 0.042),
+      new THREE.MeshStandardMaterial({ color: 0x3a3835, metalness: 0.6, roughness: 0.3 })
+    );
+    camCtrl.position.set(spec.width / 2 + bevelS + 0.002, -0.78, 0);
+    device.add(camCtrl);
 
-  // Bottom USB-C Port
-  const usbc = new THREE.Mesh(
-    new THREE.BoxGeometry(0.32, 0.03, 0.09),
-    new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.6, metalness: 0.5 })
-  );
-  usbc.position.set(0, -spec.height / 2 - 0.022, 0);
+    // Left: Action + Vol Up + Vol Down
+    const actionBtn = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.17, 0.046), frameMat);
+    actionBtn.position.set(-spec.width / 2 - bevelS - 0.008, 1.14, 0);
+    device.add(actionBtn);
+
+    const volUp = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.34, 0.046), frameMat);
+    volUp.position.set(-spec.width / 2 - bevelS - 0.008, 0.74, 0);
+    device.add(volUp);
+
+    const volDown = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.34, 0.046), frameMat);
+    volDown.position.set(-spec.width / 2 - bevelS - 0.008, 0.3, 0);
+    device.add(volDown);
+  } else {
+    // Android: Volume Rocker + Power on right
+    const volRocker = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.68, 0.046), frameMat);
+    volRocker.position.set(spec.width / 2 + bevelS + 0.008, 0.85, 0);
+    device.add(volRocker);
+
+    const powerBtn = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.34, 0.046), frameMat);
+    powerBtn.position.set(spec.width / 2 + bevelS + 0.008, 0.18, 0);
+    device.add(powerBtn);
+  }
+
+  // Bottom USB-C port & speaker holes
+  const portMat = new THREE.MeshStandardMaterial({ color: 0x121212, roughness: 0.7 });
+  const usbc = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.022, 0.085), portMat);
+  usbc.position.set(0, -spec.height / 2 - bevelS - 0.002, 0);
   device.add(usbc);
 
-  // 2. Front Edge-to-Edge OLED Bezel + Screen
+  // 2. Flush Front OLED Bezel & Crisp Screen
+  const frontZ = spec.depth / 2 + bevelT + 0.001;
   const frontGeo = new THREE.ShapeGeometry(
-    createRoundedRectShape(spec.width - 0.018, spec.height - 0.018, spec.cornerRadius - 0.009),
-    48
+    createRoundedRectShape(spec.width - 0.01, spec.height - 0.01, spec.cornerRadius - 0.005),
+    1
   );
   const frontMesh = new THREE.Mesh(frontGeo, bezelGlassMat);
-  frontMesh.position.z = spec.depth / 2 + 0.0225;
+  frontMesh.position.z = frontZ;
   device.add(frontMesh);
 
   const screenW = spec.width - spec.bezel * 2;
   const screenH = spec.height - spec.bezel * 2;
   const screenGeo = createNormalizedScreenGeometry(screenW, screenH, spec.screenCornerRadius);
   const screenMesh = new THREE.Mesh(screenGeo, createScreenMaterial(screenTexture));
-  screenMesh.position.z = spec.depth / 2 + 0.024;
+  screenMesh.position.z = frontZ + 0.002;
   device.add(screenMesh);
 
-  // Centered Punch-Hole Selfie Camera
-  const hole = new THREE.Mesh(
-    new THREE.CircleGeometry(0.048, 24),
-    new THREE.MeshBasicMaterial({ color: 0x050506 })
-  );
-  hole.position.set(0, screenH / 2 - 0.13, spec.depth / 2 + 0.0255);
-  device.add(hole);
+  // Front Cutouts
+  if (isIphone) {
+    const island = new THREE.Mesh(
+      new THREE.ShapeGeometry(createRoundedRectShape(0.48, 0.13, 0.065), 1),
+      new THREE.MeshBasicMaterial({ color: 0x050506 })
+    );
+    island.position.set(0, screenH / 2 - 0.135, frontZ + 0.004);
+    device.add(island);
 
-  // 3. Back Frosted Glass + Horizontal Flagship Camera Bar
+    const frontCam = new THREE.Mesh(
+      new THREE.CircleGeometry(0.03, 20),
+      new THREE.MeshBasicMaterial({ color: 0x162440 })
+    );
+    frontCam.position.set(0.13, screenH / 2 - 0.135, frontZ + 0.0045);
+    device.add(frontCam);
+  } else {
+    const hole = new THREE.Mesh(
+      new THREE.CircleGeometry(0.048, 28),
+      new THREE.MeshBasicMaterial({ color: 0x050506 })
+    );
+    hole.position.set(0, screenH / 2 - 0.13, frontZ + 0.004);
+    device.add(hole);
+  }
+
+  // 3. Flush Back Frosted Glass
+  const backZ = -spec.depth / 2 - bevelT - 0.001;
   const backGeo = new THREE.ShapeGeometry(
-    createRoundedRectShape(spec.width - 0.018, spec.height - 0.018, spec.cornerRadius - 0.009),
-    48
+    createRoundedRectShape(spec.width - 0.01, spec.height - 0.01, spec.cornerRadius - 0.005),
+    1
   );
   const backMesh = new THREE.Mesh(backGeo, backGlassMat);
   backMesh.rotation.y = Math.PI;
-  backMesh.position.z = -spec.depth / 2 - 0.0225;
+  backMesh.position.z = backZ;
   device.add(backMesh);
 
-  const barW = spec.width - 0.24;
-  const barGeo = new THREE.ExtrudeGeometry(createRoundedRectShape(barW, 0.5, 0.24), {
-    depth: 0.065,
-    bevelEnabled: true,
-    bevelThickness: 0.016,
-    bevelSize: 0.016,
-    bevelSegments: 5,
-    curveSegments: 28,
-  });
-  const bar = new THREE.Mesh(barGeo, bezelGlassMat);
-  bar.rotation.y = Math.PI;
-  bar.position.set(0, spec.height / 2 - 0.68, -spec.depth / 2 - 0.023);
-  device.add(bar);
-
-  for (const lx of [-0.48, 0, 0.48]) {
-    const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.145, 0.04, 28), lensRingMat);
-    ring.rotation.x = Math.PI / 2;
-    ring.position.set(lx, spec.height / 2 - 0.68, -spec.depth / 2 - 0.088);
-    device.add(ring);
-
-    const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.044, 28), sapphireMat);
-    glass.rotation.x = Math.PI / 2;
-    glass.position.set(lx, spec.height / 2 - 0.68, -spec.depth / 2 - 0.09);
-    device.add(glass);
-
-    const iris = new THREE.Mesh(
-      new THREE.CircleGeometry(0.045, 20),
-      new THREE.MeshStandardMaterial({ color: 0x1e2d4a, metalness: 0.9, roughness: 0.1 })
+  // 4. Rear Camera System (positioned on Top-Left when viewing the Back = +X, +Y in world space)
+  if (isIphone) {
+    const bumpSize = 0.94;
+    const bumpGeo = new THREE.ExtrudeGeometry(
+      createRoundedRectShape(bumpSize, bumpSize, 0.22),
+      {
+        depth: 0.042,
+        bevelEnabled: true,
+        bevelThickness: 0.016,
+        bevelSize: 0.016,
+        bevelSegments: 8,
+        curveSegments: 1,
+      }
     );
-    iris.rotation.y = Math.PI;
-    iris.position.set(lx, spec.height / 2 - 0.68, -spec.depth / 2 - 0.114);
-    device.add(iris);
+    const bump = new THREE.Mesh(bumpGeo, backGlassMat);
+    bump.rotation.y = Math.PI;
+    const bx = spec.width / 2 - bumpSize / 2 - 0.14;
+    const by = spec.height / 2 - bumpSize / 2 - 0.14;
+    bump.position.set(bx, by, backZ);
+    device.add(bump);
+
+    const lensZ = backZ - 0.056;
+    // Left column (2 lenses, +X side) & Right column (1 lens, -X side)
+    const lensCoords: Array<[number, number]> = [
+      [bx + 0.21, by + 0.21],
+      [bx + 0.21, by - 0.21],
+      [bx - 0.2, by],
+    ];
+    for (const [lx, ly] of lensCoords) {
+      const lens = createCameraLensAssembly(0.18, lensRingMat, bezelGlassMat, sapphireMat);
+      lens.position.set(lx, ly, lensZ);
+      device.add(lens);
+    }
+
+    // Flash (top-right of plateau) & LiDAR (bottom-right of plateau)
+    const flash = new THREE.Mesh(
+      new THREE.CircleGeometry(0.068, 24),
+      new THREE.MeshStandardMaterial({ color: 0xf7e7c4, roughness: 0.28 })
+    );
+    flash.rotation.y = Math.PI;
+    flash.position.set(bx - 0.2, by + 0.26, lensZ - 0.004);
+    device.add(flash);
+
+    const lidar = new THREE.Mesh(
+      new THREE.CircleGeometry(0.068, 24),
+      new THREE.MeshStandardMaterial({ color: 0x121215, roughness: 0.2, metalness: 0.3 })
+    );
+    lidar.rotation.y = Math.PI;
+    lidar.position.set(bx - 0.2, by - 0.26, lensZ - 0.004);
+    device.add(lidar);
+  } else {
+    // Android Flagship: Sleek vertical floating triple-lens array at top-left of back (+X, +Y)
+    const bx = spec.width / 2 - 0.38;
+    const topY = spec.height / 2 - 0.42;
+    for (let i = 0; i < 3; i++) {
+      const lens = createCameraLensAssembly(0.165, lensRingMat, bezelGlassMat, sapphireMat);
+      lens.position.set(bx, topY - i * 0.44, backZ);
+      device.add(lens);
+    }
+
+    // LED Flash + Laser AF to the right of the lenses (-X side)
+    const flash = new THREE.Mesh(
+      new THREE.CircleGeometry(0.055, 20),
+      new THREE.MeshStandardMaterial({ color: 0xf7e7c4, roughness: 0.3 })
+    );
+    flash.rotation.y = Math.PI;
+    flash.position.set(bx - 0.34, topY - 0.22, backZ - 0.004);
+    device.add(flash);
   }
 
   return device;
@@ -444,7 +498,7 @@ function buildAndroidFlagshipMesh(
 
 export const MockupStudio: React.FC = () => {
   const [deviceId, setDeviceId] = useState<DeviceId>('iphone-16-pro');
-  const [frameColor, setFrameColor] = useState<string>('#aca499');
+  const [frameColor, setFrameColor] = useState<string>('#aba398');
   const [bgId, setBgId] = useState<string>('paper');
   const [customBg, setCustomBg] = useState<string>('#e9e3db');
   const [fitMode, setFitMode] = useState<'cover' | 'stretch' | 'contain' | 'tile'>('cover');
@@ -553,7 +607,7 @@ export const MockupStudio: React.FC = () => {
       0.1,
       100
     );
-    camera.position.set(2.4, 0.8, 7.4);
+    camera.position.set(2.8, 0.9, 8.6);
     cameraRef.current = camera;
 
     const renderer = new THREE.WebGLRenderer({
@@ -643,53 +697,21 @@ export const MockupStudio: React.FC = () => {
     const root = rootGroupRef.current;
     if (!root) return;
 
-    let cancelled = false;
+    while (root.children.length > 0) {
+      root.remove(root.children[0]);
+    }
 
-    const clearRoot = () => {
-      while (root.children.length > 0) {
-        root.remove(root.children[0]);
-      }
-    };
+    const spec = DEVICE_SPECS[deviceId];
+    const tex = userImg
+      ? buildScreenTexture(userImg, spec, fitMode)
+      : createPlaceholderTexture(spec.name, '上传你的界面截图');
+    root.add(buildPhoneMesh(spec, frameColor, tex));
 
-    const setupScene = async () => {
-      const spec = DEVICE_SPECS[deviceId];
-      const tex = userImg
-        ? buildScreenTexture(userImg, spec, fitMode)
-        : createPlaceholderTexture(spec.name, '上传你的界面截图');
-
-      if (deviceId === 'iphone-16-pro') {
-        try {
-          const glbModel = await loadNormalizedGltf(
-            './models/iphone-15-pro.glb',
-            4.42,
-            ['front', 'screen', 'display', 'glass'],
-            tex,
-            frameColor
-          );
-          if (cancelled) return;
-          clearRoot();
-          root.add(glbModel);
-        } catch {
-          if (cancelled) return;
-          clearRoot();
-          root.add(buildAndroidFlagshipMesh(spec, frameColor, tex));
-        }
-      } else {
-        clearRoot();
-        root.add(buildAndroidFlagshipMesh(spec, frameColor, tex));
-      }
-
-      if (!cancelled && cameraRef.current && controlsRef.current) {
-        cameraRef.current.position.set(2.4, 0.8, 7.4);
-        controlsRef.current.target.set(0, 0, 0);
-        controlsRef.current.update();
-      }
-    };
-
-    void setupScene();
-    return () => {
-      cancelled = true;
-    };
+    if (cameraRef.current && controlsRef.current) {
+      cameraRef.current.position.set(2.8, 0.9, 8.6);
+      controlsRef.current.target.set(0, 0, 0);
+      controlsRef.current.update();
+    }
   }, [deviceId, frameColor, userImg, fitMode, buildScreenTexture]);
 
   const setPresetAngle = (x: number, y: number, z: number) => {
@@ -807,25 +829,25 @@ export const MockupStudio: React.FC = () => {
 
           <div className="flex items-center gap-1.5">
             <button
-              onClick={() => setPresetAngle(0, 0, 7.6)}
+              onClick={() => setPresetAngle(0, 0, 9.2)}
               className="px-2.5 py-1.5 rounded-lg border border-[#e2dacf] bg-[#f3f0ec] hover:bg-[#e9e3db] text-xs text-[#545454] transition"
             >
               正面
             </button>
             <button
-              onClick={() => setPresetAngle(2.4, 0.8, 7.2)}
+              onClick={() => setPresetAngle(2.8, 0.9, 8.6)}
               className="px-2.5 py-1.5 rounded-lg border border-[#e2dacf] bg-[#f3f0ec] hover:bg-[#e9e3db] text-xs text-[#545454] transition"
             >
               微倾
             </button>
             <button
-              onClick={() => setPresetAngle(-3.6, 1.0, 6.4)}
+              onClick={() => setPresetAngle(-4.2, 1.0, 7.6)}
               className="px-2.5 py-1.5 rounded-lg border border-[#e2dacf] bg-[#f3f0ec] hover:bg-[#e9e3db] text-xs text-[#545454] transition"
             >
               左侧
             </button>
             <button
-              onClick={() => setPresetAngle(3.2, 0.8, -6.8)}
+              onClick={() => setPresetAngle(3.4, 0.8, -8.5)}
               className="px-2.5 py-1.5 rounded-lg border border-[#e2dacf] bg-[#f3f0ec] hover:bg-[#e9e3db] text-xs text-[#545454] transition"
             >
               背面
@@ -1058,7 +1080,7 @@ export const MockupStudio: React.FC = () => {
         </div>
 
         <button
-          onClick={() => setPresetAngle(2.4, 0.8, 7.4)}
+          onClick={() => setPresetAngle(2.8, 0.9, 8.6)}
           className="mt-auto w-full py-2 rounded-xl border border-[#e2dacf] bg-[#f3f0ec] hover:bg-[#e9e3db] text-xs text-[#545454] flex items-center justify-center gap-1.5 transition"
         >
           <RotateCcw className="w-3.5 h-3.5" />
