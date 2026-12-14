@@ -1,4 +1,4 @@
-export type StudioTab = 'matting' | 'compress' | 'toolkit';
+export type StudioTab = 'matting' | 'mockup' | 'compress' | 'toolkit';
 
 export type SamBooleanMode = 'replace' | 'union' | 'subtract';
 

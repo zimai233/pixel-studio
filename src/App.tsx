@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { FileDown, Scissors, Wrench } from 'lucide-react';
+import { FileDown, Scissors, Smartphone, Wrench } from 'lucide-react';
 import { CompressAndConvert } from './components/CompressAndConvert';
 import { MattingStudio } from './components/MattingStudio';
+import { MockupStudio } from './components/MockupStudio';
 import { QuickToolkit } from './components/QuickToolkit';
 import type { StudioTab } from './types/studio';
 
@@ -34,6 +35,17 @@ export const App: React.FC = () => {
               抠图
             </button>
             <button
+              onClick={() => setActiveTab('mockup')}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition ${
+                activeTab === 'mockup'
+                  ? 'bg-[#f3f0ec] text-[#645034] border border-[#e2dacf] shadow-2xs'
+                  : 'text-[#92897d] hover:text-[#545454]'
+              }`}
+            >
+              <Smartphone className="w-3.5 h-3.5" />
+              3D 样机
+            </button>
+            <button
               onClick={() => setActiveTab('compress')}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition ${
                 activeTab === 'compress'
@@ -64,6 +76,9 @@ export const App: React.FC = () => {
       <main className="flex-1 max-w-[1520px] w-full mx-auto p-4 sm:p-5">
         <div className={activeTab === 'matting' ? 'block h-full' : 'hidden'}>
           <MattingStudio />
+        </div>
+        <div className={activeTab === 'mockup' ? 'block h-full' : 'hidden'}>
+          <MockupStudio />
         </div>
         <div className={activeTab === 'compress' ? 'block h-full' : 'hidden'}>
           <CompressAndConvert />
