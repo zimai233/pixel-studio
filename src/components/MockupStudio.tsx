@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { Download, Layers, RotateCcw, Smartphone, Tablet, Upload } from 'lucide-react';
+import { Download, Layers, Maximize2, RotateCcw, Smartphone, Tablet, Upload, X, ZoomIn, ZoomOut } from 'lucide-react';
 
 type DeviceId =
   | 'iphone-16-pro'
@@ -452,6 +452,17 @@ export const MockupStudio: React.FC = () => {
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
   const rootGroupRef = useRef<THREE.Group | null>(null);
+  const pointerDownPosRef = useRef<{ x: number; y: number } | null>(null);
+
+  const [flatPreview, setFlatPreview] = useState<{
+    url: string;
+    width: number;
+    height: number;
+  } | null>(null);
+  const [previewFit, setPreviewFit] = useState<'fill' | 'actual'>('fill');
+  const [previewZoom, setPreviewZoom] = useState<number>(1);
+  const [previewPan, setPreviewPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const isPanningRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
 
   const isDuo = deviceId === 'iphone-duo' || deviceId === 'apple-duo';
 
@@ -650,11 +661,15 @@ export const MockupStudio: React.FC = () => {
     controlsRef.current.update();
   };
 
-  const handleExport = () => {
+  const renderCurrentSnapshot = useCallback((): {
+    canvas: HTMLCanvasElement;
+    width: number;
+    height: number;
+  } | null => {
     const renderer = rendererRef.current;
     const scene = sceneRef.current;
     const camera = cameraRef.current;
-    if (!renderer || !scene || !camera) return;
+    if (!renderer || !scene || !camera) return null;
 
     renderer.render(scene, camera);
     const outCanvas = document.createElement('canvas');
@@ -674,7 +689,42 @@ export const MockupStudio: React.FC = () => {
     }
 
     ctx.drawImage(renderer.domElement, 0, 0);
-    outCanvas.toBlob((blob) => {
+    return { canvas: outCanvas, width: outCanvas.width, height: outCanvas.height };
+  }, [bgId, customBg]);
+
+  const openFlatPreview = useCallback(() => {
+    const snap = renderCurrentSnapshot();
+    if (!snap) return;
+    snap.canvas.toBlob((blob) => {
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      setFlatPreview((prev) => {
+        if (prev?.url) URL.revokeObjectURL(prev.url);
+        return { url, width: snap.width, height: snap.height };
+      });
+      setPreviewFit('fill');
+      setPreviewZoom(1);
+      setPreviewPan({ x: 0, y: 0 });
+    }, 'image/png');
+  }, [renderCurrentSnapshot]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && flatPreview) {
+        setFlatPreview((prev) => {
+          if (prev?.url) URL.revokeObjectURL(prev.url);
+          return null;
+        });
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [flatPreview]);
+
+  const handleExport = () => {
+    const snap = renderCurrentSnapshot();
+    if (!snap) return;
+    snap.canvas.toBlob((blob) => {
       if (!blob) return;
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -729,7 +779,7 @@ export const MockupStudio: React.FC = () => {
                 />
               </label>
             )}
-            <span className="text-[#92897d] hidden sm:inline">拖拽 360° 旋转 · 滚轮缩放</span>
+            <span className="text-[#92897d] hidden sm:inline">拖拽旋转 · 点击样机放大平面预览</span>
           </div>
 
           <div className="flex items-center gap-1.5">
@@ -758,6 +808,13 @@ export const MockupStudio: React.FC = () => {
               背面
             </button>
             <button
+              onClick={openFlatPreview}
+              className="px-2.5 py-1.5 rounded-lg border border-[#e2dacf] bg-[#f3f0ec] hover:bg-[#e9e3db] text-xs text-[#645034] font-medium flex items-center gap-1 transition"
+            >
+              <Maximize2 className="w-3.5 h-3.5" />
+              平面预览
+            </button>
+            <button
               onClick={handleExport}
               className="btn-tactile-dark px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 ml-1"
             >
@@ -773,6 +830,18 @@ export const MockupStudio: React.FC = () => {
           className={`flex-1 min-h-[540px] w-full cursor-grab active:cursor-grabbing ${
             bgId === 'transparent' ? 'bg-checkerboard' : ''
           }`}
+          onPointerDown={(e) => {
+            pointerDownPosRef.current = { x: e.clientX, y: e.clientY };
+          }}
+          onPointerUp={(e) => {
+            const start = pointerDownPosRef.current;
+            pointerDownPosRef.current = null;
+            if (!start) return;
+            const dist = Math.hypot(e.clientX - start.x, e.clientY - start.y);
+            if (dist < 5) {
+              openFlatPreview();
+            }
+          }}
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => {
             e.preventDefault();
@@ -917,6 +986,133 @@ export const MockupStudio: React.FC = () => {
           重置 3D 视角
         </button>
       </div>
+
+      {/* Flat 2D Zoomable Preview Overlay */}
+      {flatPreview && (
+        <div className="fixed inset-0 z-50 bg-[#f3f0ec]/95 backdrop-blur-sm flex flex-col">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 border-b border-[#e2dacf] bg-[#efebe6]">
+            <div className="flex items-center gap-3 text-xs">
+              <span className="font-semibold text-[#181614]">平面预览</span>
+              <span className="px-2.5 py-1 rounded-md bg-[#f3f0ec] border border-[#e2dacf] font-mono text-[#645034]">
+                {flatPreview.width} × {flatPreview.height} px
+              </span>
+              <span className="font-mono text-[#545454]">
+                {Math.round(previewZoom * 100)}%
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                onClick={() => setPreviewZoom((z) => Math.max(0.25, +(z - 0.2).toFixed(2)))}
+                title="缩小"
+                className="p-1.5 rounded-lg border border-[#e2dacf] bg-[#f3f0ec] hover:bg-[#e9e3db] text-[#545454]"
+              >
+                <ZoomOut className="w-4 h-4" />
+              </button>
+              <button
+                onClick={() => setPreviewZoom((z) => Math.min(4, +(z + 0.2).toFixed(2)))}
+                title="放大"
+                className="p-1.5 rounded-lg border border-[#e2dacf] bg-[#f3f0ec] hover:bg-[#e9e3db] text-[#545454]"
+              >
+                <ZoomIn className="w-4 h-4" />
+              </button>
+              <button
+                onClick={() => {
+                  setPreviewFit('fill');
+                  setPreviewZoom(1);
+                  setPreviewPan({ x: 0, y: 0 });
+                }}
+                className={`px-2.5 py-1.5 rounded-lg border text-xs transition ${
+                  previewFit === 'fill' && previewZoom === 1
+                    ? 'border-[#645034] bg-[#645034] text-[#f3f0ec]'
+                    : 'border-[#e2dacf] bg-[#f3f0ec] text-[#545454] hover:bg-[#e9e3db]'
+                }`}
+              >
+                撑满预览区
+              </button>
+              <button
+                onClick={() => {
+                  setPreviewFit('actual');
+                  setPreviewZoom(1);
+                  setPreviewPan({ x: 0, y: 0 });
+                }}
+                className={`px-2.5 py-1.5 rounded-lg border text-xs transition ${
+                  previewFit === 'actual'
+                    ? 'border-[#645034] bg-[#645034] text-[#f3f0ec]'
+                    : 'border-[#e2dacf] bg-[#f3f0ec] text-[#545454] hover:bg-[#e9e3db]'
+                }`}
+              >
+                1:1 实际尺寸
+              </button>
+              <a
+                href={flatPreview.url}
+                download={`mockup-${deviceId}-${flatPreview.width}x${flatPreview.height}.png`}
+                className="btn-tactile-dark px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 ml-1"
+              >
+                <Download className="w-3.5 h-3.5" />
+                导出 PNG
+              </a>
+              <button
+                onClick={() => {
+                  URL.revokeObjectURL(flatPreview.url);
+                  setFlatPreview(null);
+                }}
+                title="关闭 (Esc)"
+                className="p-1.5 rounded-lg border border-[#e2dacf] bg-[#f3f0ec] hover:bg-[#e9e3db] text-[#181614] ml-1"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          <div
+            className={`flex-1 overflow-hidden flex items-center justify-center p-4 select-none ${
+              bgId === 'transparent' ? 'bg-checkerboard' : ''
+            }`}
+            style={canvasBgStyle}
+            onWheel={(e) => {
+              e.preventDefault();
+              const delta = e.deltaY < 0 ? 0.15 : -0.15;
+              setPreviewZoom((z) => Math.max(0.25, Math.min(4, +(z + delta).toFixed(2))));
+            }}
+            onMouseDown={(e) => {
+              isPanningRef.current = {
+                startX: e.clientX,
+                startY: e.clientY,
+                origX: previewPan.x,
+                origY: previewPan.y,
+              };
+            }}
+            onMouseMove={(e) => {
+              if (!isPanningRef.current) return;
+              setPreviewPan({
+                x: isPanningRef.current.origX + (e.clientX - isPanningRef.current.startX),
+                y: isPanningRef.current.origY + (e.clientY - isPanningRef.current.startY),
+              });
+            }}
+            onMouseUp={() => {
+              isPanningRef.current = null;
+            }}
+            onMouseLeave={() => {
+              isPanningRef.current = null;
+            }}
+          >
+            <img
+              src={flatPreview.url}
+              alt="样机平面预览"
+              draggable={false}
+              style={{
+                transform: `translate(${previewPan.x}px, ${previewPan.y}px) scale(${previewZoom})`,
+              }}
+              className={`transition-transform duration-75 cursor-grab active:cursor-grabbing ${
+                previewFit === 'fill'
+                  ? 'w-full h-full object-contain'
+                  : 'max-w-none max-h-none'
+              }`}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 };
