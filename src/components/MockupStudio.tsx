@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   Check,
@@ -74,75 +75,6 @@ const UI_POSES: Array<{ id: string; label: string; pos: [number, number, number]
   { id: 'top-angle', label: '俯视', pos: [1.6, 2.8, 8.2] },
   { id: 'low-angle', label: '仰视', pos: [-1.8, -1.6, 8.4] },
 ];
-
-let cachedBrushedMaps: { roughnessMap: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture } | null = null;
-
-/**
- * Generates subtle procedural brushed-metal roughness & bump textures once.
- */
-function getBrushedMetalMaps(): { roughnessMap: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture } {
-  if (cachedBrushedMaps) return cachedBrushedMaps;
-
-  const size = 256;
-  const rCanvas = document.createElement('canvas');
-  rCanvas.width = size;
-  rCanvas.height = size;
-  const rCtx = rCanvas.getContext('2d')!;
-
-  // Base mid-high gray (roughness multiplier ~0.78-0.95 of material.roughness)
-  rCtx.fillStyle = 'rgb(212, 212, 212)';
-  rCtx.fillRect(0, 0, size, size);
-
-  const bCanvas = document.createElement('canvas');
-  bCanvas.width = size;
-  bCanvas.height = size;
-  const bCtx = bCanvas.getContext('2d')!;
-  bCtx.fillStyle = 'rgb(128, 128, 128)';
-  bCtx.fillRect(0, 0, size, size);
-
-  // Deterministic pseudo-random brushed hairlines
-  let seed = 1337;
-  const rand = () => {
-    seed = (seed * 16807) % 2147483647;
-    return (seed - 1) / 2147483646;
-  };
-
-  for (let i = 0; i < 1400; i++) {
-    const y = rand() * size;
-    const x = rand() * size;
-    const len = 18 + rand() * 80;
-    const vR = Math.floor(175 + rand() * 70);
-    const vB = Math.floor(108 + rand() * 40);
-    const alpha = 0.08 + rand() * 0.14;
-
-    rCtx.strokeStyle = `rgba(${vR},${vR},${vR},${alpha})`;
-    rCtx.lineWidth = 0.6 + rand() * 0.8;
-    rCtx.beginPath();
-    rCtx.moveTo(x, y);
-    rCtx.lineTo(x + len, y);
-    rCtx.stroke();
-
-    bCtx.strokeStyle = `rgba(${vB},${vB},${vB},${alpha})`;
-    bCtx.lineWidth = 0.6 + rand() * 0.8;
-    bCtx.beginPath();
-    bCtx.moveTo(x, y);
-    bCtx.lineTo(x + len, y);
-    bCtx.stroke();
-  }
-
-  const roughnessMap = new THREE.CanvasTexture(rCanvas);
-  roughnessMap.wrapS = THREE.RepeatWrapping;
-  roughnessMap.wrapT = THREE.RepeatWrapping;
-  roughnessMap.repeat.set(1.5, 1.5);
-
-  const bumpMap = new THREE.CanvasTexture(bCanvas);
-  bumpMap.wrapS = THREE.RepeatWrapping;
-  bumpMap.wrapT = THREE.RepeatWrapping;
-  bumpMap.repeat.set(1.5, 1.5);
-
-  cachedBrushedMaps = { roughnessMap, bumpMap };
-  return cachedBrushedMaps;
-}
 
 /**
  * High-resolution continuous-curvature squircle (48 segments per corner)
@@ -428,18 +360,13 @@ function buildPhoneMesh(
   const device = new THREE.Group();
   const isIphone = spec.id === 'iphone-16-pro';
 
-  const brushedMaps = getBrushedMetalMaps();
-
   const frameMat = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color(frameHex),
-    metalness: 0.94,
-    roughness: 0.28,
-    roughnessMap: brushedMaps.roughnessMap,
-    bumpMap: brushedMaps.bumpMap,
-    bumpScale: 0.0012,
-    anisotropy: 0.5,
+    metalness: 0.88,
+    roughness: 0.24,
+    anisotropy: 0.25,
     clearcoat: 0,
-    envMapIntensity: 1.35,
+    envMapIntensity: 1.05,
   });
 
   const backGlassMat = new THREE.MeshPhysicalMaterial({
@@ -462,10 +389,10 @@ function buildPhoneMesh(
 
   const lensRingMat = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color(frameHex).multiplyScalar(0.92),
-    metalness: 0.96,
-    roughness: 0.16,
-    anisotropy: 0.4,
-    envMapIntensity: 1.45,
+    metalness: 0.9,
+    roughness: 0.18,
+    anisotropy: 0.2,
+    envMapIntensity: 1.1,
   });
 
   const sapphireMat = new THREE.MeshPhysicalMaterial({
@@ -880,58 +807,16 @@ export const MockupStudio: React.FC = () => {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 1.0;
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
     rendererRef.current = renderer;
 
-    // High-contrast Product Photography Studio Environment (HDR light strips + dark negative fill for authentic metal reflections)
+    // Physically calibrated Three.js RoomEnvironment for smooth, natural satin-metal reflections
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    const studioEnvScene = new THREE.Scene();
-
-    const domeGeo = new THREE.SphereGeometry(22, 32, 24);
-    const domeMat = new THREE.MeshBasicMaterial({ color: 0x262320, side: THREE.BackSide });
-    studioEnvScene.add(new THREE.Mesh(domeGeo, domeMat));
-
-    const floorBounce = new THREE.Mesh(
-      new THREE.CircleGeometry(18, 32),
-      new THREE.MeshBasicMaterial({ color: 0x5c544b, side: THREE.DoubleSide })
-    );
-    floorBounce.rotation.x = -Math.PI / 2;
-    floorBounce.position.set(0, -9, 0);
-    studioEnvScene.add(floorBounce);
-
-    const makeHdrPanel = (
-      w: number,
-      h: number,
-      hex: number,
-      intensity: number,
-      pos: [number, number, number]
-    ) => {
-      const mat = new THREE.MeshBasicMaterial({
-        color: new THREE.Color(hex).multiplyScalar(intensity),
-        side: THREE.DoubleSide,
-      });
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
-      mesh.position.set(...pos);
-      mesh.lookAt(0, 0, 0);
-      studioEnvScene.add(mesh);
-    };
-
-    // Main overhead softbox strip
-    makeHdrPanel(16, 7, 0xfffaf2, 2.5, [0, 11, 3]);
-    // Tall left vertical rim strip (sweeping specular sheen on titanium rail)
-    makeHdrPanel(3.2, 18, 0xffffff, 2.7, [-9, 1, 5]);
-    // Right warm accent rim strip
-    makeHdrPanel(2.8, 16, 0xffe8cf, 1.9, [9, 2, 4]);
-    // Front-upper soft fill card (subtle glass sheen without washing out darks)
-    makeHdrPanel(12, 9, 0xeae3da, 0.72, [0, 3, 12]);
-    // Dark negative-fill baffles to carve crisp metallic contrast
-    makeHdrPanel(7, 16, 0x100f0e, 1.0, [-10, 0, -4]);
-    makeHdrPanel(7, 16, 0x100f0e, 1.0, [10, 0, -4]);
-
-    scene.environment = pmremGenerator.fromScene(studioEnvScene, 0.015).texture;
-    studioEnvScene.clear();
+    const roomEnv = new RoomEnvironment();
+    scene.environment = pmremGenerator.fromScene(roomEnv, 0.04).texture;
+    roomEnv.dispose();
     pmremGenerator.dispose();
 
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -941,13 +826,17 @@ export const MockupStudio: React.FC = () => {
     controls.maxDistance = 14;
     controlsRef.current = controls;
 
-    // Balanced studio lighting (metal driven by HDR environment; glass/matte driven by soft directional fill)
-    const hemi = new THREE.HemisphereLight(0xfffaf2, 0x4a443e, 0.35);
+    // Balanced studio fill lights
+    const hemi = new THREE.HemisphereLight(0xfffaf2, 0x8a8278, 0.45);
     scene.add(hemi);
 
-    const softKey = new THREE.DirectionalLight(0xfff8ee, 0.65);
+    const softKey = new THREE.DirectionalLight(0xfff8ee, 0.7);
     softKey.position.set(4, 7, 6);
     scene.add(softKey);
+
+    const rimLight = new THREE.DirectionalLight(0xf6efe6, 0.35);
+    rimLight.position.set(-4, 3, -5);
+    scene.add(rimLight);
 
     const shadowPlane = createContactShadowMesh(5.6);
     shadowPlane.position.y = -2.42;
