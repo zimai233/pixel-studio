@@ -1,4 +1,4 @@
-import type { MattingModelId, ModelProgress, SamBox, SamPoint } from '../types/studio';
+import type { ModelProgress, SamBox, SamPoint } from '../types/studio';
 
 class AiMattingClient {
   private worker: Worker | null = null;
@@ -42,7 +42,6 @@ class AiMattingClient {
   }
 
   runAutoMatte(
-    modelId: MattingModelId,
     rgba: Uint8ClampedArray,
     width: number,
     height: number,
@@ -56,7 +55,6 @@ class AiMattingClient {
         {
           type: 'auto-matte',
           requestId,
-          modelId,
           rgbaBuffer: copy.buffer,
           width,
           height,

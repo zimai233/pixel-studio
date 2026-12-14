@@ -1,14 +1,10 @@
-export type StudioTab = 'matting' | 'compress' | 'convert' | 'toolkit';
-
-export type MattingModelId =
-  | 'rmbg-1.4'
-  | 'birefnet-lite'
-  | 'modnet'
-  | 'anime-seg';
+export type StudioTab = 'matting' | 'compress' | 'toolkit';
 
 export type SamBooleanMode = 'replace' | 'union' | 'subtract';
 
-export type BrushMode = 'none' | 'keep' | 'erase' | 'sam-point' | 'sam-box';
+export type StudioMode = 'auto' | 'sam' | 'brush';
+
+export type BrushTool = 'keep' | 'erase';
 
 export interface SamPoint {
   x: number; // normalized [0, 1]
@@ -24,11 +20,11 @@ export interface SamBox {
 }
 
 export interface RefinementSettings {
-  guidedFilterRadius: number; // 0 = off, 1..12
-  morphRadius: number; // -10..+10 (negative = erode, positive = dilate)
-  featherRadius: number; // 0..15
-  decontaminate: number; // 0..100 (%)
-  stickerOutlineWidth: number; // 0..30 px
+  guidedFilterRadius: number;
+  morphRadius: number;
+  featherRadius: number;
+  decontaminate: number;
+  stickerOutlineWidth: number;
   stickerOutlineColor: string;
 }
 
