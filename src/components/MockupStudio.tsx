@@ -1,10 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { Download, RotateCcw, Smartphone, Tablet, Upload } from 'lucide-react';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { Download, Layers, RotateCcw, Smartphone, Tablet, Upload } from 'lucide-react';
 
 type DeviceId =
   | 'iphone-16-pro'
+  | 'iphone-duo'
+  | 'apple-duo'
   | 'iphone-15'
   | 'iphone-se'
   | 'ipad-pro'
@@ -13,7 +16,7 @@ type DeviceId =
 interface DeviceSpec {
   id: DeviceId;
   name: string;
-  category: 'apple' | 'android';
+  category: 'apple' | 'android' | 'duo';
   width: number;
   height: number;
   depth: number;
@@ -24,78 +27,88 @@ interface DeviceSpec {
   cameraStyle: 'triple-pro' | 'dual' | 'single' | 'android-bar';
 }
 
-const DEVICES: DeviceSpec[] = [
-  {
+const SINGLE_SPECS: Record<string, DeviceSpec> = {
+  'iphone-16-pro': {
     id: 'iphone-16-pro',
     name: 'iPhone 16 Pro',
     category: 'apple',
     width: 2.15,
     height: 4.42,
-    depth: 0.24,
-    cornerRadius: 0.34,
-    bezel: 0.07,
-    screenCornerRadius: 0.28,
+    depth: 0.23,
+    cornerRadius: 0.35,
+    bezel: 0.065,
+    screenCornerRadius: 0.29,
     cutout: 'dynamic-island',
     cameraStyle: 'triple-pro',
   },
-  {
+  'iphone-15': {
     id: 'iphone-15',
     name: 'iPhone 15 / 14',
     category: 'apple',
     width: 2.12,
     height: 4.35,
-    depth: 0.23,
-    cornerRadius: 0.32,
-    bezel: 0.09,
-    screenCornerRadius: 0.25,
+    depth: 0.22,
+    cornerRadius: 0.33,
+    bezel: 0.085,
+    screenCornerRadius: 0.26,
     cutout: 'notch',
     cameraStyle: 'dual',
   },
-  {
+  'iphone-se': {
     id: 'iphone-se',
     name: 'iPhone SE',
     category: 'apple',
     width: 1.98,
     height: 4.05,
-    depth: 0.22,
+    depth: 0.21,
     cornerRadius: 0.28,
     bezel: 0.14,
     screenCornerRadius: 0.04,
     cutout: 'classic',
     cameraStyle: 'single',
   },
-  {
+  'ipad-pro': {
     id: 'ipad-pro',
     name: 'iPad Pro',
     category: 'apple',
-    width: 4.2,
-    height: 5.5,
-    depth: 0.18,
+    width: 4.15,
+    height: 5.45,
+    depth: 0.16,
     cornerRadius: 0.24,
-    bezel: 0.16,
+    bezel: 0.15,
     screenCornerRadius: 0.14,
     cutout: 'none',
     cameraStyle: 'single',
   },
-  {
+  'android-flagship': {
     id: 'android-flagship',
     name: 'Android 旗舰',
     category: 'android',
     width: 2.18,
     height: 4.55,
-    depth: 0.24,
+    depth: 0.23,
     cornerRadius: 0.22,
-    bezel: 0.075,
+    bezel: 0.07,
     screenCornerRadius: 0.17,
     cutout: 'punch-hole',
     cameraStyle: 'android-bar',
   },
+};
+
+const DEVICE_MENU: Array<{ id: DeviceId; name: string; tag: string; isDuo?: boolean }> = [
+  { id: 'iphone-16-pro', name: 'iPhone 16 Pro', tag: 'Apple' },
+  { id: 'iphone-duo', name: 'Apple Duo (双 iPhone)', tag: 'Duo', isDuo: true },
+  { id: 'apple-duo', name: 'Apple Duo (iPhone + iPad)', tag: 'Duo', isDuo: true },
+  { id: 'iphone-15', name: 'iPhone 15 / 14', tag: 'Apple' },
+  { id: 'iphone-se', name: 'iPhone SE', tag: 'Apple' },
+  { id: 'ipad-pro', name: 'iPad Pro', tag: 'Apple' },
+  { id: 'android-flagship', name: 'Android 旗舰', tag: 'Android' },
 ];
 
 const FRAME_COLORS = [
-  { id: 'titanium', label: '原色钛', hex: '#b6afa4' },
-  { id: 'space-black', label: '深空黑', hex: '#262523' },
-  { id: 'silver', label: '星光银', hex: '#e6e2dc' },
+  { id: 'titanium', label: '原色钛', hex: '#aca499' },
+  { id: 'space-black', label: '深空黑', hex: '#282726' },
+  { id: 'silver', label: '星光银', hex: '#e7e3dd' },
   { id: 'desert', label: '沙漠金', hex: '#cbb092' },
 ];
 
@@ -126,19 +139,17 @@ function createRoundedRectShape(w: number, h: number, r: number): THREE.Shape {
 
 function createNormalizedScreenGeometry(w: number, h: number, r: number): THREE.ShapeGeometry {
   const shape = createRoundedRectShape(w, h, r);
-  const geo = new THREE.ShapeGeometry(shape, 24);
+  const geo = new THREE.ShapeGeometry(shape, 28);
   const pos = geo.attributes.position;
   const uv = geo.attributes.uv;
   for (let i = 0; i < pos.count; i++) {
-    const px = pos.getX(i);
-    const py = pos.getY(i);
-    uv.setXY(i, (px + w / 2) / w, (py + h / 2) / h);
+    uv.setXY(i, (pos.getX(i) + w / 2) / w, (pos.getY(i) + h / 2) / h);
   }
   uv.needsUpdate = true;
   return geo;
 }
 
-function createPlaceholderTexture(deviceName: string): THREE.CanvasTexture {
+function createPlaceholderTexture(deviceName: string, hint: string): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 720;
   canvas.height = 1440;
@@ -146,53 +157,315 @@ function createPlaceholderTexture(deviceName: string): THREE.CanvasTexture {
 
   const grad = ctx.createLinearGradient(0, 0, 720, 1440);
   grad.addColorStop(0, '#f3f0ec');
-  grad.addColorStop(1, '#e2dacf');
+  grad.addColorStop(1, '#dfd6c8');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 720, 1440);
 
   ctx.fillStyle = '#645034';
-  ctx.font = '600 44px Inter, sans-serif';
+  ctx.font = '600 42px Inter, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(deviceName, 360, 660);
+  ctx.fillText(deviceName, 360, 670);
 
-  ctx.fillStyle = '#92897d';
-  ctx.font = '400 28px Inter, sans-serif';
-  ctx.fillText('上传你的界面截图', 360, 720);
+  ctx.fillStyle = '#8b8175';
+  ctx.font = '400 26px Inter, sans-serif';
+  ctx.fillText(hint, 360, 730);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
+function buildDeviceMesh(
+  spec: DeviceSpec,
+  frameHex: string,
+  screenTexture: THREE.Texture
+): THREE.Group {
+  const device = new THREE.Group();
+
+  const frameMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(frameHex),
+    metalness: 0.88,
+    roughness: 0.24,
+    clearcoat: 0.2,
+    clearcoatRoughness: 0.25,
+    envMapIntensity: 1.35,
+  });
+
+  const backGlassMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(frameHex).multiplyScalar(0.95),
+    metalness: 0.15,
+    roughness: 0.42,
+    clearcoat: 0.45,
+    clearcoatRoughness: 0.25,
+    envMapIntensity: 1.1,
+  });
+
+  const bezelGlassMat = new THREE.MeshPhysicalMaterial({
+    color: 0x0a0a0b,
+    metalness: 0.1,
+    roughness: 0.08,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.06,
+    envMapIntensity: 1.2,
+  });
+
+  const lensRingMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(frameHex).multiplyScalar(0.85),
+    metalness: 0.95,
+    roughness: 0.14,
+    envMapIntensity: 1.5,
+  });
+
+  const sapphireMat = new THREE.MeshPhysicalMaterial({
+    color: 0x0b0f19,
+    metalness: 0.2,
+    roughness: 0.04,
+    clearcoat: 1.0,
+    ior: 1.77,
+    envMapIntensity: 1.8,
+  });
+
+  // 1. Metallic Chassis with smooth chamfered bevel
+  const bodyShape = createRoundedRectShape(spec.width, spec.height, spec.cornerRadius);
+  const bodyGeo = new THREE.ExtrudeGeometry(bodyShape, {
+    depth: spec.depth,
+    bevelEnabled: true,
+    bevelThickness: 0.028,
+    bevelSize: 0.024,
+    bevelSegments: 6,
+    curveSegments: 28,
+  });
+  bodyGeo.translate(0, 0, -spec.depth / 2);
+  device.add(new THREE.Mesh(bodyGeo, frameMat));
+
+  // 2. Side Physical Buttons (Power + Volume + Action)
+  if (spec.id !== 'ipad-pro') {
+    const btnDepth = 0.045;
+    const btnThick = 0.032;
+    const powerBtn = new THREE.Mesh(
+      new THREE.BoxGeometry(btnThick, 0.48, btnDepth),
+      frameMat
+    );
+    powerBtn.position.set(spec.width / 2 + 0.026, 0.45, 0);
+    device.add(powerBtn);
+
+    const volUp = new THREE.Mesh(new THREE.BoxGeometry(btnThick, 0.34, btnDepth), frameMat);
+    volUp.position.set(-spec.width / 2 - 0.026, 0.72, 0);
+    device.add(volUp);
+
+    const volDown = new THREE.Mesh(new THREE.BoxGeometry(btnThick, 0.34, btnDepth), frameMat);
+    volDown.position.set(-spec.width / 2 - 0.026, 0.28, 0);
+    device.add(volDown);
+
+    const actionBtn = new THREE.Mesh(new THREE.BoxGeometry(btnThick, 0.18, btnDepth), frameMat);
+    actionBtn.position.set(-spec.width / 2 - 0.026, 1.12, 0);
+    device.add(actionBtn);
+  }
+
+  // Bottom USB-C Port
+  const portMat = new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.6, metalness: 0.5 });
+  const usbc = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.03, 0.09), portMat);
+  usbc.position.set(0, -spec.height / 2 - 0.022, 0);
+  device.add(usbc);
+
+  // 3. Front OLED Bezel Glass
+  const frontGeo = new THREE.ShapeGeometry(
+    createRoundedRectShape(spec.width - 0.025, spec.height - 0.025, spec.cornerRadius - 0.012),
+    28
+  );
+  const frontMesh = new THREE.Mesh(frontGeo, bezelGlassMat);
+  frontMesh.position.z = spec.depth / 2 + 0.0285;
+  device.add(frontMesh);
+
+  // 4. Screen Display + Subtle Specular Glass Glint Overlay
+  const screenW = spec.width - spec.bezel * 2;
+  const screenH =
+    spec.cutout === 'classic' ? spec.height - spec.bezel * 3.6 : spec.height - spec.bezel * 2;
+  const screenGeo = createNormalizedScreenGeometry(screenW, screenH, spec.screenCornerRadius);
+  const screenMat = new THREE.MeshBasicMaterial({ map: screenTexture });
+  const screenMesh = new THREE.Mesh(screenGeo, screenMat);
+  screenMesh.position.z = spec.depth / 2 + 0.0305;
+  device.add(screenMesh);
+
+  // Glass sheen layer over screen for realistic reflections
+  const glassSheenMat = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.05,
+    roughness: 0.05,
+    metalness: 0.1,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.04,
+    envMapIntensity: 1.4,
+    depthWrite: false,
+  });
+  const sheenMesh = new THREE.Mesh(screenGeo, glassSheenMat);
+  sheenMesh.position.z = spec.depth / 2 + 0.0315;
+  device.add(sheenMesh);
+
+  // 5. Front Camera Cutouts
+  const cutoutMat = new THREE.MeshBasicMaterial({ color: 0x060607 });
+  if (spec.cutout === 'dynamic-island') {
+    const islandGeo = new THREE.ShapeGeometry(createRoundedRectShape(0.46, 0.125, 0.062), 20);
+    const island = new THREE.Mesh(islandGeo, cutoutMat);
+    island.position.set(0, screenH / 2 - 0.135, spec.depth / 2 + 0.0325);
+    device.add(island);
+
+    const frontCam = new THREE.Mesh(
+      new THREE.CircleGeometry(0.032, 16),
+      new THREE.MeshBasicMaterial({ color: 0x162238 })
+    );
+    frontCam.position.set(0.12, screenH / 2 - 0.135, spec.depth / 2 + 0.033);
+    device.add(frontCam);
+  } else if (spec.cutout === 'notch') {
+    const notchGeo = new THREE.ShapeGeometry(createRoundedRectShape(0.72, 0.14, 0.055), 16);
+    const notch = new THREE.Mesh(notchGeo, cutoutMat);
+    notch.position.set(0, screenH / 2 - 0.045, spec.depth / 2 + 0.0325);
+    device.add(notch);
+  } else if (spec.cutout === 'punch-hole') {
+    const hole = new THREE.Mesh(new THREE.CircleGeometry(0.048, 20), cutoutMat);
+    hole.position.set(0, screenH / 2 - 0.13, spec.depth / 2 + 0.0325);
+    device.add(hole);
+  } else if (spec.cutout === 'classic') {
+    const home = new THREE.Mesh(
+      new THREE.RingGeometry(0.11, 0.135, 32),
+      new THREE.MeshStandardMaterial({ color: 0x666666, metalness: 0.8, roughness: 0.2 })
+    );
+    home.position.set(0, -spec.height / 2 + 0.18, spec.depth / 2 + 0.032);
+    device.add(home);
+  }
+
+  // 6. Back Frosted Glass Plate
+  const backGeo = new THREE.ShapeGeometry(
+    createRoundedRectShape(spec.width - 0.03, spec.height - 0.03, spec.cornerRadius - 0.015),
+    28
+  );
+  const backMesh = new THREE.Mesh(backGeo, backGlassMat);
+  backMesh.rotation.y = Math.PI;
+  backMesh.position.z = -spec.depth / 2 - 0.0285;
+  device.add(backMesh);
+
+  // 7. Multi-Element Rear Camera Module
+  if (spec.cameraStyle === 'triple-pro' || spec.cameraStyle === 'dual') {
+    const bumpSize = spec.cameraStyle === 'triple-pro' ? 0.86 : 0.74;
+    const bumpGeo = new THREE.ExtrudeGeometry(
+      createRoundedRectShape(bumpSize, bumpSize, 0.18),
+      { depth: 0.045, bevelEnabled: true, bevelThickness: 0.014, bevelSize: 0.014, bevelSegments: 4 }
+    );
+    const bump = new THREE.Mesh(bumpGeo, backGlassMat);
+    bump.rotation.y = Math.PI;
+    const bx = spec.width / 2 - bumpSize / 2 - 0.15;
+    const by = spec.height / 2 - bumpSize / 2 - 0.15;
+    bump.position.set(bx, by, -spec.depth / 2 - 0.028);
+    device.add(bump);
+
+    const lensPositions =
+      spec.cameraStyle === 'triple-pro'
+        ? [
+            [0.2, 0.2],
+            [0.2, -0.2],
+            [-0.19, 0],
+          ]
+        : [
+            [0.16, 0.16],
+            [-0.16, -0.16],
+          ];
+
+    for (const [lx, ly] of lensPositions) {
+      // Metallic ring
+      const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.155, 0.045, 32), lensRingMat);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(bx + lx, by + ly, -spec.depth / 2 - 0.088);
+      device.add(ring);
+
+      // Sapphire lens glass
+      const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.132, 0.132, 0.048, 32), sapphireMat);
+      glass.rotation.x = Math.PI / 2;
+      glass.position.set(bx + lx, by + ly, -spec.depth / 2 - 0.09);
+      device.add(glass);
+
+      // Inner optical sensor reflection
+      const iris = new THREE.Mesh(
+        new THREE.CircleGeometry(0.055, 24),
+        new THREE.MeshStandardMaterial({ color: 0x1e2d4a, metalness: 0.9, roughness: 0.1 })
+      );
+      iris.rotation.y = Math.PI;
+      iris.position.set(bx + lx, by + ly, -spec.depth / 2 - 0.115);
+      device.add(iris);
+    }
+
+    if (spec.cameraStyle === 'triple-pro') {
+      // True Tone Flash + LiDAR
+      const flash = new THREE.Mesh(
+        new THREE.CircleGeometry(0.065, 20),
+        new THREE.MeshStandardMaterial({ color: 0xf6e6c2, roughness: 0.3, metalness: 0.1 })
+      );
+      flash.rotation.y = Math.PI;
+      flash.position.set(bx - 0.19, by + 0.24, -spec.depth / 2 - 0.088);
+      device.add(flash);
+
+      const lidar = new THREE.Mesh(
+        new THREE.CircleGeometry(0.065, 20),
+        new THREE.MeshStandardMaterial({ color: 0x141416, roughness: 0.2, metalness: 0.4 })
+      );
+      lidar.rotation.y = Math.PI;
+      lidar.position.set(bx - 0.19, by - 0.24, -spec.depth / 2 - 0.088);
+      device.add(lidar);
+    }
+  } else if (spec.cameraStyle === 'android-bar') {
+    const barW = spec.width - 0.24;
+    const barGeo = new THREE.ExtrudeGeometry(createRoundedRectShape(barW, 0.42, 0.14), {
+      depth: 0.06,
+      bevelEnabled: true,
+      bevelThickness: 0.014,
+      bevelSize: 0.014,
+      bevelSegments: 3,
+    });
+    const bar = new THREE.Mesh(barGeo, bezelGlassMat);
+    bar.rotation.y = Math.PI;
+    bar.position.set(0, spec.height / 2 - 0.65, -spec.depth / 2 - 0.025);
+    device.add(bar);
+
+    for (const lx of [-0.45, 0, 0.45]) {
+      const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.04, 24), sapphireMat);
+      glass.rotation.x = Math.PI / 2;
+      glass.position.set(lx, spec.height / 2 - 0.65, -spec.depth / 2 - 0.082);
+      device.add(glass);
+    }
+  }
+
+  return device;
+}
+
 export const MockupStudio: React.FC = () => {
   const [deviceId, setDeviceId] = useState<DeviceId>('iphone-16-pro');
-  const [frameColor, setFrameColor] = useState<string>('#b6afa4');
+  const [frameColor, setFrameColor] = useState<string>('#aca499');
   const [bgId, setBgId] = useState<string>('paper');
   const [customBg, setCustomBg] = useState<string>('#e9e3db');
   const [fitMode, setFitMode] = useState<'cover' | 'contain'>('cover');
-  const [userImg, setUserImg] = useState<HTMLImageElement | null>(null);
+  const [userImg1, setUserImg1] = useState<HTMLImageElement | null>(null);
+  const [userImg2, setUserImg2] = useState<HTMLImageElement | null>(null);
 
   const mountRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
-  const deviceGroupRef = useRef<THREE.Group | null>(null);
-  const screenMatRef = useRef<THREE.MeshBasicMaterial | null>(null);
+  const rootGroupRef = useRef<THREE.Group | null>(null);
 
-  const activeDevice = DEVICES.find((d) => d.id === deviceId) ?? DEVICES[0];
+  const isDuo = deviceId === 'iphone-duo' || deviceId === 'apple-duo';
 
-  const loadScreenImage = useCallback((file: File) => {
+  const loadScreenImage = useCallback((file: File, slot: 1 | 2) => {
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
-      setUserImg(img);
+      if (slot === 1) setUserImg1(img);
+      else setUserImg2(img);
       URL.revokeObjectURL(url);
     };
     img.src = url;
   }, []);
 
-  // Build fitted texture matching screen aspect ratio
   const buildScreenTexture = useCallback(
     (img: HTMLImageElement, spec: DeviceSpec, mode: 'cover' | 'contain'): THREE.CanvasTexture => {
       const screenW = spec.width - spec.bezel * 2;
@@ -214,9 +487,7 @@ export const MockupStudio: React.FC = () => {
           : Math.min(targetW / img.width, targetH / img.height);
       const dw = img.width * scale;
       const dh = img.height * scale;
-      const dx = (targetW - dw) / 2;
-      const dy = (targetH - dh) / 2;
-      ctx.drawImage(img, dx, dy, dw, dh);
+      ctx.drawImage(img, (targetW - dw) / 2, (targetH - dh) / 2, dw, dh);
 
       const tex = new THREE.CanvasTexture(canvas);
       tex.colorSpace = THREE.SRGBColorSpace;
@@ -226,7 +497,6 @@ export const MockupStudio: React.FC = () => {
     []
   );
 
-  // Initialize Three.js scene once
   useEffect(() => {
     const container = mountRef.current;
     if (!container) return;
@@ -235,12 +505,12 @@ export const MockupStudio: React.FC = () => {
     sceneRef.current = scene;
 
     const camera = new THREE.PerspectiveCamera(
-      36,
+      34,
       container.clientWidth / Math.max(1, container.clientHeight),
       0.1,
       100
     );
-    camera.position.set(2.4, 0.8, 7.6);
+    camera.position.set(2.2, 0.7, 7.8);
     cameraRef.current = camera;
 
     const renderer = new THREE.WebGLRenderer({
@@ -251,37 +521,37 @@ export const MockupStudio: React.FC = () => {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.1;
+    renderer.toneMappingExposure = 1.08;
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
     rendererRef.current = renderer;
+
+    // Studio Environment Map for authentic metallic & glass reflections
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    const roomEnv = new RoomEnvironment();
+    scene.environment = pmremGenerator.fromScene(roomEnv, 0.04).texture;
+    roomEnv.dispose();
+    pmremGenerator.dispose();
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.07;
     controls.minDistance = 3.5;
-    controls.maxDistance = 14;
+    controls.maxDistance = 16;
     controlsRef.current = controls;
 
-    // Studio lighting
-    const ambient = new THREE.AmbientLight(0xffffff, 1.3);
-    scene.add(ambient);
-
-    const keyLight = new THREE.DirectionalLight(0xfff7ed, 2.2);
-    keyLight.position.set(5, 7, 6);
+    // Soft studio key + rim lights
+    const keyLight = new THREE.DirectionalLight(0xfff9f0, 1.4);
+    keyLight.position.set(5, 8, 6);
     scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight(0xeef2ff, 1.1);
-    fillLight.position.set(-6, 2, 4);
-    scene.add(fillLight);
-
-    const rimLight = new THREE.DirectionalLight(0xffffff, 1.4);
-    rimLight.position.set(0, -4, -6);
+    const rimLight = new THREE.DirectionalLight(0xffffff, 0.9);
+    rimLight.position.set(-5, -3, -6);
     scene.add(rimLight);
 
     const group = new THREE.Group();
     scene.add(group);
-    deviceGroupRef.current = group;
+    rootGroupRef.current = group;
 
     let animId = 0;
     const animate = () => {
@@ -309,176 +579,72 @@ export const MockupStudio: React.FC = () => {
     };
   }, []);
 
-  // Rebuild 3D device mesh when device or frame color changes
   useEffect(() => {
-    const group = deviceGroupRef.current;
-    if (!group) return;
+    const root = rootGroupRef.current;
+    if (!root) return;
 
-    while (group.children.length > 0) {
-      const child = group.children[0];
-      group.remove(child);
+    while (root.children.length > 0) {
+      root.remove(root.children[0]);
     }
 
-    const spec = activeDevice;
-    const frameMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(frameColor),
-      metalness: 0.78,
-      roughness: 0.28,
-    });
-    const darkGlassMat = new THREE.MeshStandardMaterial({
-      color: 0x111111,
-      metalness: 0.2,
-      roughness: 0.12,
-    });
-    const backMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(frameColor).multiplyScalar(0.92),
-      metalness: 0.45,
-      roughness: 0.4,
-    });
+    if (deviceId === 'iphone-duo') {
+      const spec = SINGLE_SPECS['iphone-16-pro'];
+      const tex1 = userImg1
+        ? buildScreenTexture(userImg1, spec, fitMode)
+        : createPlaceholderTexture('主屏界面', '上传主屏幕截图');
+      const tex2 = (userImg2 ?? userImg1)
+        ? buildScreenTexture((userImg2 ?? userImg1)!, spec, fitMode)
+        : createPlaceholderTexture('副屏界面', '上传副屏幕截图');
 
-    // Metallic body
-    const bodyShape = createRoundedRectShape(spec.width, spec.height, spec.cornerRadius);
-    const bodyGeo = new THREE.ExtrudeGeometry(bodyShape, {
-      depth: spec.depth,
-      bevelEnabled: true,
-      bevelThickness: 0.025,
-      bevelSize: 0.025,
-      bevelSegments: 4,
-      curveSegments: 20,
-    });
-    bodyGeo.translate(0, 0, -spec.depth / 2);
-    const bodyMesh = new THREE.Mesh(bodyGeo, frameMat);
-    group.add(bodyMesh);
+      const leftPhone = buildDeviceMesh(spec, frameColor, tex1);
+      leftPhone.position.set(-1.15, -0.15, 0.35);
+      leftPhone.rotation.set(-0.04, 0.24, 0.06);
+      root.add(leftPhone);
 
-    // Front glass bezel plate
-    const frontGeo = new THREE.ShapeGeometry(
-      createRoundedRectShape(spec.width - 0.03, spec.height - 0.03, spec.cornerRadius - 0.015),
-      20
-    );
-    const frontMesh = new THREE.Mesh(frontGeo, darkGlassMat);
-    frontMesh.position.z = spec.depth / 2 + 0.026;
-    group.add(frontMesh);
+      const rightPhone = buildDeviceMesh(spec, frameColor, tex2);
+      rightPhone.position.set(1.15, 0.18, -0.35);
+      rightPhone.rotation.set(0.04, -0.24, -0.05);
+      root.add(rightPhone);
+    } else if (deviceId === 'apple-duo') {
+      const padSpec = SINGLE_SPECS['ipad-pro'];
+      const phoneSpec = SINGLE_SPECS['iphone-16-pro'];
+      const padTex = (userImg2 ?? userImg1)
+        ? buildScreenTexture((userImg2 ?? userImg1)!, padSpec, fitMode)
+        : createPlaceholderTexture('iPad Pro', '上传平板端界面');
+      const phoneTex = userImg1
+        ? buildScreenTexture(userImg1, phoneSpec, fitMode)
+        : createPlaceholderTexture('iPhone 16 Pro', '上传手机端界面');
 
-    // Screen plane
-    const screenW = spec.width - spec.bezel * 2;
-    const screenH =
-      spec.cutout === 'classic' ? spec.height - spec.bezel * 3.6 : spec.height - spec.bezel * 2;
-    const screenGeo = createNormalizedScreenGeometry(screenW, screenH, spec.screenCornerRadius);
-    const tex = userImg
-      ? buildScreenTexture(userImg, spec, fitMode)
-      : createPlaceholderTexture(spec.name);
-    const screenMat = new THREE.MeshBasicMaterial({ map: tex });
-    screenMatRef.current = screenMat;
-    const screenMesh = new THREE.Mesh(screenGeo, screenMat);
-    screenMesh.position.z = spec.depth / 2 + 0.029;
-    group.add(screenMesh);
+      const pad = buildDeviceMesh(padSpec, frameColor, padTex);
+      pad.position.set(0.65, 0.15, -0.55);
+      pad.rotation.set(0, -0.14, 0);
+      root.add(pad);
 
-    // Front camera cutout
-    const cutoutMat = new THREE.MeshBasicMaterial({ color: 0x090909 });
-    if (spec.cutout === 'dynamic-island') {
-      const islandGeo = new THREE.ShapeGeometry(createRoundedRectShape(0.46, 0.13, 0.065), 16);
-      const island = new THREE.Mesh(islandGeo, cutoutMat);
-      island.position.set(0, screenH / 2 - 0.14, spec.depth / 2 + 0.032);
-      group.add(island);
-    } else if (spec.cutout === 'notch') {
-      const notchGeo = new THREE.ShapeGeometry(createRoundedRectShape(0.75, 0.15, 0.06), 12);
-      const notch = new THREE.Mesh(notchGeo, cutoutMat);
-      notch.position.set(0, screenH / 2 - 0.05, spec.depth / 2 + 0.032);
-      group.add(notch);
-    } else if (spec.cutout === 'punch-hole') {
-      const holeGeo = new THREE.CircleGeometry(0.055, 20);
-      const hole = new THREE.Mesh(holeGeo, cutoutMat);
-      hole.position.set(0, screenH / 2 - 0.14, spec.depth / 2 + 0.032);
-      group.add(hole);
-    } else if (spec.cutout === 'classic') {
-      const homeGeo = new THREE.RingGeometry(0.11, 0.135, 32);
-      const home = new THREE.Mesh(
-        homeGeo,
-        new THREE.MeshBasicMaterial({ color: 0x555555 })
-      );
-      home.position.set(0, -spec.height / 2 + 0.19, spec.depth / 2 + 0.031);
-      group.add(home);
+      const phone = buildDeviceMesh(phoneSpec, frameColor, phoneTex);
+      phone.position.set(-1.55, -0.45, 0.65);
+      phone.rotation.set(-0.04, 0.22, 0.03);
+      root.add(phone);
+    } else {
+      const spec = SINGLE_SPECS[deviceId] ?? SINGLE_SPECS['iphone-16-pro'];
+      const tex = userImg1
+        ? buildScreenTexture(userImg1, spec, fitMode)
+        : createPlaceholderTexture(spec.name, '上传你的界面截图');
+      root.add(buildDeviceMesh(spec, frameColor, tex));
     }
 
-    // Back plate & camera module
-    const backGeo = new THREE.ShapeGeometry(
-      createRoundedRectShape(spec.width - 0.04, spec.height - 0.04, spec.cornerRadius - 0.02),
-      20
-    );
-    const backMesh = new THREE.Mesh(backGeo, backMat);
-    backMesh.rotation.y = Math.PI;
-    backMesh.position.z = -spec.depth / 2 - 0.026;
-    group.add(backMesh);
-
-    const lensMat = new THREE.MeshStandardMaterial({
-      color: 0x111115,
-      metalness: 0.9,
-      roughness: 0.1,
-    });
-
-    if (spec.cameraStyle === 'triple-pro' || spec.cameraStyle === 'dual') {
-      const bumpSize = spec.cameraStyle === 'triple-pro' ? 0.84 : 0.72;
-      const bumpGeo = new THREE.ExtrudeGeometry(
-        createRoundedRectShape(bumpSize, bumpSize, 0.16),
-        { depth: 0.06, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.015, bevelSegments: 3 }
-      );
-      const bump = new THREE.Mesh(bumpGeo, backMat);
-      bump.rotation.y = Math.PI;
-      bump.position.set(
-        spec.width / 2 - bumpSize / 2 - 0.16,
-        spec.height / 2 - bumpSize / 2 - 0.16,
-        -spec.depth / 2 - 0.02
-      );
-      group.add(bump);
-
-      const lensPositions =
-        spec.cameraStyle === 'triple-pro'
-          ? [
-              [0.19, 0.19],
-              [0.19, -0.19],
-              [-0.19, 0],
-            ]
-          : [
-              [0.16, 0.16],
-              [-0.16, -0.16],
-            ];
-      for (const [lx, ly] of lensPositions) {
-        const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.04, 24), lensMat);
-        lens.rotation.x = Math.PI / 2;
-        lens.position.set(
-          spec.width / 2 - bumpSize / 2 - 0.16 + lx,
-          spec.height / 2 - bumpSize / 2 - 0.16 + ly,
-          -spec.depth / 2 - 0.09
-        );
-        group.add(lens);
-      }
-    } else if (spec.cameraStyle === 'android-bar') {
-      const barW = spec.width - 0.24;
-      const barGeo = new THREE.ExtrudeGeometry(createRoundedRectShape(barW, 0.42, 0.12), {
-        depth: 0.07,
-        bevelEnabled: true,
-        bevelThickness: 0.015,
-        bevelSize: 0.015,
-        bevelSegments: 2,
-      });
-      const bar = new THREE.Mesh(barGeo, darkGlassMat);
-      bar.rotation.y = Math.PI;
-      bar.position.set(0, spec.height / 2 - 0.68, -spec.depth / 2 - 0.02);
-      group.add(bar);
-    }
-
-    // Adjust camera distance nicely for iPad vs Phone
     if (cameraRef.current && controlsRef.current) {
-      const dist = spec.id === 'ipad-pro' ? 9.5 : 7.6;
-      cameraRef.current.position.set(2.1, 0.6, dist);
+      const dist =
+        deviceId === 'apple-duo' ? 10.6 : deviceId === 'ipad-pro' || deviceId === 'iphone-duo' ? 9.4 : 7.6;
+      cameraRef.current.position.set(2.0, 0.6, dist);
       controlsRef.current.target.set(0, 0, 0);
       controlsRef.current.update();
     }
-  }, [activeDevice, frameColor, userImg, fitMode, buildScreenTexture]);
+  }, [deviceId, frameColor, userImg1, userImg2, fitMode, buildScreenTexture]);
 
   const setPresetAngle = (x: number, y: number, z: number) => {
     if (!cameraRef.current || !controlsRef.current) return;
-    const scale = activeDevice.id === 'ipad-pro' ? 1.25 : 1;
+    const scale =
+      deviceId === 'apple-duo' ? 1.38 : deviceId === 'ipad-pro' || deviceId === 'iphone-duo' ? 1.22 : 1;
     cameraRef.current.position.set(x * scale, y * scale, z * scale);
     controlsRef.current.target.set(0, 0, 0);
     controlsRef.current.update();
@@ -537,18 +703,33 @@ export const MockupStudio: React.FC = () => {
           <div className="flex items-center gap-2 text-xs">
             <label className="cursor-pointer px-3 py-1.5 rounded-lg bg-[#f3f0ec] hover:bg-[#e9e3db] border border-[#e2dacf] text-[#181614] font-medium flex items-center gap-1.5 transition">
               <Upload className="w-3.5 h-3.5 text-[#645034]" />
-              <span>上传界面图</span>
+              <span>{isDuo ? '上传主屏图' : '上传界面图'}</span>
               <input
                 type="file"
                 accept="image/*"
                 className="hidden"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
-                  if (file) loadScreenImage(file);
+                  if (file) loadScreenImage(file, 1);
                 }}
               />
             </label>
-            <span className="text-[#92897d] hidden sm:inline">拖拽画面 360° 旋转 · 滚轮缩放</span>
+            {isDuo && (
+              <label className="cursor-pointer px-3 py-1.5 rounded-lg bg-[#f3f0ec] hover:bg-[#e9e3db] border border-[#e2dacf] text-[#181614] font-medium flex items-center gap-1.5 transition">
+                <Upload className="w-3.5 h-3.5 text-[#fa5414]" />
+                <span>上传副屏图</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) loadScreenImage(file, 2);
+                  }}
+                />
+              </label>
+            )}
+            <span className="text-[#92897d] hidden sm:inline">拖拽 360° 旋转 · 滚轮缩放</span>
           </div>
 
           <div className="flex items-center gap-1.5">
@@ -559,19 +740,19 @@ export const MockupStudio: React.FC = () => {
               正面
             </button>
             <button
-              onClick={() => setPresetAngle(2.4, 0.8, 7.2)}
+              onClick={() => setPresetAngle(2.2, 0.7, 7.2)}
               className="px-2.5 py-1.5 rounded-lg border border-[#e2dacf] bg-[#f3f0ec] hover:bg-[#e9e3db] text-xs text-[#545454] transition"
             >
               微倾
             </button>
             <button
-              onClick={() => setPresetAngle(-3.8, 1.2, 6.4)}
+              onClick={() => setPresetAngle(-3.6, 1.0, 6.4)}
               className="px-2.5 py-1.5 rounded-lg border border-[#e2dacf] bg-[#f3f0ec] hover:bg-[#e9e3db] text-xs text-[#545454] transition"
             >
               左侧
             </button>
             <button
-              onClick={() => setPresetAngle(3.2, 0.9, -6.8)}
+              onClick={() => setPresetAngle(3.2, 0.8, -6.8)}
               className="px-2.5 py-1.5 rounded-lg border border-[#e2dacf] bg-[#f3f0ec] hover:bg-[#e9e3db] text-xs text-[#545454] transition"
             >
               背面
@@ -589,14 +770,14 @@ export const MockupStudio: React.FC = () => {
         <div
           ref={mountRef}
           style={canvasBgStyle}
-          className={`flex-1 min-h-[520px] w-full cursor-grab active:cursor-grabbing ${
+          className={`flex-1 min-h-[540px] w-full cursor-grab active:cursor-grabbing ${
             bgId === 'transparent' ? 'bg-checkerboard' : ''
           }`}
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => {
             e.preventDefault();
             const file = e.dataTransfer.files?.[0];
-            if (file && file.type.startsWith('image/')) loadScreenImage(file);
+            if (file && file.type.startsWith('image/')) loadScreenImage(file, 1);
           }}
         />
       </div>
@@ -606,7 +787,7 @@ export const MockupStudio: React.FC = () => {
         <div>
           <h3 className="text-xs font-semibold text-[#545454] mb-2">选择设备型号</h3>
           <div className="space-y-1.5">
-            {DEVICES.map((d) => (
+            {DEVICE_MENU.map((d) => (
               <button
                 key={d.id}
                 onClick={() => setDeviceId(d.id)}
@@ -617,16 +798,16 @@ export const MockupStudio: React.FC = () => {
                 }`}
               >
                 <span className="flex items-center gap-2">
-                  {d.id === 'ipad-pro' ? (
+                  {d.isDuo ? (
+                    <Layers className="w-3.5 h-3.5 text-[#fa5414]" />
+                  ) : d.id === 'ipad-pro' ? (
                     <Tablet className="w-3.5 h-3.5 text-[#645034]" />
                   ) : (
                     <Smartphone className="w-3.5 h-3.5 text-[#645034]" />
                   )}
                   {d.name}
                 </span>
-                <span className="text-[10px] text-[#92897d]">
-                  {d.category === 'apple' ? 'Apple' : 'Android'}
-                </span>
+                <span className="text-[10px] text-[#92897d]">{d.tag}</span>
               </button>
             ))}
           </div>
@@ -729,7 +910,7 @@ export const MockupStudio: React.FC = () => {
         </div>
 
         <button
-          onClick={() => setPresetAngle(2.4, 0.8, 7.2)}
+          onClick={() => setPresetAngle(2.2, 0.7, 7.2)}
           className="mt-auto w-full py-2 rounded-xl border border-[#e2dacf] bg-[#f3f0ec] hover:bg-[#e9e3db] text-xs text-[#545454] flex items-center justify-center gap-1.5 transition"
         >
           <RotateCcw className="w-3.5 h-3.5" />
