@@ -2,12 +2,14 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { Download, Layers, Maximize2, RotateCcw, Smartphone, Tablet, Upload, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { Download, Layers, Maximize2, RotateCcw, Smartphone, Tablet, Upload, Watch, X, ZoomIn, ZoomOut } from 'lucide-react';
 
 type DeviceId =
   | 'iphone-16-pro'
   | 'iphone-duo'
-  | 'apple-duo'
+  | 'apple-watch'
+  | 'dual-iphones'
+  | 'iphone-ipad-combo'
   | 'iphone-15'
   | 'iphone-se'
   | 'ipad-pro'
@@ -97,8 +99,10 @@ const SINGLE_SPECS: Record<string, DeviceSpec> = {
 
 const DEVICE_MENU: Array<{ id: DeviceId; name: string; tag: string; isDuo?: boolean }> = [
   { id: 'iphone-16-pro', name: 'iPhone 16 Pro', tag: 'Apple' },
-  { id: 'iphone-duo', name: 'Apple Duo (双 iPhone)', tag: 'Duo', isDuo: true },
-  { id: 'apple-duo', name: 'Apple Duo (iPhone + iPad)', tag: 'Duo', isDuo: true },
+  { id: 'iphone-duo', name: 'iPhone Duo (折叠屏)', tag: 'Fold' },
+  { id: 'apple-watch', name: 'Apple Watch', tag: 'Watch' },
+  { id: 'dual-iphones', name: '双 iPhone 组合', tag: 'Showcase', isDuo: true },
+  { id: 'iphone-ipad-combo', name: 'iPhone + iPad 组合', tag: 'Showcase', isDuo: true },
   { id: 'iphone-15', name: 'iPhone 15 / 14', tag: 'Apple' },
   { id: 'iphone-se', name: 'iPhone SE', tag: 'Apple' },
   { id: 'ipad-pro', name: 'iPad Pro', tag: 'Apple' },
@@ -437,8 +441,272 @@ function buildDeviceMesh(
   return device;
 }
 
+function createSplitHalfScreenGeometry(
+  w: number,
+  h: number,
+  r: number,
+  side: 'left' | 'right'
+): THREE.ShapeGeometry {
+  const shape = new THREE.Shape();
+  const x = -w / 2;
+  const y = -h / 2;
+  const rad = Math.min(r, w / 2, h / 2);
+
+  if (side === 'left') {
+    shape.moveTo(x + rad, y);
+    shape.lineTo(x + w, y);
+    shape.lineTo(x + w, y + h);
+    shape.lineTo(x + rad, y + h);
+    shape.quadraticCurveTo(x, y + h, x, y + h - rad);
+    shape.lineTo(x, y + rad);
+    shape.quadraticCurveTo(x, y, x + rad, y);
+  } else {
+    shape.moveTo(x, y);
+    shape.lineTo(x + w - rad, y);
+    shape.quadraticCurveTo(x + w, y, x + w, y + rad);
+    shape.lineTo(x + w, y + h - rad);
+    shape.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+    shape.lineTo(x, y + h);
+    shape.lineTo(x, y);
+  }
+
+  const geo = new THREE.ShapeGeometry(shape, 24);
+  const pos = geo.attributes.position;
+  const uv = geo.attributes.uv;
+  for (let i = 0; i < pos.count; i++) {
+    const localU = (pos.getX(i) + w / 2) / w;
+    const u = side === 'left' ? localU * 0.5 : 0.5 + localU * 0.5;
+    const v = (pos.getY(i) + h / 2) / h;
+    uv.setXY(i, u, v);
+  }
+  uv.needsUpdate = true;
+  return geo;
+}
+
+function buildFoldableIphoneDuoMesh(
+  frameHex: string,
+  screenTexture: THREE.Texture,
+  foldAngleDeg: number
+): THREE.Group {
+  const root = new THREE.Group();
+  const halfW = 1.92;
+  const h = 4.35;
+  const d = 0.14;
+  const bezel = 0.065;
+
+  const frameMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(frameHex),
+    metalness: 0.88,
+    roughness: 0.24,
+    clearcoat: 0.2,
+    envMapIntensity: 1.35,
+  });
+  const backMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(frameHex).multiplyScalar(0.95),
+    metalness: 0.15,
+    roughness: 0.42,
+    clearcoat: 0.45,
+    envMapIntensity: 1.1,
+  });
+  const bezelMat = new THREE.MeshPhysicalMaterial({
+    color: 0x0a0a0b,
+    metalness: 0.1,
+    roughness: 0.08,
+    clearcoat: 1.0,
+    envMapIntensity: 1.2,
+  });
+
+  // Central hinge spine
+  const hinge = new THREE.Mesh(
+    new THREE.CylinderGeometry(d * 0.62, d * 0.62, h - 0.14, 24),
+    frameMat
+  );
+  hinge.position.set(0, 0, -0.01);
+  root.add(hinge);
+
+  const halfAngle = THREE.MathUtils.degToRad((180 - foldAngleDeg) / 2);
+
+  const makeHalf = (side: 'left' | 'right') => {
+    const pivot = new THREE.Group();
+    const offset = side === 'left' ? -halfW / 2 - 0.015 : halfW / 2 + 0.015;
+    const inner = new THREE.Group();
+    inner.position.x = offset;
+
+    // Half metallic frame
+    const bodyGeo = new THREE.ExtrudeGeometry(createRoundedRectShape(halfW, h, 0.26), {
+      depth: d,
+      bevelEnabled: true,
+      bevelThickness: 0.02,
+      bevelSize: 0.018,
+      bevelSegments: 4,
+      curveSegments: 20,
+    });
+    bodyGeo.translate(0, 0, -d / 2);
+    inner.add(new THREE.Mesh(bodyGeo, frameMat));
+
+    // Inner bezel & half screen
+    const frontGeo = new THREE.ShapeGeometry(createRoundedRectShape(halfW - 0.02, h - 0.02, 0.24), 20);
+    const frontMesh = new THREE.Mesh(frontGeo, bezelMat);
+    frontMesh.position.z = d / 2 + 0.021;
+    inner.add(frontMesh);
+
+    const screenGeo = createSplitHalfScreenGeometry(
+      halfW - bezel * 1.4,
+      h - bezel * 2,
+      0.2,
+      side
+    );
+    const screenMesh = new THREE.Mesh(screenGeo, new THREE.MeshBasicMaterial({ map: screenTexture }));
+    screenMesh.position.z = d / 2 + 0.023;
+    inner.add(screenMesh);
+
+    // Back frosted glass
+    const backGeo = new THREE.ShapeGeometry(createRoundedRectShape(halfW - 0.03, h - 0.03, 0.24), 20);
+    const backMesh = new THREE.Mesh(backGeo, backMat);
+    backMesh.rotation.y = Math.PI;
+    backMesh.position.z = -d / 2 - 0.021;
+    inner.add(backMesh);
+
+    // Rear Pro Camera on left half back
+    if (side === 'left') {
+      const bumpGeo = new THREE.ExtrudeGeometry(createRoundedRectShape(0.82, 0.82, 0.16), {
+        depth: 0.04,
+        bevelEnabled: true,
+        bevelThickness: 0.012,
+        bevelSize: 0.012,
+        bevelSegments: 3,
+      });
+      const bump = new THREE.Mesh(bumpGeo, backMat);
+      bump.rotation.y = Math.PI;
+      bump.position.set(-halfW / 2 + 0.56, h / 2 - 0.56, -d / 2 - 0.022);
+      inner.add(bump);
+
+      const lensMat = new THREE.MeshPhysicalMaterial({
+        color: 0x0b0f19,
+        metalness: 0.2,
+        roughness: 0.05,
+        clearcoat: 1,
+      });
+      for (const [lx, ly] of [
+        [0.18, 0.18],
+        [0.18, -0.18],
+        [-0.18, 0],
+      ]) {
+        const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.045, 24), lensMat);
+        lens.rotation.x = Math.PI / 2;
+        lens.position.set(-halfW / 2 + 0.56 + lx, h / 2 - 0.56 + ly, -d / 2 - 0.078);
+        inner.add(lens);
+      }
+    }
+
+    pivot.add(inner);
+    pivot.rotation.y = side === 'left' ? halfAngle : -halfAngle;
+    return pivot;
+  };
+
+  root.add(makeHalf('left'));
+  root.add(makeHalf('right'));
+  return root;
+}
+
+function buildAppleWatchMesh(frameHex: string, screenTexture: THREE.Texture): THREE.Group {
+  const watch = new THREE.Group();
+  const w = 1.72;
+  const h = 2.08;
+  const d = 0.34;
+
+  const caseMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(frameHex),
+    metalness: 0.88,
+    roughness: 0.22,
+    clearcoat: 0.25,
+    envMapIntensity: 1.4,
+  });
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color: 0x09090a,
+    metalness: 0.1,
+    roughness: 0.06,
+    clearcoat: 1.0,
+    envMapIntensity: 1.3,
+  });
+  const bandMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(frameHex).multiplyScalar(0.55),
+    roughness: 0.72,
+    metalness: 0.05,
+  });
+
+  // Watch Titanium Case
+  const caseGeo = new THREE.ExtrudeGeometry(createRoundedRectShape(w, h, 0.42), {
+    depth: d,
+    bevelEnabled: true,
+    bevelThickness: 0.045,
+    bevelSize: 0.04,
+    bevelSegments: 6,
+    curveSegments: 28,
+  });
+  caseGeo.translate(0, 0, -d / 2);
+  watch.add(new THREE.Mesh(caseGeo, caseMat));
+
+  // Front Black Glass + Screen
+  const frontGlass = new THREE.Mesh(
+    new THREE.ShapeGeometry(createRoundedRectShape(w - 0.08, h - 0.08, 0.36), 24),
+    glassMat
+  );
+  frontGlass.position.z = d / 2 + 0.046;
+  watch.add(frontGlass);
+
+  const screenGeo = createNormalizedScreenGeometry(w - 0.22, h - 0.22, 0.3);
+  const screenMesh = new THREE.Mesh(screenGeo, new THREE.MeshBasicMaterial({ map: screenTexture }));
+  screenMesh.position.z = d / 2 + 0.049;
+  watch.add(screenMesh);
+
+  // Digital Crown + Side Button
+  const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.14, 24), caseMat);
+  crown.rotation.z = Math.PI / 2;
+  crown.position.set(w / 2 + 0.08, 0.36, 0.02);
+  watch.add(crown);
+
+  const sideBtn = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.44, 0.12), caseMat);
+  sideBtn.position.set(w / 2 + 0.05, -0.32, 0.02);
+  watch.add(sideBtn);
+
+  // Back Optical Heart-Rate Sensor Dome
+  const sensorBack = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.46, 0.52, 0.06, 32),
+    glassMat
+  );
+  sensorBack.rotation.x = Math.PI / 2;
+  sensorBack.position.z = -d / 2 - 0.055;
+  watch.add(sensorBack);
+
+  // Top & Bottom Watch Bands
+  const bandW = 1.06;
+  const bandH = 1.45;
+  const bandGeo = new THREE.ExtrudeGeometry(createRoundedRectShape(bandW, bandH, 0.18), {
+    depth: 0.12,
+    bevelEnabled: true,
+    bevelThickness: 0.02,
+    bevelSize: 0.02,
+    bevelSegments: 3,
+  });
+  bandGeo.translate(0, 0, -0.06);
+
+  const topBand = new THREE.Mesh(bandGeo, bandMat);
+  topBand.position.set(0, h / 2 + bandH / 2 - 0.06, -0.06);
+  topBand.rotation.x = 0.14;
+  watch.add(topBand);
+
+  const bottomBand = new THREE.Mesh(bandGeo, bandMat);
+  bottomBand.position.set(0, -h / 2 - bandH / 2 + 0.06, -0.06);
+  bottomBand.rotation.x = -0.14;
+  watch.add(bottomBand);
+
+  return watch;
+}
+
 export const MockupStudio: React.FC = () => {
   const [deviceId, setDeviceId] = useState<DeviceId>('iphone-16-pro');
+  const [foldAngle, setFoldAngle] = useState<number>(155);
   const [frameColor, setFrameColor] = useState<string>('#aca499');
   const [bgId, setBgId] = useState<string>('paper');
   const [customBg, setCustomBg] = useState<string>('#e9e3db');
@@ -464,7 +732,7 @@ export const MockupStudio: React.FC = () => {
   const [previewPan, setPreviewPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const isPanningRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
 
-  const isDuo = deviceId === 'iphone-duo' || deviceId === 'apple-duo';
+  const isDuo = deviceId === 'dual-iphones' || deviceId === 'iphone-ipad-combo';
 
   const loadScreenImage = useCallback((file: File, slot: 1 | 2) => {
     const url = URL.createObjectURL(file);
@@ -599,6 +867,28 @@ export const MockupStudio: React.FC = () => {
     }
 
     if (deviceId === 'iphone-duo') {
+      const duoSpec: DeviceSpec = {
+        ...SINGLE_SPECS['iphone-16-pro'],
+        width: 3.84,
+        height: 4.35,
+        bezel: 0.07,
+      };
+      const tex = userImg1
+        ? buildScreenTexture(userImg1, duoSpec, fitMode)
+        : createPlaceholderTexture('iPhone Duo', '上传折叠屏界面截图');
+      root.add(buildFoldableIphoneDuoMesh(frameColor, tex, foldAngle));
+    } else if (deviceId === 'apple-watch') {
+      const watchSpec: DeviceSpec = {
+        ...SINGLE_SPECS['iphone-16-pro'],
+        width: 1.72,
+        height: 2.08,
+        bezel: 0.11,
+      };
+      const tex = userImg1
+        ? buildScreenTexture(userImg1, watchSpec, fitMode)
+        : createPlaceholderTexture('Apple Watch', '上传表盘 / App 截图');
+      root.add(buildAppleWatchMesh(frameColor, tex));
+    } else if (deviceId === 'dual-iphones') {
       const spec = SINGLE_SPECS['iphone-16-pro'];
       const tex1 = userImg1
         ? buildScreenTexture(userImg1, spec, fitMode)
@@ -616,7 +906,7 @@ export const MockupStudio: React.FC = () => {
       rightPhone.position.set(1.15, 0.18, -0.35);
       rightPhone.rotation.set(0.04, -0.24, -0.05);
       root.add(rightPhone);
-    } else if (deviceId === 'apple-duo') {
+    } else if (deviceId === 'iphone-ipad-combo') {
       const padSpec = SINGLE_SPECS['ipad-pro'];
       const phoneSpec = SINGLE_SPECS['iphone-16-pro'];
       const padTex = (userImg2 ?? userImg1)
@@ -645,17 +935,25 @@ export const MockupStudio: React.FC = () => {
 
     if (cameraRef.current && controlsRef.current) {
       const dist =
-        deviceId === 'apple-duo' ? 10.6 : deviceId === 'ipad-pro' || deviceId === 'iphone-duo' ? 9.4 : 7.6;
+        deviceId === 'iphone-ipad-combo'
+          ? 10.6
+          : deviceId === 'ipad-pro' || deviceId === 'dual-iphones' || deviceId === 'iphone-duo'
+            ? 9.4
+            : 7.6;
       cameraRef.current.position.set(2.0, 0.6, dist);
       controlsRef.current.target.set(0, 0, 0);
       controlsRef.current.update();
     }
-  }, [deviceId, frameColor, userImg1, userImg2, fitMode, buildScreenTexture]);
+  }, [deviceId, frameColor, userImg1, userImg2, fitMode, foldAngle, buildScreenTexture]);
 
   const setPresetAngle = (x: number, y: number, z: number) => {
     if (!cameraRef.current || !controlsRef.current) return;
     const scale =
-      deviceId === 'apple-duo' ? 1.38 : deviceId === 'ipad-pro' || deviceId === 'iphone-duo' ? 1.22 : 1;
+      deviceId === 'iphone-ipad-combo'
+        ? 1.38
+        : deviceId === 'ipad-pro' || deviceId === 'dual-iphones' || deviceId === 'iphone-duo'
+          ? 1.22
+          : 1;
     cameraRef.current.position.set(x * scale, y * scale, z * scale);
     controlsRef.current.target.set(0, 0, 0);
     controlsRef.current.update();
@@ -869,6 +1167,8 @@ export const MockupStudio: React.FC = () => {
                 <span className="flex items-center gap-2">
                   {d.isDuo ? (
                     <Layers className="w-3.5 h-3.5 text-[#fa5414]" />
+                  ) : d.id === 'apple-watch' ? (
+                    <Watch className="w-3.5 h-3.5 text-[#645034]" />
                   ) : d.id === 'ipad-pro' ? (
                     <Tablet className="w-3.5 h-3.5 text-[#645034]" />
                   ) : (
@@ -881,6 +1181,23 @@ export const MockupStudio: React.FC = () => {
             ))}
           </div>
         </div>
+
+        {deviceId === 'iphone-duo' && (
+          <div className="border-t border-[#e2dacf] pt-3">
+            <div className="flex justify-between text-xs text-[#545454] mb-1">
+              <span className="font-semibold">折叠屏展开角度</span>
+              <span className="font-mono text-[#645034]">{foldAngle}°</span>
+            </div>
+            <input
+              type="range"
+              min={95}
+              max={180}
+              value={foldAngle}
+              onChange={(e) => setFoldAngle(Number(e.target.value))}
+              className="w-full accent-[#645034]"
+            />
+          </div>
+        )}
 
         <div className="border-t border-[#e2dacf] pt-3">
           <h3 className="text-xs font-semibold text-[#545454] mb-2">机身配色</h3>
