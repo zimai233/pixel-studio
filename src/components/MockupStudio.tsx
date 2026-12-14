@@ -646,6 +646,7 @@ export const MockupStudio: React.FC = () => {
   const [screenEditorOpen, setScreenEditorOpen] = useState<boolean>(false);
   const [lockAspect, setLockAspect] = useState<boolean>(false);
   const [showGrid, setShowGrid] = useState<boolean>(true);
+  const [snapGuides, setSnapGuides] = useState<{ x: number[]; y: number[] }>({ x: [], y: [] });
 
   const mountRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
@@ -973,8 +974,51 @@ export const MockupStudio: React.FC = () => {
     const dy = (e.clientY - drag.startY) / rect.height;
     const o = drag.origRect;
 
+    // Gentle ~9px snap threshold to preview viewport edges and center (hold Alt to bypass)
+    const tolX = e.altKey ? 0 : 9 / rect.width;
+    const tolY = e.altKey ? 0 : 9 / rect.height;
+
+    const snapAxisMove = (pos: number, size: number, tol: number) => {
+      if (tol <= 0) return { val: pos, guides: [] as number[] };
+      const candidates = [
+        { delta: 0 - pos },
+        { delta: 1 - (pos + size) },
+        { delta: 0.5 - (pos + size / 2) },
+      ];
+      let bestDelta: number | null = null;
+      for (const c of candidates) {
+        if (Math.abs(c.delta) <= tol && (bestDelta === null || Math.abs(c.delta) < Math.abs(bestDelta))) {
+          bestDelta = c.delta;
+        }
+      }
+      if (bestDelta === null) return { val: pos, guides: [] as number[] };
+      const snapped = pos + bestDelta;
+      const guides: number[] = [];
+      if (Math.abs(snapped) < 1e-4) guides.push(0);
+      if (Math.abs(snapped + size - 1) < 1e-4) guides.push(1);
+      if (Math.abs(snapped + size / 2 - 0.5) < 1e-4) guides.push(0.5);
+      return { val: snapped, guides };
+    };
+
+    const snapEdge = (edge: number, tol: number) => {
+      if (tol <= 0) return { val: edge, guide: null as number | null };
+      let bestTarget: number | null = null;
+      let bestDist = tol;
+      for (const t of [0, 0.5, 1]) {
+        const d = Math.abs(edge - t);
+        if (d <= bestDist) {
+          bestDist = d;
+          bestTarget = t;
+        }
+      }
+      return bestTarget !== null ? { val: bestTarget, guide: bestTarget } : { val: edge, guide: null };
+    };
+
     if (drag.type === 'move') {
-      setImgRect({ ...o, x: o.x + dx, y: o.y + dy });
+      const sx = snapAxisMove(o.x + dx, o.w, tolX);
+      const sy = snapAxisMove(o.y + dy, o.h, tolY);
+      setSnapGuides({ x: sx.guides, y: sy.guides });
+      setImgRect({ ...o, x: sx.val, y: sy.val });
       return;
     }
 
@@ -982,25 +1026,111 @@ export const MockupStudio: React.FC = () => {
     let ny = o.y;
     let nw = o.w;
     let nh = o.h;
+    const guidesX: number[] = [];
+    const guidesY: number[] = [];
+    const ratio = lockAspect && userImg ? screenAspect / (userImg.width / userImg.height) : null;
 
     if (drag.type === 'se') {
-      nw = Math.max(0.1, o.w + dx);
-      nh = lockAspect && userImg ? nw * (screenAspect / (userImg.width / userImg.height)) : Math.max(0.1, o.h + dy);
+      const rawW = Math.max(0.1, o.w + dx);
+      const sR = snapEdge(o.x + rawW, tolX);
+      if (sR.guide !== null && sR.val - o.x >= 0.1) {
+        nw = sR.val - o.x;
+        guidesX.push(sR.guide);
+      } else {
+        nw = rawW;
+      }
+      if (ratio !== null) {
+        nh = nw * ratio;
+      } else {
+        const rawH = Math.max(0.1, o.h + dy);
+        const sB = snapEdge(o.y + rawH, tolY);
+        if (sB.guide !== null && sB.val - o.y >= 0.1) {
+          nh = sB.val - o.y;
+          guidesY.push(sB.guide);
+        } else {
+          nh = rawH;
+        }
+      }
     } else if (drag.type === 'sw') {
-      nw = Math.max(0.1, o.w - dx);
-      nx = o.x + (o.w - nw);
-      nh = lockAspect && userImg ? nw * (screenAspect / (userImg.width / userImg.height)) : Math.max(0.1, o.h + dy);
+      const right = o.x + o.w;
+      const rawW = Math.max(0.1, o.w - dx);
+      const sL = snapEdge(right - rawW, tolX);
+      if (sL.guide !== null && right - sL.val >= 0.1) {
+        nx = sL.val;
+        nw = right - nx;
+        guidesX.push(sL.guide);
+      } else {
+        nw = rawW;
+        nx = right - nw;
+      }
+      if (ratio !== null) {
+        nh = nw * ratio;
+      } else {
+        const rawH = Math.max(0.1, o.h + dy);
+        const sB = snapEdge(o.y + rawH, tolY);
+        if (sB.guide !== null && sB.val - o.y >= 0.1) {
+          nh = sB.val - o.y;
+          guidesY.push(sB.guide);
+        } else {
+          nh = rawH;
+        }
+      }
     } else if (drag.type === 'ne') {
-      nw = Math.max(0.1, o.w + dx);
-      nh = lockAspect && userImg ? nw * (screenAspect / (userImg.width / userImg.height)) : Math.max(0.1, o.h - dy);
-      ny = o.y + (o.h - nh);
+      const bottom = o.y + o.h;
+      const rawW = Math.max(0.1, o.w + dx);
+      const sR = snapEdge(o.x + rawW, tolX);
+      if (sR.guide !== null && sR.val - o.x >= 0.1) {
+        nw = sR.val - o.x;
+        guidesX.push(sR.guide);
+      } else {
+        nw = rawW;
+      }
+      if (ratio !== null) {
+        nh = nw * ratio;
+        ny = bottom - nh;
+      } else {
+        const rawH = Math.max(0.1, o.h - dy);
+        const sT = snapEdge(bottom - rawH, tolY);
+        if (sT.guide !== null && bottom - sT.val >= 0.1) {
+          ny = sT.val;
+          nh = bottom - ny;
+          guidesY.push(sT.guide);
+        } else {
+          nh = rawH;
+          ny = bottom - nh;
+        }
+      }
     } else if (drag.type === 'nw') {
-      nw = Math.max(0.1, o.w - dx);
-      nx = o.x + (o.w - nw);
-      nh = lockAspect && userImg ? nw * (screenAspect / (userImg.width / userImg.height)) : Math.max(0.1, o.h - dy);
-      ny = o.y + (o.h - nh);
+      const right = o.x + o.w;
+      const bottom = o.y + o.h;
+      const rawW = Math.max(0.1, o.w - dx);
+      const sL = snapEdge(right - rawW, tolX);
+      if (sL.guide !== null && right - sL.val >= 0.1) {
+        nx = sL.val;
+        nw = right - nx;
+        guidesX.push(sL.guide);
+      } else {
+        nw = rawW;
+        nx = right - nw;
+      }
+      if (ratio !== null) {
+        nh = nw * ratio;
+        ny = bottom - nh;
+      } else {
+        const rawH = Math.max(0.1, o.h - dy);
+        const sT = snapEdge(bottom - rawH, tolY);
+        if (sT.guide !== null && bottom - sT.val >= 0.1) {
+          ny = sT.val;
+          nh = bottom - ny;
+          guidesY.push(sT.guide);
+        } else {
+          nh = rawH;
+          ny = bottom - nh;
+        }
+      }
     }
 
+    setSnapGuides({ x: guidesX, y: guidesY });
     setImgRect({ x: nx, y: ny, w: nw, h: nh });
   };
 
@@ -1315,6 +1445,11 @@ export const MockupStudio: React.FC = () => {
           onPointerMove={handleEditorPointerMove}
           onPointerUp={() => {
             dragStateRef.current = null;
+            setSnapGuides({ x: [], y: [] });
+          }}
+          onPointerCancel={() => {
+            dragStateRef.current = null;
+            setSnapGuides({ x: [], y: [] });
           }}
         >
           <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 border-b border-[#e2dacf] bg-[#efebe6]">
@@ -1515,11 +1650,16 @@ export const MockupStudio: React.FC = () => {
                   }}
                   onPointerDown={(e) => {
                     e.stopPropagation();
+                    const base = { ...effectiveRect };
+                    setImgRect(base);
+                    setImgScale(1);
+                    setImgOffsetX(0);
+                    setImgOffsetY(0);
                     dragStateRef.current = {
                       type: 'move',
                       startX: e.clientX,
                       startY: e.clientY,
-                      origRect: { ...imgRect },
+                      origRect: base,
                     };
                   }}
                   className="absolute z-10 cursor-move ring-2 ring-[#fa5414]"
@@ -1529,11 +1669,16 @@ export const MockupStudio: React.FC = () => {
                       key={corner}
                       onPointerDown={(e) => {
                         e.stopPropagation();
+                        const base = { ...effectiveRect };
+                        setImgRect(base);
+                        setImgScale(1);
+                        setImgOffsetX(0);
+                        setImgOffsetY(0);
                         dragStateRef.current = {
                           type: corner,
                           startX: e.clientX,
                           startY: e.clientY,
-                          origRect: { ...imgRect },
+                          origRect: base,
                         };
                       }}
                       className={`absolute w-4 h-4 bg-white border-2 border-[#fa5414] rounded-sm shadow ${
@@ -1549,6 +1694,22 @@ export const MockupStudio: React.FC = () => {
                   ))}
                 </div>
               )}
+
+              {/* 4. Active Snap Guide Lines */}
+              {snapGuides.x.map((gx) => (
+                <div
+                  key={`gx-${gx}`}
+                  style={{ left: `${gx * 100}%` }}
+                  className="pointer-events-none absolute top-0 bottom-0 z-20 w-[1.5px] -translate-x-1/2 bg-[#fa5414] shadow-[0_0_8px_rgba(250,84,20,0.85)]"
+                />
+              ))}
+              {snapGuides.y.map((gy) => (
+                <div
+                  key={`gy-${gy}`}
+                  style={{ top: `${gy * 100}%` }}
+                  className="pointer-events-none absolute left-0 right-0 z-20 h-[1.5px] -translate-y-1/2 bg-[#fa5414] shadow-[0_0_8px_rgba(250,84,20,0.85)]"
+                />
+              ))}
             </div>
           </div>
         </div>
