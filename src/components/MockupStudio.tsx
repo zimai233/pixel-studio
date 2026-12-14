@@ -67,6 +67,14 @@ const BG_OPTIONS = [
   { id: 'dark', label: '深墨', hex: '#181614' },
 ];
 
+const UI_POSES: Array<{ id: string; label: string; pos: [number, number, number] }> = [
+  { id: 'front', label: '正视', pos: [0, 0, 9.2] },
+  { id: 'tilt-right', label: '微倾', pos: [2.6, 0.7, 8.6] },
+  { id: 'tilt-left', label: '左倾', pos: [-2.6, 0.7, 8.6] },
+  { id: 'top-angle', label: '俯视', pos: [1.6, 2.8, 8.2] },
+  { id: 'low-angle', label: '仰视', pos: [-1.8, -1.6, 8.4] },
+];
+
 /**
  * High-resolution continuous-curvature squircle (48 segments per corner)
  */
@@ -617,6 +625,7 @@ function buildPhoneMesh(
 
 export const MockupStudio: React.FC = () => {
   const [deviceId, setDeviceId] = useState<DeviceId>('iphone-16-pro');
+  const [activePose, setActivePose] = useState<string>('tilt-right');
   const [frameColor, setFrameColor] = useState<string>('#aba398');
   const [bgId, setBgId] = useState<string>('paper');
   const [customBg, setCustomBg] = useState<string>('#e9e3db');
@@ -1025,31 +1034,23 @@ export const MockupStudio: React.FC = () => {
             <span className="text-[#92897d] hidden sm:inline">拖拽旋转 · 点击样机进入屏幕平铺编辑</span>
           </div>
 
-          <div className="flex items-center gap-1.5">
-            <button
-              onClick={() => setPresetAngle(0, 0, 9.2)}
-              className="px-2.5 py-1.5 rounded-lg border border-[#e2dacf] bg-[#f3f0ec] hover:bg-[#e9e3db] text-xs text-[#545454] transition"
-            >
-              正面
-            </button>
-            <button
-              onClick={() => setPresetAngle(2.8, 0.9, 8.6)}
-              className="px-2.5 py-1.5 rounded-lg border border-[#e2dacf] bg-[#f3f0ec] hover:bg-[#e9e3db] text-xs text-[#545454] transition"
-            >
-              微倾
-            </button>
-            <button
-              onClick={() => setPresetAngle(-4.2, 1.0, 7.6)}
-              className="px-2.5 py-1.5 rounded-lg border border-[#e2dacf] bg-[#f3f0ec] hover:bg-[#e9e3db] text-xs text-[#545454] transition"
-            >
-              左侧
-            </button>
-            <button
-              onClick={() => setPresetAngle(3.4, 0.8, -8.5)}
-              className="px-2.5 py-1.5 rounded-lg border border-[#e2dacf] bg-[#f3f0ec] hover:bg-[#e9e3db] text-xs text-[#545454] transition"
-            >
-              背面
-            </button>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {UI_POSES.map((pose) => (
+              <button
+                key={pose.id}
+                onClick={() => {
+                  setActivePose(pose.id);
+                  setPresetAngle(...pose.pos);
+                }}
+                className={`px-2.5 py-1.5 rounded-lg border text-xs transition ${
+                  activePose === pose.id
+                    ? 'border-[#645034] bg-[#645034] text-[#f3f0ec] font-medium'
+                    : 'border-[#e2dacf] bg-[#f3f0ec] hover:bg-[#e9e3db] text-[#545454]'
+                }`}
+              >
+                {pose.label}
+              </button>
+            ))}
             <button
               onClick={() => setScreenEditorOpen(true)}
               className="px-2.5 py-1.5 rounded-lg border border-[#645034] bg-[#f3f0ec] hover:bg-[#e9e3db] text-xs text-[#645034] font-medium flex items-center gap-1 transition"
