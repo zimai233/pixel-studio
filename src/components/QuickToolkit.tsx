@@ -123,8 +123,7 @@ export const QuickToolkit: React.FC = () => {
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-full">
       <div className="lg:col-span-4 bg-neutral-900/80 border border-neutral-800 rounded-2xl p-5 flex flex-col gap-5">
         <div>
-          <h2 className="text-base font-semibold text-white">旋转 / 翻转 / 水印 / 隐私打码</h2>
-          <p className="text-xs text-neutral-400 mt-1">纯本地 Canvas 2D 实时编辑导出</p>
+          <h2 className="text-base font-semibold text-white">旋转 / 翻转 / 水印 / 打码</h2>
         </div>
 
         <div className="grid grid-cols-3 gap-2">

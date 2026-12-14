@@ -10,63 +10,55 @@ export const App: React.FC = () => {
 
   return (
     <div className="min-h-screen flex flex-col bg-neutral-950 text-neutral-100">
-      {/* Top Navigation */}
       <header className="border-b border-neutral-800/80 bg-neutral-950/90 backdrop-blur sticky top-0 z-20">
-        <div className="max-w-[1600px] mx-auto px-4 h-14 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+        <div className="max-w-[1600px] mx-auto px-4 h-13 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2">
+            <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center">
               <Sparkles className="w-4 h-4 text-white" />
             </div>
-            <div>
-              <h1 className="text-sm font-bold tracking-tight text-white">Pixel Studio</h1>
-              <p className="text-[10px] text-neutral-400">纯前端 WebGPU AI 抠图 & 图片工坊</p>
-            </div>
+            <span className="text-sm font-bold tracking-tight text-white">Pixel Studio</span>
           </div>
 
-          <nav className="flex items-center gap-1.5 bg-neutral-900 p-1 rounded-xl border border-neutral-800">
+          <nav className="flex items-center gap-1 bg-neutral-900 p-1 rounded-xl border border-neutral-800">
             <button
               onClick={() => setActiveTab('matting')}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition ${
                 activeTab === 'matting'
-                  ? 'bg-indigo-600 text-white shadow'
+                  ? 'bg-indigo-600 text-white'
                   : 'text-neutral-400 hover:text-neutral-200'
               }`}
             >
               <Scissors className="w-3.5 h-3.5" />
-              AI 抠图工作台
+              抠图
             </button>
             <button
               onClick={() => setActiveTab('compress')}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition ${
                 activeTab === 'compress'
-                  ? 'bg-indigo-600 text-white shadow'
+                  ? 'bg-indigo-600 text-white'
                   : 'text-neutral-400 hover:text-neutral-200'
               }`}
             >
               <FileDown className="w-3.5 h-3.5" />
-              压缩与转格式
+              压缩 / 转换
             </button>
             <button
               onClick={() => setActiveTab('toolkit')}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition ${
                 activeTab === 'toolkit'
-                  ? 'bg-indigo-600 text-white shadow'
+                  ? 'bg-indigo-600 text-white'
                   : 'text-neutral-400 hover:text-neutral-200'
               }`}
             >
               <Wrench className="w-3.5 h-3.5" />
-              旋转 / 水印 / 打码
+              编辑工具
             </button>
           </nav>
 
-          <div className="hidden md:flex items-center gap-2 text-[11px] text-neutral-400">
-            <span className="w-2 h-2 rounded-full bg-emerald-500" />
-            100% 本地运行 · 零上传
-          </div>
+          <div className="w-20 hidden sm:block" />
         </div>
       </header>
 
-      {/* Main Content */}
       <main className="flex-1 max-w-[1600px] w-full mx-auto p-4">
         <div className={activeTab === 'matting' ? 'block h-full' : 'hidden'}>
           <MattingStudio />

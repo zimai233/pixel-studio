@@ -76,7 +76,7 @@ async function runRmbgAutoMatte(
   if (!rmbgPipeline) {
     postProgress(requestId, {
       status: 'loading',
-      message: `首次加载 AI 抠图引擎 (${backend.toUpperCase()})...`,
+      message: '准备中...',
       progress: 0,
       backend,
     });
@@ -87,7 +87,7 @@ async function runRmbgAutoMatte(
         if ('progress' in info && typeof info.progress === 'number') {
           postProgress(requestId, {
             status: 'loading',
-            message: '正在下载抠图模型 (仅首次需要)...',
+            message: '加载资源中...',
             progress: Math.round(info.progress),
             backend,
           });
@@ -98,7 +98,7 @@ async function runRmbgAutoMatte(
 
   postProgress(requestId, {
     status: 'running',
-    message: 'AI 正在智能抠图...',
+    message: '抠图中...',
     backend,
   });
 
@@ -113,7 +113,7 @@ async function ensureSamLoaded(requestId: string, backend: 'webgpu' | 'wasm') {
   const modelId = 'Xenova/slimsam-77-uniform';
   postProgress(requestId, {
     status: 'loading',
-    message: `首次加载选区模型 (${backend.toUpperCase()})...`,
+    message: '准备选区...',
     progress: 0,
     backend,
   });
@@ -125,7 +125,7 @@ async function ensureSamLoaded(requestId: string, backend: 'webgpu' | 'wasm') {
         if ('progress' in info && typeof info.progress === 'number') {
           postProgress(requestId, {
             status: 'loading',
-            message: '正在下载选区模型 (仅首次需要)...',
+            message: '加载选区资源...',
             progress: Math.round(info.progress),
             backend,
           });
@@ -154,7 +154,7 @@ async function runSamPrompt(
   if (currentSamImageKey !== imageKey || !currentSamEmbeddings || !currentSamRawImage) {
     postProgress(requestId, {
       status: 'running',
-      message: '正在分析画面主体 (仅首次点选需要)...',
+      message: '分析画面...',
       backend,
     });
     const rawImage = rgbaToRawImage(rgba, width, height).rgb();
@@ -170,7 +170,7 @@ async function runSamPrompt(
 
   postProgress(requestId, {
     status: 'running',
-    message: '正在识别选中物体...',
+    message: '识别中...',
     backend,
   });
 

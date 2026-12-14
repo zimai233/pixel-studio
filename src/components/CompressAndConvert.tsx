@@ -133,10 +133,7 @@ export const CompressAndConvert: React.FC = () => {
       {/* Left Settings */}
       <div className="lg:col-span-4 bg-neutral-900/80 border border-neutral-800 rounded-2xl p-5 flex flex-col gap-5">
         <div>
-          <h2 className="text-base font-semibold text-white">Squoosh WASM 批量压缩 & 转格式</h2>
-          <p className="text-xs text-neutral-400 mt-1">
-            使用 MozJPEG / libwebp / OxiPNG / AVIF WebAssembly 引擎本地极限压缩，不上传任何图片
-          </p>
+          <h2 className="text-base font-semibold text-white">批量压缩 & 转格式</h2>
         </div>
 
         <div>
@@ -167,7 +164,7 @@ export const CompressAndConvert: React.FC = () => {
 
         <div>
           <div className="flex justify-between text-xs text-neutral-300 mb-1">
-            <span>{targetFormat === 'png' ? 'OxiPNG 压缩等级映射' : '画质 (Quality)'}</span>
+            <span>压缩画质</span>
             <span className="text-indigo-400 font-mono">{quality}%</span>
           </div>
           <input
@@ -208,7 +205,7 @@ export const CompressAndConvert: React.FC = () => {
             className="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-sm font-medium text-white flex items-center justify-center gap-2 transition"
           >
             <Play className="w-4 h-4" />
-            {isRunning ? '正在 WASM 压缩中...' : `开始处理 (${items.length} 张)`}
+            {isRunning ? '处理中...' : `开始处理 (${items.length} 张)`}
           </button>
 
           <button

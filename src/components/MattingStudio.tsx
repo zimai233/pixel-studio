@@ -501,7 +501,7 @@ export const MattingStudio: React.FC = () => {
           <div className="flex items-center gap-2.5 text-xs">
             <label className="cursor-pointer px-3 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-white font-medium flex items-center gap-1.5 transition">
               <Upload className="w-3.5 h-3.5" />
-              <span>换一张图</span>
+              <span>换图</span>
               <input
                 type="file"
                 accept="image/*"
@@ -512,10 +512,9 @@ export const MattingStudio: React.FC = () => {
                 }}
               />
             </label>
-            <span className="text-neutral-300 truncate max-w-[280px]">{progress.message}</span>
-            {progress.backend && (
-              <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[10px] uppercase font-mono">
-                {progress.backend}
+            {(progress.status === 'loading' || progress.status === 'running' || progress.status === 'error') && (
+              <span className={`truncate max-w-[240px] ${progress.status === 'error' ? 'text-rose-400' : 'text-indigo-300'}`}>
+                {progress.message}
               </span>
             )}
           </div>
@@ -580,14 +579,9 @@ export const MattingStudio: React.FC = () => {
           }}
         >
           {!imgSize ? (
-            <label className="cursor-pointer flex flex-col items-center justify-center p-12 border-2 border-dashed border-neutral-700 hover:border-indigo-500 rounded-2xl bg-neutral-950/75 transition text-center max-w-md">
-              <Upload className="w-11 h-11 text-indigo-400 mb-3" />
-              <p className="text-base font-medium text-neutral-100">拖入图片、点击上传或 Ctrl+V 粘贴</p>
-              <p className="text-xs text-neutral-400 mt-2 leading-relaxed">
-                上传后自动使用 <span className="text-indigo-300 font-medium">RMBG-1.4</span> 秒级抠图
-                <br />
-                支持真人、二次元动漫、商品素材 · 全程本地处理不上传
-              </p>
+            <label className="cursor-pointer flex flex-col items-center justify-center p-12 border-2 border-dashed border-neutral-700 hover:border-indigo-500 rounded-2xl bg-neutral-950/75 transition text-center">
+              <Upload className="w-10 h-10 text-indigo-400 mb-3" />
+              <p className="text-sm font-medium text-neutral-100">拖入图片、点击上传或 Ctrl+V 粘贴</p>
               <input
                 type="file"
                 accept="image/*"
@@ -665,10 +659,7 @@ export const MattingStudio: React.FC = () => {
 
         {/* Mode-specific Controls */}
         {mode === 'auto' && (
-          <div className="space-y-2.5 bg-neutral-950/60 border border-neutral-800/80 rounded-xl p-3">
-            <p className="text-xs text-neutral-400">
-              图片上传后会自动用 <strong className="text-neutral-200">RMBG-1.4</strong> 完成抠图。如需重置或重算：
-            </p>
+          <div className="space-y-2">
             <button
               disabled={!imgSize || progress.status === 'loading' || progress.status === 'running'}
               onClick={() => {
@@ -679,7 +670,7 @@ export const MattingStudio: React.FC = () => {
               className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-xs font-semibold text-white flex items-center justify-center gap-1.5"
             >
               <Sparkles className="w-3.5 h-3.5" />
-              重新自动抠图
+              重新抠图
             </button>
             <button
               disabled={!imgSize}
@@ -691,22 +682,19 @@ export const MattingStudio: React.FC = () => {
               className="w-full py-1.5 rounded-xl border border-neutral-800 text-xs text-neutral-400 hover:text-neutral-200 flex items-center justify-center gap-1.5"
             >
               <RotateCcw className="w-3 h-3" />
-              还原为原图 (清除蒙版)
+              还原原图
             </button>
           </div>
         )}
 
         {mode === 'sam' && (
-          <div className="space-y-3 bg-neutral-950/60 border border-neutral-800/80 rounded-xl p-3">
-            <p className="text-xs text-sky-300/90">
-              在左侧画面上{samTool === 'point' ? '点击' : '框选'}目标物体即可：
-            </p>
+          <div className="space-y-2.5">
             <div className="space-y-1.5">
               {(
                 [
-                  { id: 'replace', label: '只保留点击的物体' },
-                  { id: 'union', label: '把点击的物体加回来 (+)' },
-                  { id: 'subtract', label: '把点击的物体扣掉 (-)' },
+                  { id: 'replace', label: '只留点击物体' },
+                  { id: 'union', label: '加回点击物体 (+)' },
+                  { id: 'subtract', label: '扣掉点击物体 (-)' },
                 ] as const
               ).map((op) => (
                 <button
@@ -715,7 +703,7 @@ export const MattingStudio: React.FC = () => {
                   className={`w-full py-2 px-3 rounded-lg text-xs text-left border transition ${
                     samBooleanMode === op.id
                       ? 'bg-sky-500/20 border-sky-500 text-sky-100 font-medium'
-                      : 'bg-neutral-900 border-neutral-800 text-neutral-400 hover:text-neutral-200'
+                      : 'bg-neutral-950 border-neutral-800 text-neutral-400 hover:text-neutral-200'
                   }`}
                 >
                   {op.label}
@@ -723,7 +711,7 @@ export const MattingStudio: React.FC = () => {
               ))}
             </div>
 
-            <div className="grid grid-cols-2 gap-2 pt-1">
+            <div className="grid grid-cols-2 gap-2">
               <button
                 onClick={() => setSamTool('point')}
                 className={`py-1.5 rounded-lg text-xs border flex items-center justify-center gap-1 ${
@@ -754,7 +742,7 @@ export const MattingStudio: React.FC = () => {
                 }}
                 className="w-full py-1.5 rounded-lg border border-neutral-800 text-xs text-neutral-400 hover:text-white"
               >
-                清除画面上的选点标记
+                清除标记
               </button>
             )}
           </div>
