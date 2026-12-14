@@ -3,14 +3,15 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
+  Check,
   Download,
+  Grid3x3,
+  Lock,
   Maximize2,
   RotateCcw,
   Smartphone,
+  Unlock,
   Upload,
-  X,
-  ZoomIn,
-  ZoomOut,
 } from 'lucide-react';
 
 type DeviceId = 'iphone-16-pro' | 'android-flagship';
@@ -506,6 +507,18 @@ export const MockupStudio: React.FC = () => {
   const [imgOffsetX, setImgOffsetX] = useState<number>(0);
   const [imgOffsetY, setImgOffsetY] = useState<number>(0);
   const [userImg, setUserImg] = useState<HTMLImageElement | null>(null);
+  const [userImgUrl, setUserImgUrl] = useState<string | null>(null);
+
+  // Normalized screen rect [0..1] inside the visible screen viewport
+  const [imgRect, setImgRect] = useState<{ x: number; y: number; w: number; h: number }>({
+    x: 0,
+    y: 0,
+    w: 1,
+    h: 1,
+  });
+  const [screenEditorOpen, setScreenEditorOpen] = useState<boolean>(false);
+  const [lockAspect, setLockAspect] = useState<boolean>(false);
+  const [showGrid, setShowGrid] = useState<boolean>(true);
 
   const mountRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
@@ -515,30 +528,67 @@ export const MockupStudio: React.FC = () => {
   const rootGroupRef = useRef<THREE.Group | null>(null);
   const pointerDownPosRef = useRef<{ x: number; y: number } | null>(null);
 
-  const [flatPreview, setFlatPreview] = useState<{
-    url: string;
-    width: number;
-    height: number;
-  } | null>(null);
-  const [previewFit, setPreviewFit] = useState<'fill' | 'actual'>('fill');
-  const [previewZoom, setPreviewZoom] = useState<number>(1);
-  const [previewPan, setPreviewPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
-  const isPanningRef = useRef<{
+  const editorFrameRef = useRef<HTMLDivElement | null>(null);
+  const dragStateRef = useRef<{
+    type: 'move' | 'nw' | 'ne' | 'sw' | 'se';
     startX: number;
     startY: number;
-    origX: number;
-    origY: number;
+    origRect: { x: number; y: number; w: number; h: number };
   } | null>(null);
 
-  const loadScreenImage = useCallback((file: File) => {
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      setUserImg(img);
-      URL.revokeObjectURL(url);
-    };
-    img.src = url;
-  }, []);
+  const activeSpec = DEVICE_SPECS[deviceId];
+  const screenAspect =
+    (activeSpec.width - activeSpec.bezel * 2) / (activeSpec.height - activeSpec.bezel * 2);
+  const visiblePx =
+    deviceId === 'iphone-16-pro'
+      ? { w: 1206, h: 2622 }
+      : { w: 1220, h: 2712 };
+
+  const computePresetRect = useCallback(
+    (img: HTMLImageElement, mode: 'cover' | 'stretch' | 'contain') => {
+      if (mode === 'stretch') {
+        return { x: 0, y: 0, w: 1, h: 1 };
+      }
+      const imgAspect = img.width / img.height;
+      if (mode === 'cover') {
+        if (imgAspect > screenAspect) {
+          const w = imgAspect / screenAspect;
+          return { x: (1 - w) / 2, y: 0, w, h: 1 };
+        } else {
+          const h = screenAspect / imgAspect;
+          return { x: 0, y: (1 - h) / 2, w: 1, h };
+        }
+      } else {
+        // contain
+        if (imgAspect > screenAspect) {
+          const h = screenAspect / imgAspect;
+          return { x: 0, y: (1 - h) / 2, w: 1, h };
+        } else {
+          const w = imgAspect / screenAspect;
+          return { x: (1 - w) / 2, y: 0, w, h: 1 };
+        }
+      }
+    },
+    [screenAspect]
+  );
+
+  const loadScreenImage = useCallback(
+    (file: File) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        setUserImg(img);
+        setUserImgUrl((prev) => {
+          if (prev) URL.revokeObjectURL(prev);
+          return url;
+        });
+        setImgRect(computePresetRect(img, 'cover'));
+        setFitMode('cover');
+      };
+      img.src = url;
+    },
+    [computePresetRect]
+  );
 
   const buildScreenTexture = useCallback(
     (
@@ -555,19 +605,14 @@ export const MockupStudio: React.FC = () => {
       canvas.width = targetW;
       canvas.height = targetH;
       const ctx = canvas.getContext('2d')!;
-      ctx.fillStyle = '#181614';
+      ctx.fillStyle = '#141210';
       ctx.fillRect(0, 0, targetW, targetH);
 
-      const ox = (imgOffsetX / 100) * targetW;
-      const oy = (imgOffsetY / 100) * targetH;
-
-      if (mode === 'stretch') {
-        const dw = targetW * imgScale;
-        const dh = targetH * imgScale;
-        ctx.drawImage(img, (targetW - dw) / 2 + ox, (targetH - dh) / 2 + oy, dw, dh);
-      } else if (mode === 'tile') {
+      if (mode === 'tile') {
         const tileW = Math.max(32, Math.round((targetW / 2) * imgScale));
         const tileH = Math.max(32, Math.round(tileW * (img.height / img.width)));
+        const ox = (imgOffsetX / 100) * targetW;
+        const oy = (imgOffsetY / 100) * targetH;
         const startX = ((ox % tileW) - tileW) % tileW;
         const startY = ((oy % tileH) - tileH) % tileH;
         for (let y = startY; y < targetH; y += tileH) {
@@ -576,14 +621,12 @@ export const MockupStudio: React.FC = () => {
           }
         }
       } else {
-        const baseScale =
-          mode === 'cover'
-            ? Math.max(targetW / img.width, targetH / img.height)
-            : Math.min(targetW / img.width, targetH / img.height);
-        const s = baseScale * imgScale;
-        const dw = img.width * s;
-        const dh = img.height * s;
-        ctx.drawImage(img, (targetW - dw) / 2 + ox, (targetH - dh) / 2 + oy, dw, dh);
+        // Draw using exact normalized imgRect (edited in 2D Flat Editor or preset)
+        const dx = (imgRect.x + imgOffsetX / 100) * targetW;
+        const dy = (imgRect.y + imgOffsetY / 100) * targetH;
+        const dw = imgRect.w * imgScale * targetW;
+        const dh = imgRect.h * imgScale * targetH;
+        ctx.drawImage(img, dx, dy, dw, dh);
       }
 
       const tex = new THREE.CanvasTexture(canvas);
@@ -591,7 +634,7 @@ export const MockupStudio: React.FC = () => {
       tex.anisotropy = 8;
       return tex;
     },
-    [imgScale, imgOffsetX, imgOffsetY]
+    [imgRect, imgScale, imgOffsetX, imgOffsetY]
   );
 
   useEffect(() => {
@@ -752,34 +795,56 @@ export const MockupStudio: React.FC = () => {
     return { canvas: outCanvas, width: outCanvas.width, height: outCanvas.height };
   }, [bgId, customBg]);
 
-  const openFlatPreview = useCallback(() => {
-    const snap = renderCurrentSnapshot();
-    if (!snap) return;
-    snap.canvas.toBlob((blob) => {
-      if (!blob) return;
-      const url = URL.createObjectURL(blob);
-      setFlatPreview((prev) => {
-        if (prev?.url) URL.revokeObjectURL(prev.url);
-        return { url, width: snap.width, height: snap.height };
-      });
-      setPreviewFit('fill');
-      setPreviewZoom(1);
-      setPreviewPan({ x: 0, y: 0 });
-    }, 'image/png');
-  }, [renderCurrentSnapshot]);
-
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && flatPreview) {
-        setFlatPreview((prev) => {
-          if (prev?.url) URL.revokeObjectURL(prev.url);
-          return null;
-        });
+      if (e.key === 'Escape' && screenEditorOpen) {
+        setScreenEditorOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [flatPreview]);
+  }, [screenEditorOpen]);
+
+  const handleEditorPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragStateRef.current;
+    const frame = editorFrameRef.current;
+    if (!drag || !frame) return;
+
+    const rect = frame.getBoundingClientRect();
+    const dx = (e.clientX - drag.startX) / rect.width;
+    const dy = (e.clientY - drag.startY) / rect.height;
+    const o = drag.origRect;
+
+    if (drag.type === 'move') {
+      setImgRect({ ...o, x: o.x + dx, y: o.y + dy });
+      return;
+    }
+
+    let nx = o.x;
+    let ny = o.y;
+    let nw = o.w;
+    let nh = o.h;
+
+    if (drag.type === 'se') {
+      nw = Math.max(0.1, o.w + dx);
+      nh = lockAspect && userImg ? nw * (screenAspect / (userImg.width / userImg.height)) : Math.max(0.1, o.h + dy);
+    } else if (drag.type === 'sw') {
+      nw = Math.max(0.1, o.w - dx);
+      nx = o.x + (o.w - nw);
+      nh = lockAspect && userImg ? nw * (screenAspect / (userImg.width / userImg.height)) : Math.max(0.1, o.h + dy);
+    } else if (drag.type === 'ne') {
+      nw = Math.max(0.1, o.w + dx);
+      nh = lockAspect && userImg ? nw * (screenAspect / (userImg.width / userImg.height)) : Math.max(0.1, o.h - dy);
+      ny = o.y + (o.h - nh);
+    } else if (drag.type === 'nw') {
+      nw = Math.max(0.1, o.w - dx);
+      nx = o.x + (o.w - nw);
+      nh = lockAspect && userImg ? nw * (screenAspect / (userImg.width / userImg.height)) : Math.max(0.1, o.h - dy);
+      ny = o.y + (o.h - nh);
+    }
+
+    setImgRect({ x: nx, y: ny, w: nw, h: nh });
+  };
 
   const handleExport = () => {
     const snap = renderCurrentSnapshot();
@@ -824,7 +889,7 @@ export const MockupStudio: React.FC = () => {
                 }}
               />
             </label>
-            <span className="text-[#92897d] hidden sm:inline">拖拽旋转 · 点击样机放大平面预览</span>
+            <span className="text-[#92897d] hidden sm:inline">拖拽旋转 · 点击样机进入屏幕平铺编辑</span>
           </div>
 
           <div className="flex items-center gap-1.5">
@@ -853,11 +918,11 @@ export const MockupStudio: React.FC = () => {
               背面
             </button>
             <button
-              onClick={openFlatPreview}
-              className="px-2.5 py-1.5 rounded-lg border border-[#e2dacf] bg-[#f3f0ec] hover:bg-[#e9e3db] text-xs text-[#645034] font-medium flex items-center gap-1 transition"
+              onClick={() => setScreenEditorOpen(true)}
+              className="px-2.5 py-1.5 rounded-lg border border-[#645034] bg-[#f3f0ec] hover:bg-[#e9e3db] text-xs text-[#645034] font-medium flex items-center gap-1 transition"
             >
               <Maximize2 className="w-3.5 h-3.5" />
-              平面预览
+              平铺模式
             </button>
             <button
               onClick={handleExport}
@@ -884,7 +949,7 @@ export const MockupStudio: React.FC = () => {
             if (!start) return;
             const dist = Math.hypot(e.clientX - start.x, e.clientY - start.y);
             if (dist < 5) {
-              openFlatPreview();
+              setScreenEditorOpen(true);
             }
           }}
           onDragOver={(e) => e.preventDefault()}
@@ -971,7 +1036,12 @@ export const MockupStudio: React.FC = () => {
             ).map((m) => (
               <button
                 key={m.id}
-                onClick={() => setFitMode(m.id)}
+                onClick={() => {
+                  setFitMode(m.id);
+                  if (userImg && m.id !== 'tile') {
+                    setImgRect(computePresetRect(userImg, m.id));
+                  }
+                }}
                 className={`py-1.5 rounded-lg text-xs border transition ${
                   fitMode === m.id
                     ? 'border-[#645034] bg-[#f3f0ec] text-[#181614] font-medium'
@@ -1088,125 +1158,201 @@ export const MockupStudio: React.FC = () => {
         </button>
       </div>
 
-      {/* Flat 2D Zoomable Preview Overlay */}
-      {flatPreview && (
-        <div className="fixed inset-0 z-50 bg-[#f3f0ec]/95 backdrop-blur-sm flex flex-col">
+      {/* Flat 2D Screen Viewport Editor (No 3D phone — edit & stretch image inside visible bounds with 4-corner handles & grid) */}
+      {screenEditorOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-[#f3f0ec]/97 backdrop-blur-sm flex flex-col select-none"
+          onPointerMove={handleEditorPointerMove}
+          onPointerUp={() => {
+            dragStateRef.current = null;
+          }}
+        >
           <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 border-b border-[#e2dacf] bg-[#efebe6]">
             <div className="flex items-center gap-3 text-xs">
-              <span className="font-semibold text-[#181614]">平面预览</span>
-              <span className="px-2.5 py-1 rounded-md bg-[#f3f0ec] border border-[#e2dacf] font-mono text-[#645034]">
-                {flatPreview.width} × {flatPreview.height} px
+              <span className="font-semibold text-[#181614]">
+                {activeSpec.name} · 屏幕可视区域平铺编辑
               </span>
-              <span className="font-mono text-[#545454]">{Math.round(previewZoom * 100)}%</span>
+              <span className="px-2.5 py-1 rounded-md bg-[#f3f0ec] border border-[#e2dacf] font-mono text-[#645034]">
+                可视尺寸 {visiblePx.w} × {visiblePx.h} px
+              </span>
+              {!userImgUrl && (
+                <label className="cursor-pointer px-2.5 py-1 rounded-md bg-[#fa5414] text-white font-medium flex items-center gap-1">
+                  <Upload className="w-3 h-3" /> 上传图片
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) loadScreenImage(f);
+                    }}
+                  />
+                </label>
+              )}
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <button
-                onClick={() => setPreviewZoom((z) => Math.max(0.25, +(z - 0.2).toFixed(2)))}
-                title="缩小"
-                className="p-1.5 rounded-lg border border-[#e2dacf] bg-[#f3f0ec] hover:bg-[#e9e3db] text-[#545454]"
+                onClick={() => setShowGrid((g) => !g)}
+                className={`px-2.5 py-1.5 rounded-lg border text-xs flex items-center gap-1 transition ${
+                  showGrid
+                    ? 'border-[#645034] bg-[#f3f0ec] text-[#645034] font-medium'
+                    : 'border-[#e2dacf] bg-[#f3f0ec] text-[#545454]'
+                }`}
               >
-                <ZoomOut className="w-4 h-4" />
+                <Grid3x3 className="w-3.5 h-3.5" />
+                网格
               </button>
               <button
-                onClick={() => setPreviewZoom((z) => Math.min(4, +(z + 0.2).toFixed(2)))}
-                title="放大"
-                className="p-1.5 rounded-lg border border-[#e2dacf] bg-[#f3f0ec] hover:bg-[#e9e3db] text-[#545454]"
+                onClick={() => setLockAspect((l) => !l)}
+                className={`px-2.5 py-1.5 rounded-lg border text-xs flex items-center gap-1 transition ${
+                  lockAspect
+                    ? 'border-[#645034] bg-[#f3f0ec] text-[#645034] font-medium'
+                    : 'border-[#e2dacf] bg-[#f3f0ec] text-[#545454]'
+                }`}
               >
-                <ZoomIn className="w-4 h-4" />
+                {lockAspect ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
+                {lockAspect ? '等比锁定' : '自由拉伸'}
               </button>
               <button
                 onClick={() => {
-                  setPreviewFit('fill');
-                  setPreviewZoom(1);
-                  setPreviewPan({ x: 0, y: 0 });
+                  setImgRect({ x: 0, y: 0, w: 1, h: 1 });
+                  setFitMode('stretch');
                 }}
-                className={`px-2.5 py-1.5 rounded-lg border text-xs transition ${
-                  previewFit === 'fill' && previewZoom === 1
-                    ? 'border-[#645034] bg-[#645034] text-[#f3f0ec]'
-                    : 'border-[#e2dacf] bg-[#f3f0ec] text-[#545454] hover:bg-[#e9e3db]'
-                }`}
+                className="px-2.5 py-1.5 rounded-lg border border-[#e2dacf] bg-[#f3f0ec] hover:bg-[#e9e3db] text-xs text-[#545454]"
               >
-                撑满预览区
+                拉伸撑满
               </button>
+              {userImg && (
+                <>
+                  <button
+                    onClick={() => {
+                      setImgRect(computePresetRect(userImg, 'cover'));
+                      setFitMode('cover');
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg border border-[#e2dacf] bg-[#f3f0ec] hover:bg-[#e9e3db] text-xs text-[#545454]"
+                  >
+                    等比铺满
+                  </button>
+                  <button
+                    onClick={() => {
+                      setImgRect(computePresetRect(userImg, 'contain'));
+                      setFitMode('contain');
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg border border-[#e2dacf] bg-[#f3f0ec] hover:bg-[#e9e3db] text-xs text-[#545454]"
+                  >
+                    等比完整
+                  </button>
+                </>
+              )}
               <button
-                onClick={() => {
-                  setPreviewFit('actual');
-                  setPreviewZoom(1);
-                  setPreviewPan({ x: 0, y: 0 });
-                }}
-                className={`px-2.5 py-1.5 rounded-lg border text-xs transition ${
-                  previewFit === 'actual'
-                    ? 'border-[#645034] bg-[#645034] text-[#f3f0ec]'
-                    : 'border-[#e2dacf] bg-[#f3f0ec] text-[#545454] hover:bg-[#e9e3db]'
-                }`}
-              >
-                1:1 实际尺寸
-              </button>
-              <a
-                href={flatPreview.url}
-                download={`mockup-${deviceId}-${flatPreview.width}x${flatPreview.height}.png`}
+                onClick={() => setScreenEditorOpen(false)}
                 className="btn-tactile-dark px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 ml-1"
               >
-                <Download className="w-3.5 h-3.5" />
-                导出 PNG
-              </a>
-              <button
-                onClick={() => {
-                  URL.revokeObjectURL(flatPreview.url);
-                  setFlatPreview(null);
-                }}
-                title="关闭 (Esc)"
-                className="p-1.5 rounded-lg border border-[#e2dacf] bg-[#f3f0ec] hover:bg-[#e9e3db] text-[#181614] ml-1"
-              >
-                <X className="w-4 h-4" />
+                <Check className="w-3.5 h-3.5" />
+                完成并返回样机
               </button>
             </div>
           </div>
 
-          <div
-            className={`flex-1 overflow-hidden flex items-center justify-center p-4 select-none ${
-              bgId === 'transparent' ? 'bg-checkerboard' : ''
-            }`}
-            style={canvasBgStyle}
-            onWheel={(e) => {
-              e.preventDefault();
-              const delta = e.deltaY < 0 ? 0.15 : -0.15;
-              setPreviewZoom((z) => Math.max(0.25, Math.min(4, +(z + delta).toFixed(2))));
-            }}
-            onMouseDown={(e) => {
-              isPanningRef.current = {
-                startX: e.clientX,
-                startY: e.clientY,
-                origX: previewPan.x,
-                origY: previewPan.y,
-              };
-            }}
-            onMouseMove={(e) => {
-              if (!isPanningRef.current) return;
-              setPreviewPan({
-                x: isPanningRef.current.origX + (e.clientX - isPanningRef.current.startX),
-                y: isPanningRef.current.origY + (e.clientY - isPanningRef.current.startY),
-              });
-            }}
-            onMouseUp={() => {
-              isPanningRef.current = null;
-            }}
-            onMouseLeave={() => {
-              isPanningRef.current = null;
-            }}
-          >
-            <img
-              src={flatPreview.url}
-              alt="样机平面预览"
-              draggable={false}
+          {/* Center Visible Screen Frame */}
+          <div className="flex-1 flex items-center justify-center p-6 overflow-hidden">
+            <div
+              ref={editorFrameRef}
               style={{
-                transform: `translate(${previewPan.x}px, ${previewPan.y}px) scale(${previewZoom})`,
+                aspectRatio: `${screenAspect}`,
+                height: 'min(74vh, 680px)',
+                borderRadius: deviceId === 'iphone-16-pro' ? '36px' : '16px',
               }}
-              className={`transition-transform duration-75 cursor-grab active:cursor-grabbing ${
-                previewFit === 'fill' ? 'w-full h-full object-contain' : 'max-w-none max-h-none'
-              }`}
-            />
+              className="relative bg-[#141210] border-2 border-[#645034] shadow-[0_16px_48px_rgba(24,22,20,0.18)] overflow-hidden"
+            >
+              {/* Uploaded Image with 4-corner stretch handles */}
+              {userImgUrl ? (
+                <div
+                  style={{
+                    left: `${imgRect.x * 100}%`,
+                    top: `${imgRect.y * 100}%`,
+                    width: `${imgRect.w * 100}%`,
+                    height: `${imgRect.h * 100}%`,
+                  }}
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    dragStateRef.current = {
+                      type: 'move',
+                      startX: e.clientX,
+                      startY: e.clientY,
+                      origRect: { ...imgRect },
+                    };
+                  }}
+                  className="absolute cursor-move ring-2 ring-[#fa5414]"
+                >
+                  <img
+                    src={userImgUrl}
+                    alt="屏幕编辑图片"
+                    draggable={false}
+                    className="w-full h-full object-fill pointer-events-none"
+                  />
+
+                  {/* 4 Corner Handles */}
+                  {(['nw', 'ne', 'sw', 'se'] as const).map((corner) => (
+                    <div
+                      key={corner}
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        dragStateRef.current = {
+                          type: corner,
+                          startX: e.clientX,
+                          startY: e.clientY,
+                          origRect: { ...imgRect },
+                        };
+                      }}
+                      className={`absolute w-4 h-4 bg-white border-2 border-[#fa5414] rounded-sm shadow ${
+                        corner === 'nw'
+                          ? '-top-2 -left-2 cursor-nwse-resize'
+                          : corner === 'ne'
+                            ? '-top-2 -right-2 cursor-nesw-resize'
+                            : corner === 'sw'
+                              ? '-bottom-2 -left-2 cursor-nesw-resize'
+                              : '-bottom-2 -right-2 cursor-nwse-resize'
+                      }`}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <label className="absolute inset-0 flex flex-col items-center justify-center cursor-pointer text-[#f3f0ec]/70 hover:text-white transition">
+                  <Upload className="w-8 h-8 mb-2 text-[#fa5414]" />
+                  <span className="text-xs font-medium">点击上传界面图进行平铺拉伸编辑</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) loadScreenImage(f);
+                    }}
+                  />
+                </label>
+              )}
+
+              {/* 3x3 Grid Overlay (4-quadrant / 9-grid guides) */}
+              {showGrid && (
+                <div className="pointer-events-none absolute inset-0">
+                  <div className="absolute left-1/3 top-0 bottom-0 w-px bg-white/25" />
+                  <div className="absolute left-2/3 top-0 bottom-0 w-px bg-white/25" />
+                  <div className="absolute top-1/3 left-0 right-0 h-px bg-white/25" />
+                  <div className="absolute top-2/3 left-0 right-0 h-px bg-white/25" />
+                  <div className="absolute left-1/2 top-0 bottom-0 w-px border-l border-dashed border-[#fa5414]/45" />
+                  <div className="absolute top-1/2 left-0 right-0 h-px border-t border-dashed border-[#fa5414]/45" />
+                </div>
+              )}
+
+              {/* Front Camera Safe-Area Indicator */}
+              {deviceId === 'iphone-16-pro' ? (
+                <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 w-20 h-5 rounded-full bg-black/80 border border-white/20" />
+              ) : (
+                <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 w-3.5 h-3.5 rounded-full bg-black/80 border border-white/20" />
+              )}
+            </div>
           </div>
         </div>
       )}
