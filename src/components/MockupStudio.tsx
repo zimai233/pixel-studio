@@ -161,30 +161,6 @@ function createScreenMaterial(screenTexture: THREE.Texture): THREE.MeshBasicMate
   });
 }
 
-function createContactShadowMesh(width: number): THREE.Mesh {
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d')!;
-  const grad = ctx.createRadialGradient(128, 128, 8, 128, 128, 124);
-  grad.addColorStop(0, 'rgba(24, 22, 20, 0.38)');
-  grad.addColorStop(0.5, 'rgba(24, 22, 20, 0.14)');
-  grad.addColorStop(1, 'rgba(24, 22, 20, 0)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 256, 256);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  const geo = new THREE.PlaneGeometry(width, width * 0.55);
-  const mat = new THREE.MeshBasicMaterial({
-    map: tex,
-    transparent: true,
-    depthWrite: false,
-  });
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.rotation.x = -Math.PI / 2;
-  return mesh;
-}
-
 function createNormalizedScreenGeometry(w: number, h: number, r: number): THREE.ShapeGeometry {
   const shape = createRoundedRectShape(w, h, r);
   const geo = new THREE.ShapeGeometry(shape, 1);
@@ -661,7 +637,7 @@ function buildPhoneMesh(
       curveSegments: 1,
     }
   );
-  const backMesh = new THREE.Mesh(smoothGeo(rawBackGeo), backGlassMat);
+  const backMesh = new THREE.Mesh(smoothGeo(rawBackGeo), isIpad ? frameMat : backGlassMat);
   backMesh.rotation.y = Math.PI;
   backMesh.position.z = backZ;
   device.add(backMesh);
@@ -716,6 +692,55 @@ function buildPhoneMesh(
     lidar.rotation.y = Math.PI;
     lidar.position.set(bx - 0.2, by - 0.26, lensZ - 0.004);
     device.add(lidar);
+  } else if (isIpad) {
+    // iPad Pro: Rounded-square anodized aluminum plateau with 1 main lens + Flash + LiDAR + Mic
+    const bumpSize = 0.72;
+    const rawBumpGeo = new THREE.ExtrudeGeometry(
+      createRoundedRectShape(bumpSize, bumpSize, 0.16),
+      {
+        depth: 0.03,
+        bevelEnabled: true,
+        bevelThickness: 0.012,
+        bevelSize: 0.012,
+        bevelSegments: 8,
+        curveSegments: 1,
+      }
+    );
+    const bump = new THREE.Mesh(smoothGeo(rawBumpGeo), frameMat);
+    bump.rotation.y = Math.PI;
+    const bx = spec.width / 2 - bumpSize / 2 - 0.18;
+    const by = spec.height / 2 - bumpSize / 2 - 0.18;
+    bump.position.set(bx, by, backZ - 0.004);
+    device.add(bump);
+
+    const lensZ = backZ - 0.044;
+    const mainLens = createCameraLensAssembly(0.145, lensRingMat, bezelGlassMat, sapphireMat);
+    mainLens.position.set(bx + 0.15, by + 0.15, lensZ);
+    device.add(mainLens);
+
+    const flash = new THREE.Mesh(
+      new THREE.CircleGeometry(0.055, 20),
+      new THREE.MeshStandardMaterial({ color: 0xf7e7c4, roughness: 0.28 })
+    );
+    flash.rotation.y = Math.PI;
+    flash.position.set(bx - 0.15, by + 0.15, lensZ - 0.003);
+    device.add(flash);
+
+    const lidar = new THREE.Mesh(
+      new THREE.CircleGeometry(0.062, 24),
+      new THREE.MeshStandardMaterial({ color: 0x121215, roughness: 0.2, metalness: 0.3 })
+    );
+    lidar.rotation.y = Math.PI;
+    lidar.position.set(bx + 0.15, by - 0.15, lensZ - 0.003);
+    device.add(lidar);
+
+    const mic = new THREE.Mesh(
+      new THREE.CircleGeometry(0.022, 16),
+      new THREE.MeshBasicMaterial({ color: 0x0a0a0b })
+    );
+    mic.rotation.y = Math.PI;
+    mic.position.set(bx - 0.15, by - 0.15, lensZ - 0.003);
+    device.add(mic);
   } else {
     // Android Flagship: Sleek vertical floating triple-lens array at top-left of back (+X, +Y)
     const bx = spec.width / 2 - 0.38;
@@ -951,10 +976,6 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile }) => {
     const rimLight = new THREE.DirectionalLight(0xf6efe6, 0.35);
     rimLight.position.set(-4, 3, -5);
     scene.add(rimLight);
-
-    const shadowPlane = createContactShadowMesh(5.6);
-    shadowPlane.position.y = -2.42;
-    scene.add(shadowPlane);
 
     const group = new THREE.Group();
     scene.add(group);
