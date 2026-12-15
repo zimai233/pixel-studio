@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import JSZip from 'jszip';
 import { Archive, Download, FileImage, Play, Trash2, Upload } from 'lucide-react';
 import { codecClient } from '../services/codecClient';
@@ -39,14 +39,18 @@ async function decodeFileToRGBA(
   }
 }
 
-export const CompressAndConvert: React.FC = () => {
+export interface CompressAndConvertProps {
+  externalFile?: { file: File; token: number } | null;
+}
+
+export const CompressAndConvert: React.FC<CompressAndConvertProps> = ({ externalFile }) => {
   const [items, setItems] = useState<CompressTaskItem[]>([]);
   const [targetFormat, setTargetFormat] = useState<CompressFormat>('webp');
   const [quality, setQuality] = useState<number>(80);
   const [maxWidth, setMaxWidth] = useState<number>(0);
   const [isRunning, setIsRunning] = useState<boolean>(false);
 
-  const addFiles = (files: FileList | File[]) => {
+  const addFiles = useCallback((files: FileList | File[]) => {
     const list = Array.from(files).filter((f) => f.type.startsWith('image/'));
     const next: CompressTaskItem[] = list.map((file) => ({
       id: crypto.randomUUID(),
@@ -58,7 +62,13 @@ export const CompressAndConvert: React.FC = () => {
       status: 'pending',
     }));
     setItems((prev) => [...prev, ...next]);
-  };
+  }, []);
+
+  useEffect(() => {
+    if (externalFile?.file) {
+      addFiles([externalFile.file]);
+    }
+  }, [externalFile, addFiles]);
 
   const processAll = async () => {
     if (items.length === 0 || isRunning) return;

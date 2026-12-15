@@ -11,11 +11,21 @@ import {
   Maximize2,
   RotateCcw,
   Smartphone,
+  Sparkles,
+  Undo2,
   Unlock,
   Upload,
 } from 'lucide-react';
+import {
+  computeEffectiveRect,
+  computePresetRect,
+  computeSnappedMove,
+  computeSnappedResize,
+  type NormalizedRect,
+  type SnapGuides,
+} from '../utils/mockupMath';
 
-type DeviceId = 'iphone-16-pro' | 'android-flagship';
+type DeviceId = 'iphone-16-pro' | 'android-flagship' | 'ipad-pro' | 'macbook-pro';
 
 interface DeviceSpec {
   id: DeviceId;
@@ -27,6 +37,7 @@ interface DeviceSpec {
   cornerRadius: number;
   bezel: number;
   screenCornerRadius: number;
+  visiblePx: { w: number; h: number };
 }
 
 const DEVICE_SPECS: Record<DeviceId, DeviceSpec> = {
@@ -40,6 +51,7 @@ const DEVICE_SPECS: Record<DeviceId, DeviceSpec> = {
     cornerRadius: 0.34,
     bezel: 0.052,
     screenCornerRadius: 0.29,
+    visiblePx: { w: 1206, h: 2622 },
   },
   'android-flagship': {
     id: 'android-flagship',
@@ -51,6 +63,31 @@ const DEVICE_SPECS: Record<DeviceId, DeviceSpec> = {
     cornerRadius: 0.14,
     bezel: 0.05,
     screenCornerRadius: 0.1,
+    visiblePx: { w: 1220, h: 2712 },
+  },
+  'ipad-pro': {
+    id: 'ipad-pro',
+    name: 'iPad Pro',
+    tag: 'Tablet',
+    width: 3.35,
+    height: 4.45,
+    depth: 0.15,
+    cornerRadius: 0.18,
+    bezel: 0.1,
+    screenCornerRadius: 0.12,
+    visiblePx: { w: 2064, h: 2752 },
+  },
+  'macbook-pro': {
+    id: 'macbook-pro',
+    name: 'MacBook Pro',
+    tag: 'Laptop',
+    width: 4.9,
+    height: 3.25,
+    depth: 0.11,
+    cornerRadius: 0.14,
+    bezel: 0.085,
+    screenCornerRadius: 0.08,
+    visiblePx: { w: 3024, h: 1964 },
   },
 };
 
@@ -355,10 +392,13 @@ function smoothGeo(geo: THREE.BufferGeometry): THREE.BufferGeometry {
 function buildPhoneMesh(
   spec: DeviceSpec,
   frameHex: string,
-  screenTexture: THREE.Texture
+  screenTexture: THREE.Texture,
+  glassReflection = false
 ): THREE.Group {
   const device = new THREE.Group();
   const isIphone = spec.id === 'iphone-16-pro';
+  const isIpad = spec.id === 'ipad-pro';
+  const isMacbook = spec.id === 'macbook-pro';
 
   const frameMat = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color(frameHex),
@@ -510,6 +550,23 @@ function buildPhoneMesh(
   screenMesh.position.z = frontZ + 0.0078;
   device.add(screenMesh);
 
+  if (glassReflection) {
+    const glassReflectMat = new THREE.MeshPhysicalMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.055,
+      roughness: 0.06,
+      metalness: 0.05,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.05,
+      envMapIntensity: 1.25,
+      depthWrite: false,
+    });
+    const reflectMesh = new THREE.Mesh(screenGeo, glassReflectMat);
+    reflectMesh.position.z = frontZ + 0.0085;
+    device.add(reflectMesh);
+  }
+
   // Front Cutouts
   if (isIphone) {
     const island = new THREE.Mesh(
@@ -525,6 +582,20 @@ function buildPhoneMesh(
     );
     frontCam.position.set(0.13, screenH / 2 - 0.135, frontZ + 0.0095);
     device.add(frontCam);
+  } else if (isIpad) {
+    const cam = new THREE.Mesh(
+      new THREE.CircleGeometry(0.028, 20),
+      new THREE.MeshBasicMaterial({ color: 0x162440 })
+    );
+    cam.position.set(0, spec.height / 2 - spec.bezel * 0.5, frontZ + 0.009);
+    device.add(cam);
+  } else if (isMacbook) {
+    const notch = new THREE.Mesh(
+      new THREE.ShapeGeometry(createRoundedRectShape(0.42, 0.085, 0.03), 1),
+      new THREE.MeshBasicMaterial({ color: 0x050506 })
+    );
+    notch.position.set(0, screenH / 2 - 0.04, frontZ + 0.009);
+    device.add(notch);
   } else {
     const hole = new THREE.Mesh(
       new THREE.CircleGeometry(0.048, 28),
@@ -532,6 +603,49 @@ function buildPhoneMesh(
     );
     hole.position.set(0, screenH / 2 - 0.13, frontZ + 0.009);
     device.add(hole);
+  }
+
+  if (isMacbook) {
+    const baseDepth = 3.25;
+    const baseThick = 0.095;
+    const baseShape = createRoundedRectShape(spec.width, baseDepth, spec.cornerRadius);
+    const baseGeo = smoothGeo(
+      new THREE.ExtrudeGeometry(baseShape, {
+        depth: baseThick,
+        bevelEnabled: true,
+        bevelThickness: 0.014,
+        bevelSize: 0.014,
+        bevelSegments: 8,
+        curveSegments: 1,
+      })
+    );
+    const baseMesh = new THREE.Mesh(baseGeo, frameMat);
+    baseMesh.rotation.x = Math.PI / 2;
+    baseMesh.position.set(0, -spec.height / 2 + 0.02, baseDepth / 2 - 0.04);
+    device.add(baseMesh);
+
+    const kbMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(spec.width - 0.55, 1.38),
+      new THREE.MeshStandardMaterial({ color: 0x171615, roughness: 0.6, metalness: 0.15 })
+    );
+    kbMesh.rotation.x = -Math.PI / 2;
+    kbMesh.position.set(0, -spec.height / 2 + 0.038, 0.85);
+    device.add(kbMesh);
+
+    const tpMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.55, 0.96),
+      new THREE.MeshStandardMaterial({
+        color: new THREE.Color(frameHex).multiplyScalar(0.9),
+        roughness: 0.35,
+        metalness: 0.65,
+      })
+    );
+    tpMesh.rotation.x = -Math.PI / 2;
+    tpMesh.position.set(0, -spec.height / 2 + 0.037, 2.22);
+    device.add(tpMesh);
+
+    device.position.y = 0.25;
+    return device;
   }
 
   // 3. 2.5D Flush Back Frosted Glass
@@ -625,7 +739,11 @@ function buildPhoneMesh(
   return device;
 }
 
-export const MockupStudio: React.FC = () => {
+export interface MockupStudioProps {
+  externalFile?: { file: File; token: number } | null;
+}
+
+export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile }) => {
   const [deviceId, setDeviceId] = useState<DeviceId>('iphone-16-pro');
   const [activePose, setActivePose] = useState<string>('tilt-right');
   const [frameColor, setFrameColor] = useState<string>('#aba398');
@@ -637,18 +755,23 @@ export const MockupStudio: React.FC = () => {
   const [imgOffsetY, setImgOffsetY] = useState<number>(0);
   const [userImg, setUserImg] = useState<HTMLImageElement | null>(null);
   const [userImgUrl, setUserImgUrl] = useState<string | null>(null);
+  const [exportScale, setExportScale] = useState<1 | 2 | 3>(2);
+  const [glassReflection, setGlassReflection] = useState<boolean>(false);
+  const [screenBg, setScreenBg] = useState<string>('#141210');
 
   // Normalized screen rect [0..1] inside the visible screen viewport
-  const [imgRect, setImgRect] = useState<{ x: number; y: number; w: number; h: number }>({
+  const [imgRect, setImgRect] = useState<NormalizedRect>({
     x: 0,
     y: 0,
     w: 1,
     h: 1,
   });
+  const rectHistoryRef = useRef<NormalizedRect[]>([]);
+  const [historyLen, setHistoryLen] = useState<number>(0);
   const [screenEditorOpen, setScreenEditorOpen] = useState<boolean>(false);
   const [lockAspect, setLockAspect] = useState<boolean>(false);
   const [showGrid, setShowGrid] = useState<boolean>(true);
-  const [snapGuides, setSnapGuides] = useState<{ x: number[]; y: number[] }>({ x: [], y: [] });
+  const [snapGuides, setSnapGuides] = useState<SnapGuides>({ x: [], y: [] });
 
   const mountRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
@@ -663,42 +786,32 @@ export const MockupStudio: React.FC = () => {
     type: 'move' | 'nw' | 'ne' | 'sw' | 'se';
     startX: number;
     startY: number;
-    origRect: { x: number; y: number; w: number; h: number };
+    origRect: NormalizedRect;
   } | null>(null);
 
   const activeSpec = DEVICE_SPECS[deviceId];
   const screenAspect =
     (activeSpec.width - activeSpec.bezel * 2) / (activeSpec.height - activeSpec.bezel * 2);
-  const visiblePx =
-    deviceId === 'iphone-16-pro'
-      ? { w: 1206, h: 2622 }
-      : { w: 1220, h: 2712 };
+  const visiblePx = activeSpec.visiblePx;
 
-  const computePresetRect = useCallback(
-    (img: HTMLImageElement, mode: 'cover' | 'stretch' | 'contain') => {
-      if (mode === 'stretch') {
-        return { x: 0, y: 0, w: 1, h: 1 };
-      }
-      const imgAspect = img.width / img.height;
-      if (mode === 'cover') {
-        if (imgAspect > screenAspect) {
-          const w = imgAspect / screenAspect;
-          return { x: (1 - w) / 2, y: 0, w, h: 1 };
-        } else {
-          const h = screenAspect / imgAspect;
-          return { x: 0, y: (1 - h) / 2, w: 1, h };
-        }
-      } else {
-        // contain
-        if (imgAspect > screenAspect) {
-          const h = screenAspect / imgAspect;
-          return { x: 0, y: (1 - h) / 2, w: 1, h };
-        } else {
-          const w = imgAspect / screenAspect;
-          return { x: (1 - w) / 2, y: 0, w, h: 1 };
-        }
-      }
-    },
+  const pushRectHistory = useCallback((snapshot: NormalizedRect) => {
+    rectHistoryRef.current = [...rectHistoryRef.current.slice(-29), { ...snapshot }];
+    setHistoryLen(rectHistoryRef.current.length);
+  }, []);
+
+  const undoRect = useCallback(() => {
+    const prev = rectHistoryRef.current.pop();
+    if (!prev) return;
+    setHistoryLen(rectHistoryRef.current.length);
+    setImgRect(prev);
+    setImgScale(1);
+    setImgOffsetX(0);
+    setImgOffsetY(0);
+  }, []);
+
+  const computePreset = useCallback(
+    (img: HTMLImageElement, mode: 'cover' | 'stretch' | 'contain') =>
+      computePresetRect(img.width, img.height, screenAspect, mode),
     [screenAspect]
   );
 
@@ -712,7 +825,9 @@ export const MockupStudio: React.FC = () => {
           if (prev) URL.revokeObjectURL(prev);
           return url;
         });
-        setImgRect(computePresetRect(img, 'cover'));
+        setImgRect(computePreset(img, 'cover'));
+        rectHistoryRef.current = [];
+        setHistoryLen(0);
         setFitMode('cover');
         setImgScale(1);
         setImgOffsetX(0);
@@ -720,22 +835,20 @@ export const MockupStudio: React.FC = () => {
       };
       img.src = url;
     },
-    [computePresetRect]
+    [computePreset]
   );
 
+  useEffect(() => {
+    if (externalFile?.file) {
+      loadScreenImage(externalFile.file);
+    }
+  }, [externalFile, loadScreenImage]);
+
   // Unified effective rect shared identically by both 2D Flat Editor and 3D Screen Texture
-  const effectiveRect = React.useMemo(() => {
-    const cx = imgRect.x + imgRect.w / 2 + imgOffsetX / 100;
-    const cy = imgRect.y + imgRect.h / 2 + imgOffsetY / 100;
-    const w = imgRect.w * imgScale;
-    const h = imgRect.h * imgScale;
-    return {
-      x: cx - w / 2,
-      y: cy - h / 2,
-      w,
-      h,
-    };
-  }, [imgRect, imgScale, imgOffsetX, imgOffsetY]);
+  const effectiveRect = React.useMemo(
+    () => computeEffectiveRect(imgRect, imgScale, imgOffsetX, imgOffsetY),
+    [imgRect, imgScale, imgOffsetX, imgOffsetY]
+  );
 
   const buildScreenTexture = useCallback(
     (
@@ -745,14 +858,15 @@ export const MockupStudio: React.FC = () => {
     ): THREE.CanvasTexture => {
       const screenW = spec.width - spec.bezel * 2;
       const screenH = spec.height - spec.bezel * 2;
-      const targetW = 1024;
-      const targetH = Math.round(targetW * (screenH / screenW));
+      const aspect = screenH / screenW;
+      const targetW = aspect >= 1 ? 1024 : Math.min(1600, Math.round(1024 / aspect));
+      const targetH = Math.round(targetW * aspect);
 
       const canvas = document.createElement('canvas');
       canvas.width = targetW;
       canvas.height = targetH;
       const ctx = canvas.getContext('2d')!;
-      ctx.fillStyle = '#141210';
+      ctx.fillStyle = screenBg;
       ctx.fillRect(0, 0, targetW, targetH);
 
       if (mode === 'tile') {
@@ -780,7 +894,7 @@ export const MockupStudio: React.FC = () => {
       tex.anisotropy = 8;
       return tex;
     },
-    [effectiveRect, imgScale, imgOffsetX, imgOffsetY]
+    [effectiveRect, imgScale, imgOffsetX, imgOffsetY, screenBg]
   );
 
   useEffect(() => {
@@ -884,14 +998,15 @@ export const MockupStudio: React.FC = () => {
     const tex = userImg
       ? buildScreenTexture(userImg, spec, fitMode)
       : createPlaceholderTexture(spec.name, '上传你的界面截图');
-    root.add(buildPhoneMesh(spec, frameColor, tex));
+    root.add(buildPhoneMesh(spec, frameColor, tex, glassReflection));
 
     if (cameraRef.current && controlsRef.current) {
-      cameraRef.current.position.set(2.8, 0.9, 8.6);
+      const camZ = spec.id === 'macbook-pro' ? 10.6 : spec.id === 'ipad-pro' ? 9.8 : 8.6;
+      cameraRef.current.position.set(2.8, 0.9, camZ);
       controlsRef.current.target.set(0, 0, 0);
       controlsRef.current.update();
     }
-  }, [deviceId, frameColor, userImg, fitMode, buildScreenTexture]);
+  }, [deviceId, frameColor, userImg, fitMode, glassReflection, buildScreenTexture]);
 
   const setPresetAngle = (x: number, y: number, z: number) => {
     if (!cameraRef.current || !controlsRef.current) return;
@@ -900,46 +1015,89 @@ export const MockupStudio: React.FC = () => {
     controlsRef.current.update();
   };
 
-  const renderCurrentSnapshot = useCallback((): {
-    canvas: HTMLCanvasElement;
-    width: number;
-    height: number;
-  } | null => {
-    const renderer = rendererRef.current;
-    const scene = sceneRef.current;
-    const camera = cameraRef.current;
-    if (!renderer || !scene || !camera) return null;
+  const renderCurrentSnapshot = useCallback(
+    (scale = 1): {
+      canvas: HTMLCanvasElement;
+      width: number;
+      height: number;
+    } | null => {
+      const renderer = rendererRef.current;
+      const scene = sceneRef.current;
+      const camera = cameraRef.current;
+      const container = mountRef.current;
+      if (!renderer || !scene || !camera || !container) return null;
 
-    renderer.render(scene, camera);
-    const outCanvas = document.createElement('canvas');
-    outCanvas.width = renderer.domElement.width;
-    outCanvas.height = renderer.domElement.height;
-    const ctx = outCanvas.getContext('2d')!;
+      const origW = container.clientWidth;
+      const origH = Math.max(1, container.clientHeight);
+      const origRatio = renderer.getPixelRatio();
 
-    if (bgId !== 'transparent') {
-      const color =
-        bgId === 'custom'
-          ? customBg
-          : BG_OPTIONS.find((b) => b.id === bgId)?.hex ?? '#f3f0ec';
-      if (color !== 'transparent') {
-        ctx.fillStyle = color;
-        ctx.fillRect(0, 0, outCanvas.width, outCanvas.height);
+      if (scale > 1) {
+        renderer.setPixelRatio(1);
+        renderer.setSize(origW * scale, origH * scale, false);
       }
-    }
 
-    ctx.drawImage(renderer.domElement, 0, 0);
-    return { canvas: outCanvas, width: outCanvas.width, height: outCanvas.height };
-  }, [bgId, customBg]);
+      renderer.render(scene, camera);
+      const outCanvas = document.createElement('canvas');
+      outCanvas.width = renderer.domElement.width;
+      outCanvas.height = renderer.domElement.height;
+      const ctx = outCanvas.getContext('2d')!;
+
+      if (bgId !== 'transparent') {
+        const color =
+          bgId === 'custom'
+            ? customBg
+            : BG_OPTIONS.find((b) => b.id === bgId)?.hex ?? '#f3f0ec';
+        if (color !== 'transparent') {
+          ctx.fillStyle = color;
+          ctx.fillRect(0, 0, outCanvas.width, outCanvas.height);
+        }
+      }
+
+      ctx.drawImage(renderer.domElement, 0, 0);
+
+      if (scale > 1) {
+        renderer.setPixelRatio(origRatio);
+        renderer.setSize(origW, origH, false);
+      }
+
+      return { canvas: outCanvas, width: outCanvas.width, height: outCanvas.height };
+    },
+    [bgId, customBg]
+  );
 
   useEffect(() => {
+    if (!screenEditorOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && screenEditorOpen) {
+      if (e.key === 'Escape') {
         setScreenEditorOpen(false);
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        undoRect();
+        return;
+      }
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+        e.preventDefault();
+        const step = e.shiftKey ? 10 : 1;
+        const dx =
+          e.key === 'ArrowLeft'
+            ? -step / visiblePx.w
+            : e.key === 'ArrowRight'
+              ? step / visiblePx.w
+              : 0;
+        const dy =
+          e.key === 'ArrowUp'
+            ? -step / visiblePx.h
+            : e.key === 'ArrowDown'
+              ? step / visiblePx.h
+              : 0;
+        setImgRect((prev) => ({ ...prev, x: prev.x + dx, y: prev.y + dy }));
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [screenEditorOpen]);
+  }, [screenEditorOpen, undoRect, visiblePx]);
 
   const handleEditorPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const drag = dragStateRef.current;
@@ -949,177 +1107,31 @@ export const MockupStudio: React.FC = () => {
     const rect = frame.getBoundingClientRect();
     const dx = (e.clientX - drag.startX) / rect.width;
     const dy = (e.clientY - drag.startY) / rect.height;
-    const o = drag.origRect;
-
-    // Gentle ~9px snap threshold to preview viewport edges and center (hold Alt to bypass)
     const tolX = e.altKey ? 0 : 9 / rect.width;
     const tolY = e.altKey ? 0 : 9 / rect.height;
 
-    const snapAxisMove = (pos: number, size: number, tol: number) => {
-      if (tol <= 0) return { val: pos, guides: [] as number[] };
-      const candidates = [
-        { delta: 0 - pos },
-        { delta: 1 - (pos + size) },
-        { delta: 0.5 - (pos + size / 2) },
-      ];
-      let bestDelta: number | null = null;
-      for (const c of candidates) {
-        if (Math.abs(c.delta) <= tol && (bestDelta === null || Math.abs(c.delta) < Math.abs(bestDelta))) {
-          bestDelta = c.delta;
-        }
-      }
-      if (bestDelta === null) return { val: pos, guides: [] as number[] };
-      const snapped = pos + bestDelta;
-      const guides: number[] = [];
-      if (Math.abs(snapped) < 1e-4) guides.push(0);
-      if (Math.abs(snapped + size - 1) < 1e-4) guides.push(1);
-      if (Math.abs(snapped + size / 2 - 0.5) < 1e-4) guides.push(0.5);
-      return { val: snapped, guides };
-    };
-
-    const snapEdge = (edge: number, tol: number) => {
-      if (tol <= 0) return { val: edge, guide: null as number | null };
-      let bestTarget: number | null = null;
-      let bestDist = tol;
-      for (const t of [0, 0.5, 1]) {
-        const d = Math.abs(edge - t);
-        if (d <= bestDist) {
-          bestDist = d;
-          bestTarget = t;
-        }
-      }
-      return bestTarget !== null ? { val: bestTarget, guide: bestTarget } : { val: edge, guide: null };
-    };
-
     if (drag.type === 'move') {
-      const sx = snapAxisMove(o.x + dx, o.w, tolX);
-      const sy = snapAxisMove(o.y + dy, o.h, tolY);
-      setSnapGuides({ x: sx.guides, y: sy.guides });
-      setImgRect({ ...o, x: sx.val, y: sy.val });
+      const snapped = computeSnappedMove(drag.origRect, dx, dy, tolX, tolY);
+      setSnapGuides(snapped.guides);
+      setImgRect(snapped.rect);
       return;
     }
 
-    let nx = o.x;
-    let ny = o.y;
-    let nw = o.w;
-    let nh = o.h;
-    const guidesX: number[] = [];
-    const guidesY: number[] = [];
     const ratio = lockAspect && userImg ? screenAspect / (userImg.width / userImg.height) : null;
-
-    if (drag.type === 'se') {
-      const rawW = Math.max(0.1, o.w + dx);
-      const sR = snapEdge(o.x + rawW, tolX);
-      if (sR.guide !== null && sR.val - o.x >= 0.1) {
-        nw = sR.val - o.x;
-        guidesX.push(sR.guide);
-      } else {
-        nw = rawW;
-      }
-      if (ratio !== null) {
-        nh = nw * ratio;
-      } else {
-        const rawH = Math.max(0.1, o.h + dy);
-        const sB = snapEdge(o.y + rawH, tolY);
-        if (sB.guide !== null && sB.val - o.y >= 0.1) {
-          nh = sB.val - o.y;
-          guidesY.push(sB.guide);
-        } else {
-          nh = rawH;
-        }
-      }
-    } else if (drag.type === 'sw') {
-      const right = o.x + o.w;
-      const rawW = Math.max(0.1, o.w - dx);
-      const sL = snapEdge(right - rawW, tolX);
-      if (sL.guide !== null && right - sL.val >= 0.1) {
-        nx = sL.val;
-        nw = right - nx;
-        guidesX.push(sL.guide);
-      } else {
-        nw = rawW;
-        nx = right - nw;
-      }
-      if (ratio !== null) {
-        nh = nw * ratio;
-      } else {
-        const rawH = Math.max(0.1, o.h + dy);
-        const sB = snapEdge(o.y + rawH, tolY);
-        if (sB.guide !== null && sB.val - o.y >= 0.1) {
-          nh = sB.val - o.y;
-          guidesY.push(sB.guide);
-        } else {
-          nh = rawH;
-        }
-      }
-    } else if (drag.type === 'ne') {
-      const bottom = o.y + o.h;
-      const rawW = Math.max(0.1, o.w + dx);
-      const sR = snapEdge(o.x + rawW, tolX);
-      if (sR.guide !== null && sR.val - o.x >= 0.1) {
-        nw = sR.val - o.x;
-        guidesX.push(sR.guide);
-      } else {
-        nw = rawW;
-      }
-      if (ratio !== null) {
-        nh = nw * ratio;
-        ny = bottom - nh;
-      } else {
-        const rawH = Math.max(0.1, o.h - dy);
-        const sT = snapEdge(bottom - rawH, tolY);
-        if (sT.guide !== null && bottom - sT.val >= 0.1) {
-          ny = sT.val;
-          nh = bottom - ny;
-          guidesY.push(sT.guide);
-        } else {
-          nh = rawH;
-          ny = bottom - nh;
-        }
-      }
-    } else if (drag.type === 'nw') {
-      const right = o.x + o.w;
-      const bottom = o.y + o.h;
-      const rawW = Math.max(0.1, o.w - dx);
-      const sL = snapEdge(right - rawW, tolX);
-      if (sL.guide !== null && right - sL.val >= 0.1) {
-        nx = sL.val;
-        nw = right - nx;
-        guidesX.push(sL.guide);
-      } else {
-        nw = rawW;
-        nx = right - nw;
-      }
-      if (ratio !== null) {
-        nh = nw * ratio;
-        ny = bottom - nh;
-      } else {
-        const rawH = Math.max(0.1, o.h - dy);
-        const sT = snapEdge(bottom - rawH, tolY);
-        if (sT.guide !== null && bottom - sT.val >= 0.1) {
-          ny = sT.val;
-          nh = bottom - ny;
-          guidesY.push(sT.guide);
-        } else {
-          nh = rawH;
-          ny = bottom - nh;
-        }
-      }
-    }
-
-    setSnapGuides({ x: guidesX, y: guidesY });
-    setImgRect({ x: nx, y: ny, w: nw, h: nh });
+    const snapped = computeSnappedResize(drag.type, drag.origRect, dx, dy, tolX, tolY, ratio);
+    setSnapGuides(snapped.guides);
+    setImgRect(snapped.rect);
   };
 
   const handleExport = () => {
-    const snap = renderCurrentSnapshot();
+    const snap = renderCurrentSnapshot(exportScale);
     if (!snap) return;
     snap.canvas.toBlob((blob) => {
       if (!blob) return;
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `mockup-${deviceId}-${Date.now()}.png`;
+      a.download = `mockup-${deviceId}-${exportScale}x-${Date.now()}.png`;
       a.click();
       URL.revokeObjectURL(url);
     }, 'image/png');
@@ -1181,9 +1193,25 @@ export const MockupStudio: React.FC = () => {
               <Maximize2 className="w-3.5 h-3.5" />
               平铺模式
             </button>
+            <div className="flex items-center gap-1 ml-1 bg-[#f3f0ec] border border-[#e2dacf] rounded-lg p-0.5">
+              {([1, 2, 3] as const).map((s) => (
+                <button
+                  key={s}
+                  onClick={() => setExportScale(s)}
+                  title={`导出 ${s}x 分辨率`}
+                  className={`px-2 py-1 rounded-md text-[11px] font-mono transition ${
+                    exportScale === s
+                      ? 'bg-[#645034] text-[#f3f0ec] font-semibold'
+                      : 'text-[#545454] hover:bg-[#e9e3db]'
+                  }`}
+                >
+                  {s}x
+                </button>
+              ))}
+            </div>
             <button
               onClick={handleExport}
-              className="btn-tactile-dark px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 ml-1"
+              className="btn-tactile-dark px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5"
             >
               <Download className="w-3.5 h-3.5" />
               导出样机
@@ -1296,7 +1324,11 @@ export const MockupStudio: React.FC = () => {
                 onClick={() => {
                   setFitMode(m.id);
                   if (userImg && m.id !== 'tile') {
-                    setImgRect(computePresetRect(userImg, m.id));
+                    pushRectHistory(imgRect);
+                    setImgRect(computePreset(userImg, m.id));
+                    setImgScale(1);
+                    setImgOffsetX(0);
+                    setImgOffsetY(0);
                   }
                 }}
                 className={`py-1.5 rounded-lg text-xs border transition ${
@@ -1407,6 +1439,21 @@ export const MockupStudio: React.FC = () => {
         </div>
 
         <button
+          onClick={() => setGlassReflection((v) => !v)}
+          className={`w-full py-2 px-3 rounded-xl border text-xs flex items-center justify-between transition ${
+            glassReflection
+              ? 'border-[#645034] bg-[#f3f0ec] text-[#181614] font-medium'
+              : 'border-[#e2dacf] bg-[#f3f0ec]/60 text-[#545454] hover:bg-[#e9e3db]'
+          }`}
+        >
+          <span className="flex items-center gap-1.5">
+            <Sparkles className="w-3.5 h-3.5 text-[#645034]" />
+            屏幕玻璃微反光
+          </span>
+          <span className="text-[11px] text-[#92897d]">{glassReflection ? '已开启' : '关闭'}</span>
+        </button>
+
+        <button
           onClick={() => setPresetAngle(2.8, 0.9, 8.6)}
           className="mt-auto w-full py-2 rounded-xl border border-[#e2dacf] bg-[#f3f0ec] hover:bg-[#e9e3db] text-xs text-[#545454] flex items-center justify-center gap-1.5 transition"
         >
@@ -1455,6 +1502,28 @@ export const MockupStudio: React.FC = () => {
 
             <div className="flex flex-wrap items-center gap-1.5">
               <button
+                onClick={undoRect}
+                disabled={historyLen === 0}
+                title="撤回上一步 (Cmd/Ctrl+Z)"
+                className="px-2.5 py-1.5 rounded-lg border border-[#e2dacf] bg-[#f3f0ec] hover:bg-[#e9e3db] disabled:opacity-40 text-xs text-[#545454] flex items-center gap-1"
+              >
+                <Undo2 className="w-3.5 h-3.5" />
+                撤回
+              </button>
+              <div className="flex items-center gap-1 px-2 py-1 rounded-lg border border-[#e2dacf] bg-[#f3f0ec]">
+                <span className="text-[11px] text-[#92897d] mr-0.5">底色</span>
+                {(['#141210', '#ffffff', '#f3f0ec'] as const).map((c) => (
+                  <button
+                    key={c}
+                    onClick={() => setScreenBg(c)}
+                    className={`w-4 h-4 rounded-full border ${
+                      screenBg === c ? 'ring-2 ring-[#fa5414] border-white' : 'border-[#c9bfb2]'
+                    }`}
+                    style={{ backgroundColor: c }}
+                  />
+                ))}
+              </div>
+              <button
                 onClick={() => setShowGrid((g) => !g)}
                 className={`px-2.5 py-1.5 rounded-lg border text-xs flex items-center gap-1 transition ${
                   showGrid
@@ -1478,6 +1547,7 @@ export const MockupStudio: React.FC = () => {
               </button>
               <button
                 onClick={() => {
+                  pushRectHistory(imgRect);
                   setImgRect({ x: 0, y: 0, w: 1, h: 1 });
                   setImgScale(1);
                   setImgOffsetX(0);
@@ -1492,7 +1562,8 @@ export const MockupStudio: React.FC = () => {
                 <>
                   <button
                     onClick={() => {
-                      setImgRect(computePresetRect(userImg, 'cover'));
+                      pushRectHistory(imgRect);
+                      setImgRect(computePreset(userImg, 'cover'));
                       setImgScale(1);
                       setImgOffsetX(0);
                       setImgOffsetY(0);
@@ -1504,7 +1575,8 @@ export const MockupStudio: React.FC = () => {
                   </button>
                   <button
                     onClick={() => {
-                      setImgRect(computePresetRect(userImg, 'contain'));
+                      pushRectHistory(imgRect);
+                      setImgRect(computePreset(userImg, 'contain'));
                       setImgScale(1);
                       setImgOffsetX(0);
                       setImgOffsetY(0);
@@ -1559,9 +1631,15 @@ export const MockupStudio: React.FC = () => {
               {/* 2. Crisp clipped visible screen area */}
               <div
                 style={{
-                  borderRadius: deviceId === 'iphone-16-pro' ? '36px' : '16px',
+                  borderRadius:
+                    deviceId === 'iphone-16-pro'
+                      ? '36px'
+                      : deviceId === 'ipad-pro'
+                        ? '20px'
+                        : '14px',
+                  backgroundColor: screenBg,
                 }}
-                className="absolute inset-0 bg-[#141210] border-2 border-[#645034] shadow-[0_16px_48px_rgba(24,22,20,0.18)] overflow-hidden"
+                className="absolute inset-0 border-2 border-[#645034] shadow-[0_16px_48px_rgba(24,22,20,0.18)] overflow-hidden"
               >
                 {userImgUrl ? (
                   <div
@@ -1628,6 +1706,7 @@ export const MockupStudio: React.FC = () => {
                   onPointerDown={(e) => {
                     e.stopPropagation();
                     const base = { ...effectiveRect };
+                    pushRectHistory(base);
                     setImgRect(base);
                     setImgScale(1);
                     setImgOffsetX(0);
@@ -1647,6 +1726,7 @@ export const MockupStudio: React.FC = () => {
                       onPointerDown={(e) => {
                         e.stopPropagation();
                         const base = { ...effectiveRect };
+                        pushRectHistory(base);
                         setImgRect(base);
                         setImgScale(1);
                         setImgOffsetX(0);

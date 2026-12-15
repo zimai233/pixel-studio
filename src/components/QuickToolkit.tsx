@@ -1,7 +1,24 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Download, FlipHorizontal, FlipVertical, RotateCw, Stamp, Upload } from 'lucide-react';
+import {
+  Download,
+  FileDown,
+  FlipHorizontal,
+  FlipVertical,
+  RotateCw,
+  Smartphone,
+  Stamp,
+  Upload,
+} from 'lucide-react';
 
-export const QuickToolkit: React.FC = () => {
+export interface QuickToolkitProps {
+  onSendToMockup?: (file: File) => void;
+  onSendToCompress?: (file: File) => void;
+}
+
+export const QuickToolkit: React.FC<QuickToolkitProps> = ({
+  onSendToMockup,
+  onSendToCompress,
+}) => {
   const [imgEl, setImgEl] = useState<HTMLImageElement | null>(null);
   const [rotation, setRotation] = useState<number>(0);
   const [flipH, setFlipH] = useState<boolean>(false);
@@ -117,6 +134,17 @@ export const QuickToolkit: React.FC = () => {
     }, 'image/png');
   };
 
+  const handleSendTo = (target: 'mockup' | 'compress') => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    canvas.toBlob((blob) => {
+      if (!blob) return;
+      const file = new File([blob], `edited-${Date.now()}.png`, { type: 'image/png' });
+      if (target === 'mockup') onSendToMockup?.(file);
+      else onSendToCompress?.(file);
+    }, 'image/png');
+  };
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-full">
       <div className="lg:col-span-4 bg-[#efebe6] border border-[#e2dacf] rounded-2xl p-5 flex flex-col gap-5 shadow-[0_1px_3px_rgba(0,0,0,0.06)]">
@@ -191,10 +219,37 @@ export const QuickToolkit: React.FC = () => {
           </button>
         </div>
 
+        {(onSendToMockup || onSendToCompress) && (
+          <div className="grid grid-cols-2 gap-2 mt-auto">
+            {onSendToMockup && (
+              <button
+                disabled={!imgEl}
+                onClick={() => handleSendTo('mockup')}
+                className="py-2 px-2.5 rounded-xl border border-[#e2dacf] bg-[#f3f0ec] hover:bg-[#e9e3db] disabled:opacity-40 text-xs font-medium text-[#645034] flex items-center justify-center gap-1 transition"
+              >
+                <Smartphone className="w-3.5 h-3.5" />
+                发到样机
+              </button>
+            )}
+            {onSendToCompress && (
+              <button
+                disabled={!imgEl}
+                onClick={() => handleSendTo('compress')}
+                className="py-2 px-2.5 rounded-xl border border-[#e2dacf] bg-[#f3f0ec] hover:bg-[#e9e3db] disabled:opacity-40 text-xs font-medium text-[#645034] flex items-center justify-center gap-1 transition"
+              >
+                <FileDown className="w-3.5 h-3.5" />
+                去压缩
+              </button>
+            )}
+          </div>
+        )}
+
         <button
           disabled={!imgEl}
           onClick={handleDownload}
-          className="btn-tactile-dark mt-auto w-full py-2.5 px-4 rounded-xl disabled:opacity-40 text-sm font-medium flex items-center justify-center gap-2"
+          className={`btn-tactile-dark w-full py-2.5 px-4 rounded-xl disabled:opacity-40 text-sm font-medium flex items-center justify-center gap-2 ${
+            onSendToMockup || onSendToCompress ? '' : 'mt-auto'
+          }`}
         >
           <Download className="w-4 h-4" />
           导出图片

@@ -5,9 +5,11 @@ import {
   ChevronUp,
   Download,
   Eraser,
+  FileDown,
   MousePointerClick,
   Redo2,
   RotateCcw,
+  Smartphone,
   Sparkles,
   SplitSquareHorizontal,
   SquareDashedMousePointer,
@@ -34,7 +36,15 @@ const BG_PRESETS = [
   { id: 'id-red', label: '证件红', color: '#d9363e' },
 ];
 
-export const MattingStudio: React.FC = () => {
+export interface MattingStudioProps {
+  onSendToMockup?: (file: File) => void;
+  onSendToCompress?: (file: File) => void;
+}
+
+export const MattingStudio: React.FC<MattingStudioProps> = ({
+  onSendToMockup,
+  onSendToCompress,
+}) => {
   const [imageKey, setImageKey] = useState<string>('');
   const [imgSize, setImgSize] = useState<{ width: number; height: number } | null>(null);
   const srcRGBARef = useRef<Uint8ClampedArray | null>(null);
@@ -71,9 +81,13 @@ export const MattingStudio: React.FC = () => {
   const [customBg, setCustomBg] = useState<string>('#645034');
   const [splitCompare, setSplitCompare] = useState<boolean>(false);
   const [splitPos, setSplitPos] = useState<number>(50);
+  const [viewZoom, setViewZoom] = useState<number>(1);
+  const [viewPan, setViewPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [spacePressed, setSpacePressed] = useState<boolean>(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const isDrawingRef = useRef(false);
+  const isPanningRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
   const lastDrawPosRef = useRef<{ x: number; y: number } | null>(null);
   const workingMaskRef = useRef<Uint8ClampedArray | null>(null);
   const boxStartRef = useRef<{ x: number; y: number } | null>(null);
@@ -116,6 +130,7 @@ export const MattingStudio: React.FC = () => {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         if (e.shiftKey) {
@@ -126,11 +141,32 @@ export const MattingStudio: React.FC = () => {
       } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'y') {
         e.preventDefault();
         handleRedo();
+      } else if (e.key === '[') {
+        setBrushSize((s) => Math.max(4, s - 4));
+      } else if (e.key === ']') {
+        setBrushSize((s) => Math.min(120, s + 4));
+      } else if (e.code === 'Space' && imgSize) {
+        e.preventDefault();
+        setSpacePressed(true);
+      } else if (e.key === '0' && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        setViewZoom(1);
+        setViewPan({ x: 0, y: 0 });
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'Space') {
+        setSpacePressed(false);
+        isPanningRef.current = null;
       }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleUndo, handleRedo]);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, [handleUndo, handleRedo, imgSize]);
 
   const runAutoMatte = useCallback(
     async (rgba: Uint8ClampedArray, w: number, h: number) => {
@@ -394,6 +430,15 @@ export const MattingStudio: React.FC = () => {
 
   const handleCanvasMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
     if (!imgSize || !rawMask) return;
+    if (spacePressed || e.button === 1) {
+      isPanningRef.current = {
+        startX: e.clientX,
+        startY: e.clientY,
+        origX: viewPan.x,
+        origY: viewPan.y,
+      };
+      return;
+    }
     const { nx, ny, px, py } = getCanvasCoords(e);
 
     if (mode === 'sam') {
@@ -430,6 +475,15 @@ export const MattingStudio: React.FC = () => {
 
   const handleCanvasMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
     if (!imgSize) return;
+    if (isPanningRef.current) {
+      const dx = e.clientX - isPanningRef.current.startX;
+      const dy = e.clientY - isPanningRef.current.startY;
+      setViewPan({
+        x: isPanningRef.current.origX + dx,
+        y: isPanningRef.current.origY + dy,
+      });
+      return;
+    }
     const { nx, ny, px, py } = getCanvasCoords(e);
 
     if (mode === 'sam' && samTool === 'box' && boxStartRef.current) {
@@ -456,6 +510,10 @@ export const MattingStudio: React.FC = () => {
   };
 
   const handleCanvasMouseUp = () => {
+    if (isPanningRef.current) {
+      isPanningRef.current = null;
+      return;
+    }
     if (mode === 'sam' && samTool === 'box' && boxStartRef.current && samBox) {
       boxStartRef.current = null;
       if (Math.abs(samBox.x2 - samBox.x1) > 0.01 && Math.abs(samBox.y2 - samBox.y1) > 0.01) {
@@ -472,52 +530,70 @@ export const MattingStudio: React.FC = () => {
     }
   };
 
-  const handleExportPng = () => {
-    if (!imgSize || !refined) return;
-    const canvas = document.createElement('canvas');
-    canvas.width = imgSize.width;
-    canvas.height = imgSize.height;
-    const ctx = canvas.getContext('2d')!;
-
-    if (bgPreset !== 'checker') {
-      const bgColor =
-        bgPreset === 'custom'
-          ? customBg
-          : BG_PRESETS.find((b) => b.id === bgPreset)?.color ?? 'transparent';
-      if (bgColor !== 'transparent') {
-        ctx.fillStyle = bgColor;
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const buildExportBlob = (): Promise<Blob | null> =>
+    new Promise((resolve) => {
+      if (!imgSize || !refined) {
+        resolve(null);
+        return;
       }
-    }
+      const canvas = document.createElement('canvas');
+      canvas.width = imgSize.width;
+      canvas.height = imgSize.height;
+      const ctx = canvas.getContext('2d')!;
 
-    const cutoutCanvas = document.createElement('canvas');
-    cutoutCanvas.width = imgSize.width;
-    cutoutCanvas.height = imgSize.height;
-    cutoutCanvas
-      .getContext('2d')!
-      .putImageData(new ImageData(new Uint8ClampedArray(refined.rgba), imgSize.width, imgSize.height), 0, 0);
-
-    if (refinement.stickerOutlineWidth > 0) {
-      ctx.save();
-      ctx.shadowColor = refinement.stickerOutlineColor;
-      const r = refinement.stickerOutlineWidth;
-      for (let i = 0; i < 16; i++) {
-        const angle = (i / 16) * Math.PI * 2;
-        ctx.drawImage(cutoutCanvas, Math.cos(angle) * r, Math.sin(angle) * r);
+      if (bgPreset !== 'checker') {
+        const bgColor =
+          bgPreset === 'custom'
+            ? customBg
+            : BG_PRESETS.find((b) => b.id === bgPreset)?.color ?? 'transparent';
+        if (bgColor !== 'transparent') {
+          ctx.fillStyle = bgColor;
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
       }
-      ctx.restore();
-    }
-    ctx.drawImage(cutoutCanvas, 0, 0);
 
-    canvas.toBlob((blob) => {
-      if (!blob) return;
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `cutout-${Date.now()}.png`;
-      a.click();
-      URL.revokeObjectURL(url);
-    }, 'image/png');
+      const cutoutCanvas = document.createElement('canvas');
+      cutoutCanvas.width = imgSize.width;
+      cutoutCanvas.height = imgSize.height;
+      cutoutCanvas
+        .getContext('2d')!
+        .putImageData(
+          new ImageData(new Uint8ClampedArray(refined.rgba), imgSize.width, imgSize.height),
+          0,
+          0
+        );
+
+      if (refinement.stickerOutlineWidth > 0) {
+        ctx.save();
+        ctx.shadowColor = refinement.stickerOutlineColor;
+        const r = refinement.stickerOutlineWidth;
+        for (let i = 0; i < 16; i++) {
+          const angle = (i / 16) * Math.PI * 2;
+          ctx.drawImage(cutoutCanvas, Math.cos(angle) * r, Math.sin(angle) * r);
+        }
+        ctx.restore();
+      }
+      ctx.drawImage(cutoutCanvas, 0, 0);
+      canvas.toBlob((blob) => resolve(blob), 'image/png');
+    });
+
+  const handleExportPng = async () => {
+    const blob = await buildExportBlob();
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `cutout-${Date.now()}.png`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleSendTo = async (target: 'mockup' | 'compress') => {
+    const blob = await buildExportBlob();
+    if (!blob) return;
+    const file = new File([blob], `cutout-${Date.now()}.png`, { type: 'image/png' });
+    if (target === 'mockup') onSendToMockup?.(file);
+    else onSendToCompress?.(file);
   };
 
   return (
@@ -593,6 +669,28 @@ export const MattingStudio: React.FC = () => {
               <SplitSquareHorizontal className="w-3.5 h-3.5" />
               对比
             </button>
+            {onSendToMockup && (
+              <button
+                onClick={() => void handleSendTo('mockup')}
+                disabled={!imgSize}
+                title="直接发送到 3D 样机"
+                className="px-2.5 py-1.5 rounded-lg border border-[#e2dacf] bg-[#f3f0ec] hover:bg-[#e9e3db] disabled:opacity-35 text-xs text-[#645034] font-medium flex items-center gap-1 transition"
+              >
+                <Smartphone className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">发到样机</span>
+              </button>
+            )}
+            {onSendToCompress && (
+              <button
+                onClick={() => void handleSendTo('compress')}
+                disabled={!imgSize}
+                title="直接发送到压缩/转换"
+                className="px-2.5 py-1.5 rounded-lg border border-[#e2dacf] bg-[#f3f0ec] hover:bg-[#e9e3db] disabled:opacity-35 text-xs text-[#645034] font-medium flex items-center gap-1 transition"
+              >
+                <FileDown className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">去压缩</span>
+              </button>
+            )}
             <button
               onClick={handleExportPng}
               disabled={!imgSize}
@@ -646,10 +744,34 @@ export const MattingStudio: React.FC = () => {
                 onMouseMove={handleCanvasMouseMove}
                 onMouseUp={handleCanvasMouseUp}
                 onMouseLeave={handleCanvasMouseUp}
+                onWheel={(e) => {
+                  e.preventDefault();
+                  const delta = e.deltaY < 0 ? 1.1 : 0.9;
+                  setViewZoom((z) => Math.min(4, Math.max(0.5, Number((z * delta).toFixed(2)))));
+                }}
+                style={{
+                  transform: `translate(${viewPan.x}px, ${viewPan.y}px) scale(${viewZoom})`,
+                  transformOrigin: 'center center',
+                }}
                 className={`max-w-full max-h-[72vh] object-contain shadow-[0_8px_30px_rgba(24,22,20,0.12)] rounded-lg border border-[#e2dacf] ${
-                  mode !== 'auto' ? 'cursor-crosshair' : 'cursor-default'
+                  spacePressed
+                    ? 'cursor-grab active:cursor-grabbing'
+                    : mode !== 'auto'
+                      ? 'cursor-crosshair'
+                      : 'cursor-default'
                 }`}
               />
+              {(viewZoom !== 1 || viewPan.x !== 0 || viewPan.y !== 0) && (
+                <button
+                  onClick={() => {
+                    setViewZoom(1);
+                    setViewPan({ x: 0, y: 0 });
+                  }}
+                  className="mt-2 px-2.5 py-1 rounded-full bg-[#efebe6]/90 border border-[#e2dacf] text-[11px] text-[#545454] hover:text-[#181614] shadow-xs"
+                >
+                  缩放 {Math.round(viewZoom * 100)}% · 点击重置 (Cmd+0)
+                </button>
+              )}
               {splitCompare && (
                 <div className="mt-3 w-64 flex items-center gap-2 bg-[#efebe6]/95 px-3 py-1.5 rounded-full border border-[#e2dacf] shadow-xs">
                   <span className="text-[10px] text-[#545454]">原图</span>

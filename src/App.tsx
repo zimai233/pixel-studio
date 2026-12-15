@@ -1,13 +1,43 @@
-import React, { useState } from 'react';
+import React, { Suspense, lazy, useState } from 'react';
 import { FileDown, Scissors, Smartphone, Wrench } from 'lucide-react';
-import { CompressAndConvert } from './components/CompressAndConvert';
 import { MattingStudio } from './components/MattingStudio';
-import { MockupStudio } from './components/MockupStudio';
-import { QuickToolkit } from './components/QuickToolkit';
 import type { StudioTab } from './types/studio';
+
+const MockupStudio = lazy(() =>
+  import('./components/MockupStudio').then((m) => ({ default: m.MockupStudio }))
+);
+const CompressAndConvert = lazy(() =>
+  import('./components/CompressAndConvert').then((m) => ({ default: m.CompressAndConvert }))
+);
+const QuickToolkit = lazy(() =>
+  import('./components/QuickToolkit').then((m) => ({ default: m.QuickToolkit }))
+);
 
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<StudioTab>('matting');
+  const [mountedTabs, setMountedTabs] = useState<Record<StudioTab, boolean>>({
+    matting: true,
+    mockup: false,
+    compress: false,
+    toolkit: false,
+  });
+  const [mockupIncoming, setMockupIncoming] = useState<{ file: File; token: number } | null>(null);
+  const [compressIncoming, setCompressIncoming] = useState<{ file: File; token: number } | null>(null);
+
+  const switchTab = (tab: StudioTab) => {
+    setActiveTab(tab);
+    setMountedTabs((prev) => (prev[tab] ? prev : { ...prev, [tab]: true }));
+  };
+
+  const handleSendToMockup = (file: File) => {
+    setMockupIncoming({ file, token: Date.now() });
+    switchTab('mockup');
+  };
+
+  const handleSendToCompress = (file: File) => {
+    setCompressIncoming({ file, token: Date.now() });
+    switchTab('compress');
+  };
 
   return (
     <div className="min-h-screen flex flex-col bg-[#f3f0ec] text-[#181614]">
@@ -24,7 +54,7 @@ export const App: React.FC = () => {
 
           <nav className="flex items-center gap-1 bg-[#efebe6] p-1 rounded-xl border border-[#e2dacf]">
             <button
-              onClick={() => setActiveTab('matting')}
+              onClick={() => switchTab('matting')}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition ${
                 activeTab === 'matting'
                   ? 'bg-[#f3f0ec] text-[#645034] border border-[#e2dacf] shadow-2xs'
@@ -35,7 +65,7 @@ export const App: React.FC = () => {
               抠图
             </button>
             <button
-              onClick={() => setActiveTab('mockup')}
+              onClick={() => switchTab('mockup')}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition ${
                 activeTab === 'mockup'
                   ? 'bg-[#f3f0ec] text-[#645034] border border-[#e2dacf] shadow-2xs'
@@ -46,7 +76,7 @@ export const App: React.FC = () => {
               3D 样机
             </button>
             <button
-              onClick={() => setActiveTab('compress')}
+              onClick={() => switchTab('compress')}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition ${
                 activeTab === 'compress'
                   ? 'bg-[#f3f0ec] text-[#645034] border border-[#e2dacf] shadow-2xs'
@@ -57,7 +87,7 @@ export const App: React.FC = () => {
               压缩 / 转换
             </button>
             <button
-              onClick={() => setActiveTab('toolkit')}
+              onClick={() => switchTab('toolkit')}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition ${
                 activeTab === 'toolkit'
                   ? 'bg-[#f3f0ec] text-[#645034] border border-[#e2dacf] shadow-2xs'
@@ -75,17 +105,53 @@ export const App: React.FC = () => {
 
       <main className="flex-1 max-w-[1520px] w-full mx-auto p-4 sm:p-5">
         <div className={activeTab === 'matting' ? 'block h-full' : 'hidden'}>
-          <MattingStudio />
+          <MattingStudio
+            onSendToMockup={handleSendToMockup}
+            onSendToCompress={handleSendToCompress}
+          />
         </div>
-        <div className={activeTab === 'mockup' ? 'block h-full' : 'hidden'}>
-          <MockupStudio />
-        </div>
-        <div className={activeTab === 'compress' ? 'block h-full' : 'hidden'}>
-          <CompressAndConvert />
-        </div>
-        <div className={activeTab === 'toolkit' ? 'block h-full' : 'hidden'}>
-          <QuickToolkit />
-        </div>
+        {mountedTabs.mockup && (
+          <div className={activeTab === 'mockup' ? 'block h-full' : 'hidden'}>
+            <Suspense
+              fallback={
+                <div className="h-[540px] flex items-center justify-center text-xs text-[#92897d]">
+                  正在加载 3D 样机引擎...
+                </div>
+              }
+            >
+              <MockupStudio externalFile={mockupIncoming} />
+            </Suspense>
+          </div>
+        )}
+        {mountedTabs.compress && (
+          <div className={activeTab === 'compress' ? 'block h-full' : 'hidden'}>
+            <Suspense
+              fallback={
+                <div className="h-[460px] flex items-center justify-center text-xs text-[#92897d]">
+                  正在加载压缩转换模块...
+                </div>
+              }
+            >
+              <CompressAndConvert externalFile={compressIncoming} />
+            </Suspense>
+          </div>
+        )}
+        {mountedTabs.toolkit && (
+          <div className={activeTab === 'toolkit' ? 'block h-full' : 'hidden'}>
+            <Suspense
+              fallback={
+                <div className="h-[460px] flex items-center justify-center text-xs text-[#92897d]">
+                  正在加载编辑工具...
+                </div>
+              }
+            >
+              <QuickToolkit
+                onSendToMockup={handleSendToMockup}
+                onSendToCompress={handleSendToCompress}
+              />
+            </Suspense>
+          </div>
+        )}
       </main>
     </div>
   );
