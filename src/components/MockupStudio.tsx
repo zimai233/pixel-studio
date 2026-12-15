@@ -25,7 +25,7 @@ import {
   type SnapGuides,
 } from '../utils/mockupMath';
 
-type DeviceId = 'iphone-16-pro' | 'android-flagship' | 'ipad-pro' | 'macbook-pro';
+type DeviceId = 'iphone-16-pro' | 'android-flagship' | 'ipad-pro';
 
 interface DeviceSpec {
   id: DeviceId;
@@ -76,18 +76,6 @@ const DEVICE_SPECS: Record<DeviceId, DeviceSpec> = {
     bezel: 0.1,
     screenCornerRadius: 0.12,
     visiblePx: { w: 2064, h: 2752 },
-  },
-  'macbook-pro': {
-    id: 'macbook-pro',
-    name: 'MacBook Pro',
-    tag: 'Laptop',
-    width: 4.9,
-    height: 3.25,
-    depth: 0.11,
-    cornerRadius: 0.14,
-    bezel: 0.085,
-    screenCornerRadius: 0.08,
-    visiblePx: { w: 3024, h: 1964 },
   },
 };
 
@@ -173,49 +161,97 @@ function createNormalizedScreenGeometry(w: number, h: number, r: number): THREE.
   return geo;
 }
 
-function createPlaceholderTexture(deviceName: string, hint: string): THREE.CanvasTexture {
+function createPlaceholderTexture(spec: DeviceSpec, hint: string): THREE.CanvasTexture {
+  const screenW = spec.width - spec.bezel * 2;
+  const screenH = spec.height - spec.bezel * 2;
+  const w = 1024;
+  const h = Math.round(w * (screenH / screenW));
+  const unit = Math.min(w, h);
+
   const canvas = document.createElement('canvas');
-  canvas.width = 720;
-  canvas.height = 1440;
+  canvas.width = w;
+  canvas.height = h;
   const ctx = canvas.getContext('2d')!;
 
-  const bg = ctx.createLinearGradient(0, 0, 720, 1440);
-  bg.addColorStop(0, '#181412');
-  bg.addColorStop(0.5, '#261d17');
-  bg.addColorStop(1, '#12100e');
+  // Deep obsidian-slate gradient base
+  const bg = ctx.createLinearGradient(0, 0, w * 0.4, h);
+  bg.addColorStop(0, '#0d111d');
+  bg.addColorStop(0.5, '#171c2b');
+  bg.addColorStop(1, '#111015');
   ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, 720, 1440);
+  ctx.fillRect(0, 0, w, h);
 
-  const glow = ctx.createRadialGradient(360, 520, 40, 360, 520, 520);
-  glow.addColorStop(0, 'rgba(250, 84, 20, 0.42)');
-  glow.addColorStop(0.55, 'rgba(100, 80, 52, 0.22)');
-  glow.addColorStop(1, 'rgba(24, 20, 18, 0)');
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, 720, 1440);
+  // Layered abstract mesh blooms (zero stretching, aspect-aware)
+  const drawBloom = (cx: number, cy: number, r: number, color0: string, color1: string) => {
+    const g = ctx.createRadialGradient(cx, cy, r * 0.05, cx, cy, r);
+    g.addColorStop(0, color0);
+    g.addColorStop(0.55, color1);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+  };
 
-  ctx.fillStyle = 'rgba(243, 240, 236, 0.92)';
-  ctx.font = '600 132px Inter, sans-serif';
+  drawBloom(w * 0.24, h * 0.34, unit * 0.72, 'rgba(88, 124, 248, 0.42)', 'rgba(56, 86, 198, 0.12)');
+  drawBloom(w * 0.82, h * 0.42, unit * 0.65, 'rgba(250, 96, 42, 0.36)', 'rgba(186, 62, 34, 0.1)');
+  drawBloom(w * 0.48, h * 0.62, unit * 0.6, 'rgba(242, 206, 170, 0.22)', 'rgba(140, 108, 86, 0.05)');
+
+  // Subtle flowing silk wave ribbons
+  ctx.save();
+  ctx.globalCompositeOperation = 'screen';
+  for (let i = 0; i < 3; i++) {
+    const waveGrad = ctx.createLinearGradient(0, h * (0.28 + i * 0.1), w, h * (0.68 + i * 0.08));
+    waveGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+    waveGrad.addColorStop(0.5, i === 1 ? 'rgba(255, 224, 196, 0.09)' : 'rgba(148, 182, 255, 0.08)');
+    waveGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = waveGrad;
+    ctx.beginPath();
+    ctx.moveTo(0, h * (0.45 + i * 0.07));
+    ctx.bezierCurveTo(
+      w * 0.35,
+      h * (0.3 + i * 0.05),
+      w * 0.65,
+      h * (0.64 - i * 0.04),
+      w,
+      h * (0.48 + i * 0.06)
+    );
+    ctx.lineTo(w, h);
+    ctx.lineTo(0, h);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // Crisp lock-screen clock & device label scaled cleanly by `unit`
   ctx.textAlign = 'center';
-  ctx.fillText('09:41', 360, 340);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.64)';
+  ctx.font = `500 ${Math.round(unit * 0.036)}px -apple-system, BlinkMacSystemFont, Inter, sans-serif`;
+  ctx.fillText(spec.name, w / 2, h * 0.16);
 
-  ctx.fillStyle = 'rgba(243, 240, 236, 0.65)';
-  ctx.font = '500 30px Inter, sans-serif';
-  ctx.fillText(deviceName, 360, 405);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+  ctx.font = `600 ${Math.round(unit * 0.165)}px -apple-system, BlinkMacSystemFont, Inter, sans-serif`;
+  ctx.fillText('09:41', w / 2, h * 0.255);
 
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+  // Sleek frosted glass upload prompt pill at bottom
+  const pillW = Math.round(unit * 0.64);
+  const pillH = Math.round(unit * 0.11);
+  const pillX = (w - pillW) / 2;
+  const pillY = h * 0.8 - pillH / 2;
+
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.10)';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.roundRect(110, 960, 500, 130, 36);
+  ctx.roundRect(pillX, pillY, pillW, pillH, pillH / 2);
   ctx.fill();
   ctx.stroke();
 
-  ctx.fillStyle = '#f3f0ec';
-  ctx.font = '500 28px Inter, sans-serif';
-  ctx.fillText(hint, 360, 1036);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+  ctx.font = `500 ${Math.round(unit * 0.034)}px -apple-system, BlinkMacSystemFont, Inter, sans-serif`;
+  ctx.fillText(hint, w / 2, pillY + pillH * 0.6);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
   return tex;
 }
 
@@ -374,7 +410,6 @@ function buildPhoneMesh(
   const device = new THREE.Group();
   const isIphone = spec.id === 'iphone-16-pro';
   const isIpad = spec.id === 'ipad-pro';
-  const isMacbook = spec.id === 'macbook-pro';
 
   const frameMat = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color(frameHex),
@@ -565,13 +600,6 @@ function buildPhoneMesh(
     );
     cam.position.set(0, spec.height / 2 - spec.bezel * 0.5, frontZ + 0.009);
     device.add(cam);
-  } else if (isMacbook) {
-    const notch = new THREE.Mesh(
-      new THREE.ShapeGeometry(createRoundedRectShape(0.42, 0.085, 0.03), 1),
-      new THREE.MeshBasicMaterial({ color: 0x050506 })
-    );
-    notch.position.set(0, screenH / 2 - 0.04, frontZ + 0.009);
-    device.add(notch);
   } else {
     const hole = new THREE.Mesh(
       new THREE.CircleGeometry(0.048, 28),
@@ -579,49 +607,6 @@ function buildPhoneMesh(
     );
     hole.position.set(0, screenH / 2 - 0.13, frontZ + 0.009);
     device.add(hole);
-  }
-
-  if (isMacbook) {
-    const baseDepth = 3.25;
-    const baseThick = 0.095;
-    const baseShape = createRoundedRectShape(spec.width, baseDepth, spec.cornerRadius);
-    const baseGeo = smoothGeo(
-      new THREE.ExtrudeGeometry(baseShape, {
-        depth: baseThick,
-        bevelEnabled: true,
-        bevelThickness: 0.014,
-        bevelSize: 0.014,
-        bevelSegments: 8,
-        curveSegments: 1,
-      })
-    );
-    const baseMesh = new THREE.Mesh(baseGeo, frameMat);
-    baseMesh.rotation.x = Math.PI / 2;
-    baseMesh.position.set(0, -spec.height / 2 + 0.02, baseDepth / 2 - 0.04);
-    device.add(baseMesh);
-
-    const kbMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(spec.width - 0.55, 1.38),
-      new THREE.MeshStandardMaterial({ color: 0x171615, roughness: 0.6, metalness: 0.15 })
-    );
-    kbMesh.rotation.x = -Math.PI / 2;
-    kbMesh.position.set(0, -spec.height / 2 + 0.038, 0.85);
-    device.add(kbMesh);
-
-    const tpMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.55, 0.96),
-      new THREE.MeshStandardMaterial({
-        color: new THREE.Color(frameHex).multiplyScalar(0.9),
-        roughness: 0.35,
-        metalness: 0.65,
-      })
-    );
-    tpMesh.rotation.x = -Math.PI / 2;
-    tpMesh.position.set(0, -spec.height / 2 + 0.037, 2.22);
-    device.add(tpMesh);
-
-    device.position.y = 0.25;
-    return device;
   }
 
   // 3. 2.5D Flush Back Frosted Glass
@@ -1018,11 +1003,11 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile }) => {
     const spec = DEVICE_SPECS[deviceId];
     const tex = userImg
       ? buildScreenTexture(userImg, spec, fitMode)
-      : createPlaceholderTexture(spec.name, '上传你的界面截图');
+      : createPlaceholderTexture(spec, '上传你的界面截图');
     root.add(buildPhoneMesh(spec, frameColor, tex, glassReflection));
 
     if (cameraRef.current && controlsRef.current) {
-      const camZ = spec.id === 'macbook-pro' ? 10.6 : spec.id === 'ipad-pro' ? 9.8 : 8.6;
+      const camZ = spec.id === 'ipad-pro' ? 9.8 : 8.6;
       cameraRef.current.position.set(2.8, 0.9, camZ);
       controlsRef.current.target.set(0, 0, 0);
       controlsRef.current.update();

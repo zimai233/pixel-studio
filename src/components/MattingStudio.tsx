@@ -1,18 +1,23 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import JSZip from 'jszip';
 import {
+  Archive,
   Brush,
   ChevronDown,
   ChevronUp,
   Download,
   Eraser,
   FileDown,
+  Layers,
   MousePointerClick,
+  Play,
   Redo2,
   RotateCcw,
   Smartphone,
   Sparkles,
   SplitSquareHorizontal,
   SquareDashedMousePointer,
+  Trash2,
   Undo2,
   Upload,
 } from 'lucide-react';
@@ -84,6 +89,20 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
   const [viewZoom, setViewZoom] = useState<number>(1);
   const [viewPan, setViewPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [spacePressed, setSpacePressed] = useState<boolean>(false);
+
+  const [mattingTab, setMattingTab] = useState<'single' | 'batch'>('single');
+  const [batchItems, setBatchItems] = useState<
+    Array<{
+      id: string;
+      file: File;
+      originalUrl: string;
+      resultUrl?: string;
+      resultBlob?: Blob;
+      status: 'pending' | 'running' | 'done' | 'error';
+      error?: string;
+    }>
+  >([]);
+  const [batchRunning, setBatchRunning] = useState<boolean>(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const isDrawingRef = useRef(false);
@@ -596,6 +615,106 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
     else onSendToCompress?.(file);
   };
 
+  const addBatchFiles = (files: FileList | File[]) => {
+    const imgs = Array.from(files).filter((f) => f.type.startsWith('image/'));
+    if (imgs.length === 0) return;
+    setBatchItems((prev) => [
+      ...prev,
+      ...imgs.map((file) => ({
+        id: crypto.randomUUID(),
+        file,
+        originalUrl: URL.createObjectURL(file),
+        status: 'pending' as const,
+      })),
+    ]);
+  };
+
+  const runBatchMatting = async () => {
+    if (batchRunning) return;
+    setBatchRunning(true);
+    for (const item of batchItems) {
+      if (item.status === 'done') continue;
+      setBatchItems((prev) =>
+        prev.map((p) => (p.id === item.id ? { ...p, status: 'running', error: undefined } : p))
+      );
+      try {
+        const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+          const el = new Image();
+          el.onload = () => resolve(el);
+          el.onerror = () => reject(new Error('图片解码失败'));
+          el.src = item.originalUrl;
+        });
+        const maxDim = 2048;
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const off = document.createElement('canvas');
+        off.width = w;
+        off.height = h;
+        const offCtx = off.getContext('2d')!;
+        offCtx.drawImage(img, 0, 0, w, h);
+        const rgba = new Uint8ClampedArray(offCtx.getImageData(0, 0, w, h).data);
+
+        const mask = await aiMattingClient.runAutoMatte(rgba, w, h, setProgress);
+        const refinedRes = buildRefinedRGBA(rgba, mask, w, h, refinement);
+
+        const outCanvas = document.createElement('canvas');
+        outCanvas.width = w;
+        outCanvas.height = h;
+        const outCtx = outCanvas.getContext('2d')!;
+        if (bgPreset !== 'checker') {
+          const bgColor =
+            bgPreset === 'custom'
+              ? customBg
+              : BG_PRESETS.find((b) => b.id === bgPreset)?.color ?? 'transparent';
+          if (bgColor !== 'transparent') {
+            outCtx.fillStyle = bgColor;
+            outCtx.fillRect(0, 0, w, h);
+          }
+        }
+        const cut = document.createElement('canvas');
+        cut.width = w;
+        cut.height = h;
+        cut.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(refinedRes.rgba), w, h), 0, 0);
+        outCtx.drawImage(cut, 0, 0);
+
+        const blob = await new Promise<Blob | null>((res) => outCanvas.toBlob((b) => res(b), 'image/png'));
+        if (!blob) throw new Error('导出失败');
+        const resultUrl = URL.createObjectURL(blob);
+        setBatchItems((prev) =>
+          prev.map((p) => (p.id === item.id ? { ...p, status: 'done', resultUrl, resultBlob: blob } : p))
+        );
+      } catch (err) {
+        setBatchItems((prev) =>
+          prev.map((p) =>
+            p.id === item.id
+              ? { ...p, status: 'error', error: err instanceof Error ? err.message : '失败' }
+              : p
+          )
+        );
+      }
+    }
+    setBatchRunning(false);
+    setProgress({ status: 'ready', message: '批量抠图完成' });
+  };
+
+  const downloadBatchZip = async () => {
+    const done = batchItems.filter((i) => i.status === 'done' && i.resultBlob);
+    if (done.length === 0) return;
+    const zip = new JSZip();
+    done.forEach((item, idx) => {
+      const base = item.file.name.replace(/\.[^.]+$/, '');
+      zip.file(`${base}-cutout-${idx + 1}.png`, item.resultBlob!);
+    });
+    const content = await zip.generateAsync({ type: 'blob' });
+    const url = URL.createObjectURL(content);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `cutouts-batch-${Date.now()}.zip`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-full">
       {/* Main Canvas Card */}
@@ -603,19 +722,58 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
         {/* Top Bar */}
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-[#e2dacf] bg-[#efebe6]">
           <div className="flex items-center gap-2.5 text-xs">
-            <label className="cursor-pointer px-3 py-1.5 rounded-lg bg-[#f3f0ec] hover:bg-[#e9e3db] border border-[#e2dacf] text-[#181614] font-medium flex items-center gap-1.5 transition">
-              <Upload className="w-3.5 h-3.5 text-[#645034]" />
-              <span>换图</span>
-              <input
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) loadImageFile(file);
-                }}
-              />
-            </label>
+            <div className="flex items-center gap-0.5 bg-[#f3f0ec] p-0.5 rounded-lg border border-[#e2dacf]">
+              <button
+                onClick={() => setMattingTab('single')}
+                className={`px-2.5 py-1 rounded-md text-xs font-medium transition ${
+                  mattingTab === 'single'
+                    ? 'bg-[#645034] text-[#f3f0ec]'
+                    : 'text-[#545454] hover:text-[#181614]'
+                }`}
+              >
+                单张精修
+              </button>
+              <button
+                onClick={() => setMattingTab('batch')}
+                className={`px-2.5 py-1 rounded-md text-xs font-medium flex items-center gap-1 transition ${
+                  mattingTab === 'batch'
+                    ? 'bg-[#645034] text-[#f3f0ec]'
+                    : 'text-[#545454] hover:text-[#181614]'
+                }`}
+              >
+                <Layers className="w-3 h-3" />
+                批量抠图
+              </button>
+            </div>
+            {mattingTab === 'single' ? (
+              <label className="cursor-pointer px-3 py-1.5 rounded-lg bg-[#f3f0ec] hover:bg-[#e9e3db] border border-[#e2dacf] text-[#181614] font-medium flex items-center gap-1.5 transition">
+                <Upload className="w-3.5 h-3.5 text-[#645034]" />
+                <span>换图</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) loadImageFile(file);
+                  }}
+                />
+              </label>
+            ) : (
+              <label className="cursor-pointer px-3 py-1.5 rounded-lg bg-[#f3f0ec] hover:bg-[#e9e3db] border border-[#e2dacf] text-[#181614] font-medium flex items-center gap-1.5 transition">
+                <Upload className="w-3.5 h-3.5 text-[#645034]" />
+                <span>添加多张图片</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  className="hidden"
+                  onChange={(e) => {
+                    if (e.target.files?.length) addBatchFiles(e.target.files);
+                  }}
+                />
+              </label>
+            )}
             {imgSize && (
               <>
                 {progress.status === 'loading' || progress.status === 'running' ? (
@@ -712,6 +870,136 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
         )}
 
         {/* Inner Media Frame */}
+        {mattingTab === 'batch' ? (
+          <div
+            className="flex-1 p-4 bg-[#f3f0ec]/45 overflow-y-auto min-h-[500px] flex flex-col gap-3"
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              if (e.dataTransfer.files?.length) addBatchFiles(e.dataTransfer.files);
+            }}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#e2dacf]">
+              <span className="text-xs text-[#545454]">
+                已添加 {batchItems.length} 张 · 已完成{' '}
+                {batchItems.filter((i) => i.status === 'done').length} 张
+              </span>
+              <div className="flex items-center gap-2">
+                {batchItems.length > 0 && (
+                  <button
+                    onClick={() => {
+                      batchItems.forEach((i) => {
+                        URL.revokeObjectURL(i.originalUrl);
+                        if (i.resultUrl) URL.revokeObjectURL(i.resultUrl);
+                      });
+                      setBatchItems([]);
+                    }}
+                    disabled={batchRunning}
+                    className="px-2.5 py-1.5 rounded-lg border border-[#e2dacf] bg-[#f3f0ec] hover:bg-[#e9e3db] disabled:opacity-40 text-xs text-[#545454]"
+                  >
+                    清空队列
+                  </button>
+                )}
+                <button
+                  onClick={() => void runBatchMatting()}
+                  disabled={batchRunning || batchItems.every((i) => i.status === 'done') || batchItems.length === 0}
+                  className="px-3 py-1.5 rounded-lg bg-[#fa5414] hover:bg-[#e24910] disabled:opacity-40 text-xs font-semibold text-white flex items-center gap-1.5 transition"
+                >
+                  <Play className="w-3.5 h-3.5" />
+                  {batchRunning ? '批量抠图中...' : '开始批量抠图'}
+                </button>
+                <button
+                  onClick={() => void downloadBatchZip()}
+                  disabled={!batchItems.some((i) => i.status === 'done')}
+                  className="btn-tactile-dark px-3 py-1.5 rounded-lg disabled:opacity-40 text-xs font-semibold flex items-center gap-1.5"
+                >
+                  <Archive className="w-3.5 h-3.5" />
+                  打包 ZIP
+                </button>
+              </div>
+            </div>
+
+            {batchItems.length === 0 ? (
+              <label className="flex-1 cursor-pointer flex flex-col items-center justify-center p-12 border border-dashed border-[#c9bfb2] hover:border-[#645034] rounded-xl bg-[#efebe6]/90 transition text-center">
+                <Upload className="w-9 h-9 text-[#645034] mb-3" />
+                <p className="text-sm font-medium text-[#181614]">拖入或点击选择多张图片进行批量自动抠图</p>
+                <p className="text-xs text-[#92897d] mt-1">支持 PNG / JPG / WebP，本地 WebGPU 自动队列处理</p>
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  className="hidden"
+                  onChange={(e) => {
+                    if (e.target.files?.length) addBatchFiles(e.target.files);
+                  }}
+                />
+              </label>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+                {batchItems.map((item) => (
+                  <div
+                    key={item.id}
+                    className="rounded-xl border border-[#e2dacf] bg-[#f3f0ec] overflow-hidden flex flex-col"
+                  >
+                    <div className="h-44 bg-checkerboard relative flex items-center justify-center p-2">
+                      <img
+                        src={item.resultUrl ?? item.originalUrl}
+                        alt={item.file.name}
+                        className="max-w-full max-h-full object-contain"
+                      />
+                      <span
+                        className={`absolute top-2 left-2 px-2 py-0.5 rounded-full text-[10px] font-medium ${
+                          item.status === 'done'
+                            ? 'bg-emerald-700 text-white'
+                            : item.status === 'running'
+                              ? 'bg-[#fa5414] text-white animate-pulse'
+                              : item.status === 'error'
+                                ? 'bg-rose-600 text-white'
+                                : 'bg-[#181614]/70 text-white'
+                        }`}
+                      >
+                        {item.status === 'done'
+                          ? '已完成'
+                          : item.status === 'running'
+                            ? '处理中'
+                            : item.status === 'error'
+                              ? item.error ?? '失败'
+                              : '待处理'}
+                      </span>
+                    </div>
+                    <div className="px-3 py-2 flex items-center justify-between gap-2 text-xs border-t border-[#e2dacf]">
+                      <span className="truncate text-[#181614] font-medium">{item.file.name}</span>
+                      <div className="flex items-center gap-1 shrink-0">
+                        {item.resultUrl && (
+                          <a
+                            href={item.resultUrl}
+                            download={`${item.file.name.replace(/\.[^.]+$/, '')}-cutout.png`}
+                            className="p-1 rounded hover:bg-[#e9e3db] text-[#645034]"
+                            title="下载单张"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                          </a>
+                        )}
+                        <button
+                          onClick={() => {
+                            URL.revokeObjectURL(item.originalUrl);
+                            if (item.resultUrl) URL.revokeObjectURL(item.resultUrl);
+                            setBatchItems((prev) => prev.filter((p) => p.id !== item.id));
+                          }}
+                          disabled={batchRunning}
+                          className="p-1 rounded hover:bg-[#e9e3db] text-[#92897d] hover:text-rose-600 disabled:opacity-40"
+                          title="移除"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : (
         <div
           className="flex-1 relative flex items-center justify-center p-4 bg-checkerboard overflow-hidden min-h-[500px]"
           onDragOver={(e) => e.preventDefault()}
@@ -789,6 +1077,7 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
             </div>
           )}
         </div>
+        )}
       </div>
 
       {/* Right Rail Control Panel */}

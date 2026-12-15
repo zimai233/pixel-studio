@@ -1,12 +1,19 @@
 import React, { useEffect, useRef, useState } from 'react';
+import JSZip from 'jszip';
 import {
+  Archive,
+  Check,
+  Crop,
   Download,
   FileDown,
   FlipHorizontal,
   FlipVertical,
+  Grid2x2,
+  Palette,
   RotateCw,
   Smartphone,
   Stamp,
+  Trash2,
   Upload,
 } from 'lucide-react';
 
@@ -15,127 +22,340 @@ export interface QuickToolkitProps {
   onSendToCompress?: (file: File) => void;
 }
 
+type ToolTab = 'single' | 'collage' | 'icons';
+type CropRatioId = 'original' | '1:1' | '4:3' | '16:9' | '9:16';
+
+const CROP_RATIOS: Array<{ id: CropRatioId; label: string; ratio: number | null }> = [
+  { id: 'original', label: '原比例', ratio: null },
+  { id: '1:1', label: '1:1', ratio: 1 },
+  { id: '4:3', label: '4:3', ratio: 4 / 3 },
+  { id: '16:9', label: '16:9', ratio: 16 / 9 },
+  { id: '9:16', label: '9:16', ratio: 9 / 16 },
+];
+
+function extractDominantColors(img: HTMLImageElement, count = 5): string[] {
+  const c = document.createElement('canvas');
+  c.width = 48;
+  c.height = 48;
+  const ctx = c.getContext('2d')!;
+  ctx.drawImage(img, 0, 0, 48, 48);
+  const data = ctx.getImageData(0, 0, 48, 48).data;
+  const buckets = new Map<string, { count: number; r: number; g: number; b: number }>();
+
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] < 128) continue;
+    const r = Math.round(data[i] / 32) * 32;
+    const g = Math.round(data[i + 1] / 32) * 32;
+    const b = Math.round(data[i + 2] / 32) * 32;
+    const key = `${r},${g},${b}`;
+    const entry = buckets.get(key);
+    if (entry) {
+      entry.count += 1;
+      entry.r += data[i];
+      entry.g += data[i + 1];
+      entry.b += data[i + 2];
+    } else {
+      buckets.set(key, { count: 1, r: data[i], g: data[i + 1], b: data[i + 2] });
+    }
+  }
+
+  return Array.from(buckets.values())
+    .sort((a, b) => b.count - a.count)
+    .slice(0, count)
+    .map((b) => {
+      const hex = (n: number) =>
+        Math.min(255, Math.round(n / b.count))
+          .toString(16)
+          .padStart(2, '0');
+      return `#${hex(b.r)}${hex(b.g)}${hex(b.b)}`;
+    });
+}
+
+async function buildIcoFromPngs(
+  entries: Array<{ size: number; data: Uint8Array }>
+): Promise<Blob> {
+  const headerSize = 6 + entries.length * 16;
+  const totalBytes = headerSize + entries.reduce((sum, e) => sum + e.data.byteLength, 0);
+  const buf = new ArrayBuffer(totalBytes);
+  const view = new DataView(buf);
+  const out = new Uint8Array(buf);
+
+  // ICO header: reserved(0), type(1=ICO), count
+  view.setUint16(0, 0, true);
+  view.setUint16(2, 1, true);
+  view.setUint16(4, entries.length, true);
+
+  let offset = headerSize;
+  entries.forEach((entry, idx) => {
+    const dir = 6 + idx * 16;
+    out[dir] = entry.size >= 256 ? 0 : entry.size;
+    out[dir + 1] = entry.size >= 256 ? 0 : entry.size;
+    out[dir + 2] = 0;
+    out[dir + 3] = 0;
+    view.setUint16(dir + 4, 1, true); // color planes
+    view.setUint16(dir + 6, 32, true); // bpp
+    view.setUint32(dir + 8, entry.data.byteLength, true);
+    view.setUint32(dir + 12, offset, true);
+    out.set(entry.data, offset);
+    offset += entry.data.byteLength;
+  });
+
+  return new Blob([buf], { type: 'image/x-icon' });
+}
+
 export const QuickToolkit: React.FC<QuickToolkitProps> = ({
   onSendToMockup,
   onSendToCompress,
 }) => {
+  const [toolTab, setToolTab] = useState<ToolTab>('single');
+
+  // --- Single Image Editor State ---
   const [imgEl, setImgEl] = useState<HTMLImageElement | null>(null);
   const [rotation, setRotation] = useState<number>(0);
   const [flipH, setFlipH] = useState<boolean>(false);
   const [flipV, setFlipV] = useState<boolean>(false);
+  const [cropRatio, setCropRatio] = useState<CropRatioId>('original');
+  const [cornerRadiusPct, setCornerRadiusPct] = useState<number>(0);
   const [watermarkText, setWatermarkText] = useState<string>('');
   const [watermarkOpacity, setWatermarkOpacity] = useState<number>(0.35);
   const [mosaicMode, setMosaicMode] = useState<boolean>(false);
+  const [palette, setPalette] = useState<string[]>([]);
+  const [copiedHex, setCopiedHex] = useState<string | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const isPaintingMosaicRef = useRef<boolean>(false);
   const mosaicMaskCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
+  // --- Collage State ---
+  const [collageImgs, setCollageImgs] = useState<
+    Array<{ id: string; url: string; img: HTMLImageElement; name: string }>
+  >([]);
+  const [collageLayout, setCollageLayout] = useState<'horizontal' | 'vertical' | 'grid2' | 'grid3'>(
+    'grid2'
+  );
+  const [collageGap, setCollageGap] = useState<number>(12);
+  const [collageBg, setCollageBg] = useState<string>('#ffffff');
+  const collageCanvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  // --- Icon Pack State ---
+  const [iconImg, setIconImg] = useState<HTMLImageElement | null>(null);
+  const [iconUrl, setIconUrl] = useState<string | null>(null);
+  const [iconRadiusPct, setIconRadiusPct] = useState<number>(22);
+  const [iconBuilding, setIconBuilding] = useState<boolean>(false);
+
+  const loadIconFile = (file: File) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      setIconImg(img);
+      setIconUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return url;
+      });
+    };
+    img.src = url;
+  };
+
   const loadFile = (file: File) => {
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
+      URL.revokeObjectURL(url);
       setImgEl(img);
       setRotation(0);
       setFlipH(false);
       setFlipV(false);
-      mosaicMaskCanvasRef.current = null;
+      setCropRatio('original');
+      setCornerRadiusPct(0);
+      setPalette(extractDominantColors(img));
+      const mask = document.createElement('canvas');
+      mask.width = img.width;
+      mask.height = img.height;
+      mosaicMaskCanvasRef.current = mask;
     };
     img.src = url;
   };
 
   useEffect(() => {
+    if (toolTab !== 'single' || !imgEl || !canvasRef.current) return;
     const canvas = canvasRef.current;
-    if (!canvas || !imgEl) return;
-
-    const isSwapped = rotation % 180 !== 0;
-    const w = isSwapped ? imgEl.height : imgEl.width;
-    const h = isSwapped ? imgEl.width : imgEl.height;
-
-    canvas.width = w;
-    canvas.height = h;
     const ctx = canvas.getContext('2d')!;
-    ctx.clearRect(0, 0, w, h);
+    const rad = (rotation * Math.PI) / 180;
+    const swap = rotation % 180 !== 0;
+    const rotW = swap ? imgEl.height : imgEl.width;
+    const rotH = swap ? imgEl.width : imgEl.height;
+
+    const targetRatio = CROP_RATIOS.find((r) => r.id === cropRatio)?.ratio ?? null;
+    let outW = rotW;
+    let outH = rotH;
+    if (targetRatio !== null) {
+      if (rotW / rotH > targetRatio) {
+        outW = Math.round(rotH * targetRatio);
+        outH = rotH;
+      } else {
+        outW = rotW;
+        outH = Math.round(rotW / targetRatio);
+      }
+    }
+
+    canvas.width = outW;
+    canvas.height = outH;
+    ctx.clearRect(0, 0, outW, outH);
 
     ctx.save();
-    ctx.translate(w / 2, h / 2);
-    ctx.rotate((rotation * Math.PI) / 180);
+    if (cornerRadiusPct > 0) {
+      const r = (Math.min(outW, outH) / 2) * (cornerRadiusPct / 50);
+      ctx.beginPath();
+      ctx.roundRect(0, 0, outW, outH, r);
+      ctx.clip();
+    }
+
+    ctx.save();
+    ctx.translate(outW / 2, outH / 2);
+    ctx.rotate(rad);
     ctx.scale(flipH ? -1 : 1, flipV ? -1 : 1);
     ctx.drawImage(imgEl, -imgEl.width / 2, -imgEl.height / 2);
     ctx.restore();
-
-    if (mosaicMaskCanvasRef.current) {
-      ctx.drawImage(mosaicMaskCanvasRef.current, 0, 0, w, h);
-    }
 
     if (watermarkText.trim()) {
       ctx.save();
       ctx.globalAlpha = watermarkOpacity;
       ctx.fillStyle = '#ffffff';
-      const fontSize = Math.max(20, Math.round(w / 24));
-      ctx.font = `600 ${fontSize}px Inter, sans-serif`;
-      ctx.translate(w / 2, h / 2);
+      ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+      ctx.lineWidth = 2;
+      const fontSize = Math.max(18, Math.round(Math.min(outW, outH) * 0.045));
+      ctx.font = `600 ${fontSize}px sans-serif`;
+      ctx.translate(outW / 2, outH / 2);
       ctx.rotate(-Math.PI / 6);
-      const stepX = fontSize * (watermarkText.length + 3);
+      const stepX = fontSize * 8;
       const stepY = fontSize * 4;
-      for (let y = -h; y <= h; y += stepY) {
-        for (let x = -w; x <= w; x += stepX) {
+      for (let y = -outH; y < outH; y += stepY) {
+        for (let x = -outW; x < outW; x += stepX) {
+          ctx.strokeText(watermarkText, x, y);
           ctx.fillText(watermarkText, x, y);
         }
       }
       ctx.restore();
     }
-  }, [imgEl, rotation, flipH, flipV, watermarkText, watermarkOpacity]);
+    ctx.restore();
+  }, [toolTab, imgEl, rotation, flipH, flipV, cropRatio, cornerRadiusPct, watermarkText, watermarkOpacity]);
 
-  const applyMosaicAt = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    const canvas = canvasRef.current;
-    if (!canvas || !mosaicMode) return;
-    if (!mosaicMaskCanvasRef.current) {
-      const m = document.createElement('canvas');
-      m.width = canvas.width;
-      m.height = canvas.height;
-      mosaicMaskCanvasRef.current = m;
+  // Render Collage preview
+  useEffect(() => {
+    if (toolTab !== 'collage' || collageImgs.length === 0 || !collageCanvasRef.current) return;
+    const canvas = collageCanvasRef.current;
+    const ctx = canvas.getContext('2d')!;
+    const gap = collageGap;
+    const cellSize = 600;
+
+    let w = cellSize;
+    let h = cellSize;
+    if (collageLayout === 'horizontal') {
+      w = collageImgs.reduce(
+        (acc, it) => acc + Math.round((it.img.width / it.img.height) * cellSize),
+        0
+      ) + gap * Math.max(0, collageImgs.length - 1);
+      h = cellSize;
+    } else if (collageLayout === 'vertical') {
+      w = cellSize;
+      h = collageImgs.reduce(
+        (acc, it) => acc + Math.round((it.img.height / it.img.width) * cellSize),
+        0
+      ) + gap * Math.max(0, collageImgs.length - 1);
+    } else {
+      const cols = collageLayout === 'grid2' ? 2 : 3;
+      const rows = Math.ceil(collageImgs.length / cols);
+      w = cols * cellSize + gap * (cols - 1);
+      h = rows * cellSize + gap * (rows - 1);
     }
 
+    canvas.width = Math.max(1, w);
+    canvas.height = Math.max(1, h);
+    ctx.clearRect(0, 0, w, h);
+    if (collageBg !== 'transparent') {
+      ctx.fillStyle = collageBg;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    if (collageLayout === 'horizontal') {
+      let x = 0;
+      for (const it of collageImgs) {
+        const iw = Math.round((it.img.width / it.img.height) * cellSize);
+        ctx.drawImage(it.img, x, 0, iw, cellSize);
+        x += iw + gap;
+      }
+    } else if (collageLayout === 'vertical') {
+      let y = 0;
+      for (const it of collageImgs) {
+        const ih = Math.round((it.img.height / it.img.width) * cellSize);
+        ctx.drawImage(it.img, 0, y, cellSize, ih);
+        y += ih + gap;
+      }
+    } else {
+      const cols = collageLayout === 'grid2' ? 2 : 3;
+      collageImgs.forEach((it, idx) => {
+        const col = idx % cols;
+        const row = Math.floor(idx / cols);
+        const cx = col * (cellSize + gap);
+        const cy = row * (cellSize + gap);
+        // Center-crop cover into square cell
+        const aspect = it.img.width / it.img.height;
+        let sx = 0;
+        let sy = 0;
+        let sw = it.img.width;
+        let sh = it.img.height;
+        if (aspect > 1) {
+          sw = it.img.height;
+          sx = (it.img.width - sw) / 2;
+        } else {
+          sh = it.img.width;
+          sy = (it.img.height - sh) / 2;
+        }
+        ctx.drawImage(it.img, sx, sy, sw, sh, cx, cy, cellSize, cellSize);
+      });
+    }
+  }, [toolTab, collageImgs, collageLayout, collageGap, collageBg]);
+
+  const paintMosaicAt = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (!mosaicMode || !canvasRef.current) return;
+    const canvas = canvasRef.current;
     const rect = canvas.getBoundingClientRect();
-    const x = Math.round(((e.clientX - rect.left) / rect.width) * canvas.width);
-    const y = Math.round(((e.clientY - rect.top) / rect.height) * canvas.height);
-
+    const px = ((e.clientX - rect.left) / rect.width) * canvas.width;
+    const py = ((e.clientY - rect.top) / rect.height) * canvas.height;
     const ctx = canvas.getContext('2d')!;
-    const mCtx = mosaicMaskCanvasRef.current.getContext('2d')!;
-    const blockSize = Math.max(12, Math.round(canvas.width / 60));
-    const brushRadius = blockSize * 2.5;
+    const blockSize = Math.max(12, Math.round(Math.min(canvas.width, canvas.height) * 0.025));
+    const brushR = blockSize * 2.2;
 
-    for (let by = y - brushRadius; by <= y + brushRadius; by += blockSize) {
-      for (let bx = x - brushRadius; bx <= x + brushRadius; bx += blockSize) {
-        if (bx < 0 || by < 0 || bx >= canvas.width || by >= canvas.height) continue;
-        if (Math.hypot(bx - x, by - y) > brushRadius) continue;
-        const px = ctx.getImageData(bx, by, 1, 1).data;
-        const color = `rgb(${px[0]}, ${px[1]}, ${px[2]})`;
-        mCtx.fillStyle = color;
-        mCtx.fillRect(bx, by, blockSize, blockSize);
-        ctx.fillStyle = color;
-        ctx.fillRect(bx, by, blockSize, blockSize);
+    for (let y = Math.floor(py - brushR); y < py + brushR; y += blockSize) {
+      for (let x = Math.floor(px - brushR); x < px + brushR; x += blockSize) {
+        if (x < 0 || y < 0 || x >= canvas.width || y >= canvas.height) continue;
+        if ((x - px) * (x - px) + (y - py) * (y - py) > brushR * brushR) continue;
+        const sample = ctx.getImageData(x, y, 1, 1).data;
+        ctx.fillStyle = `rgb(${sample[0]},${sample[1]},${sample[2]})`;
+        ctx.fillRect(x, y, blockSize, blockSize);
       }
     }
   };
 
+  const getActiveCanvas = () =>
+    toolTab === 'collage' ? collageCanvasRef.current : canvasRef.current;
+
   const handleDownload = () => {
-    const canvas = canvasRef.current;
+    const canvas = getActiveCanvas();
     if (!canvas) return;
     canvas.toBlob((blob) => {
       if (!blob) return;
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `edited-${Date.now()}.png`;
+      a.download = `${toolTab === 'collage' ? 'collage' : 'edited'}-${Date.now()}.png`;
       a.click();
       URL.revokeObjectURL(url);
     }, 'image/png');
   };
 
   const handleSendTo = (target: 'mockup' | 'compress') => {
-    const canvas = canvasRef.current;
+    const canvas = getActiveCanvas();
     if (!canvas) return;
     canvas.toBlob((blob) => {
       if (!blob) return;
@@ -145,152 +365,575 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
     }, 'image/png');
   };
 
+  const addCollageFiles = (files: FileList | File[]) => {
+    Array.from(files)
+      .filter((f) => f.type.startsWith('image/'))
+      .forEach((file) => {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          setCollageImgs((prev) => [
+            ...prev,
+            { id: crypto.randomUUID(), url, img, name: file.name },
+          ]);
+        };
+        img.src = url;
+      });
+  };
+
+  const handleExportIconBundle = async () => {
+    if (!iconImg || iconBuilding) return;
+    setIconBuilding(true);
+    try {
+      const sizes = [16, 32, 48, 180, 192, 512];
+      const zip = new JSZip();
+      const icoEntries: Array<{ size: number; data: Uint8Array }> = [];
+
+      for (const sz of sizes) {
+        const c = document.createElement('canvas');
+        c.width = sz;
+        c.height = sz;
+        const ctx = c.getContext('2d')!;
+        const r = (sz / 2) * (iconRadiusPct / 50);
+        if (r > 0) {
+          ctx.beginPath();
+          ctx.roundRect(0, 0, sz, sz, r);
+          ctx.clip();
+        }
+        // Center-crop cover into square icon
+        const aspect = iconImg.width / iconImg.height;
+        let sx = 0;
+        let sy = 0;
+        let sw = iconImg.width;
+        let sh = iconImg.height;
+        if (aspect > 1) {
+          sw = iconImg.height;
+          sx = (iconImg.width - sw) / 2;
+        } else {
+          sh = iconImg.width;
+          sy = (iconImg.height - sh) / 2;
+        }
+        ctx.drawImage(iconImg, sx, sy, sw, sh, 0, 0, sz, sz);
+        const blob = await new Promise<Blob>((res) => c.toBlob((b) => res(b!), 'image/png'));
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        zip.file(`icon-${sz}x${sz}.png`, bytes);
+        if (sz <= 48) {
+          icoEntries.push({ size: sz, data: bytes });
+        }
+      }
+
+      const icoBlob = await buildIcoFromPngs(icoEntries);
+      zip.file('favicon.ico', icoBlob);
+      const out = await zip.generateAsync({ type: 'blob' });
+      const url = URL.createObjectURL(out);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `icons-bundle-${Date.now()}.zip`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } finally {
+      setIconBuilding(false);
+    }
+  };
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-full">
-      <div className="lg:col-span-4 bg-[#efebe6] border border-[#e2dacf] rounded-2xl p-5 flex flex-col gap-5 shadow-[0_1px_3px_rgba(0,0,0,0.06)]">
-        <div>
-          <h2 className="text-base font-semibold text-[#181614]">旋转 / 翻转 / 水印 / 打码</h2>
+      <div className="lg:col-span-4 bg-[#efebe6] border border-[#e2dacf] rounded-2xl p-4 space-y-4 flex flex-col shadow-[0_1px_3px_rgba(0,0,0,0.06)]">
+        {/* Sub-mode Switcher */}
+        <div className="grid grid-cols-3 gap-1 bg-[#f3f0ec] p-1 rounded-xl border border-[#e2dacf]">
+          {(
+            [
+              { id: 'single', label: '单图精修' },
+              { id: 'collage', label: '多图拼接' },
+              { id: 'icons', label: '图标生成' },
+            ] as const
+          ).map((t) => (
+            <button
+              key={t.id}
+              onClick={() => setToolTab(t.id)}
+              className={`py-1.5 rounded-lg text-xs font-medium transition ${
+                toolTab === t.id
+                  ? 'bg-[#645034] text-[#f3f0ec] shadow-2xs'
+                  : 'text-[#545454] hover:text-[#181614]'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
         </div>
 
-        <div className="grid grid-cols-3 gap-2">
-          <button
-            disabled={!imgEl}
-            onClick={() => setRotation((r) => (r + 90) % 360)}
-            className="py-2 px-3 rounded-xl bg-[#f3f0ec] border border-[#e2dacf] hover:bg-[#e9e3db] text-xs text-[#181614] flex items-center justify-center gap-1.5 disabled:opacity-40 transition"
-          >
-            <RotateCw className="w-3.5 h-3.5 text-[#645034]" /> 旋转90°
-          </button>
-          <button
-            disabled={!imgEl}
-            onClick={() => setFlipH((v) => !v)}
-            className="py-2 px-3 rounded-xl bg-[#f3f0ec] border border-[#e2dacf] hover:bg-[#e9e3db] text-xs text-[#181614] flex items-center justify-center gap-1.5 disabled:opacity-40 transition"
-          >
-            <FlipHorizontal className="w-3.5 h-3.5 text-[#645034]" /> 水平翻转
-          </button>
-          <button
-            disabled={!imgEl}
-            onClick={() => setFlipV((v) => !v)}
-            className="py-2 px-3 rounded-xl bg-[#f3f0ec] border border-[#e2dacf] hover:bg-[#e9e3db] text-xs text-[#181614] flex items-center justify-center gap-1.5 disabled:opacity-40 transition"
-          >
-            <FlipVertical className="w-3.5 h-3.5 text-[#645034]" /> 垂直翻转
-          </button>
-        </div>
-
-        <div className="border-t border-[#e2dacf] pt-4 space-y-3">
-          <label className="text-xs font-medium text-[#545454] flex items-center gap-1.5">
-            <Stamp className="w-3.5 h-3.5 text-[#645034]" />
-            平铺文字水印
-          </label>
-          <input
-            type="text"
-            placeholder="输入水印文字"
-            value={watermarkText}
-            onChange={(e) => setWatermarkText(e.target.value)}
-            className="w-full px-3 py-2 rounded-xl bg-[#f3f0ec] border border-[#e2dacf] text-xs text-[#181614] placeholder:text-[#92897d] focus:outline-none focus:border-[#645034]"
-          />
-          <div>
-            <div className="flex justify-between text-xs text-[#545454] mb-1">
-              <span>水印透明度</span>
-              <span className="font-mono text-[#645034]">{Math.round(watermarkOpacity * 100)}%</span>
+        {toolTab === 'single' && (
+          <>
+            <div>
+              <h3 className="text-xs font-semibold text-[#545454] mb-2">旋转与翻转</h3>
+              <div className="grid grid-cols-3 gap-2">
+                <button
+                  disabled={!imgEl}
+                  onClick={() => setRotation((r) => (r + 90) % 360)}
+                  className="py-2 rounded-lg bg-[#f3f0ec] hover:bg-[#e9e3db] disabled:opacity-40 text-xs text-[#181614] border border-[#e2dacf] flex items-center justify-center gap-1"
+                >
+                  <RotateCw className="w-3.5 h-3.5 text-[#645034]" />
+                  旋转90°
+                </button>
+                <button
+                  disabled={!imgEl}
+                  onClick={() => setFlipH((v) => !v)}
+                  className="py-2 rounded-lg bg-[#f3f0ec] hover:bg-[#e9e3db] disabled:opacity-40 text-xs text-[#181614] border border-[#e2dacf] flex items-center justify-center gap-1"
+                >
+                  <FlipHorizontal className="w-3.5 h-3.5 text-[#645034]" />
+                  水平
+                </button>
+                <button
+                  disabled={!imgEl}
+                  onClick={() => setFlipV((v) => !v)}
+                  className="py-2 rounded-lg bg-[#f3f0ec] hover:bg-[#e9e3db] disabled:opacity-40 text-xs text-[#181614] border border-[#e2dacf] flex items-center justify-center gap-1"
+                >
+                  <FlipVertical className="w-3.5 h-3.5 text-[#645034]" />
+                  垂直
+                </button>
+              </div>
             </div>
-            <input
-              type="range"
-              min={0.05}
-              max={0.9}
-              step={0.05}
-              value={watermarkOpacity}
-              onChange={(e) => setWatermarkOpacity(Number(e.target.value))}
-              className="w-full accent-[#645034]"
-            />
-          </div>
-        </div>
 
-        <div className="border-t border-[#e2dacf] pt-4">
-          <button
-            disabled={!imgEl}
-            onClick={() => setMosaicMode((m) => !m)}
-            className={`w-full py-2.5 rounded-xl border text-xs font-medium transition ${
-              mosaicMode
-                ? 'bg-[#fa5414] border-[#c12d0b] text-white'
-                : 'bg-[#f3f0ec] border-[#e2dacf] text-[#545454] hover:bg-[#e9e3db]'
-            }`}
-          >
-            {mosaicMode ? '马赛克画笔已开启 (在图上涂抹)' : '开启隐私马赛克画笔'}
-          </button>
-        </div>
+            <div className="border-t border-[#e2dacf] pt-3 space-y-2.5">
+              <h3 className="text-xs font-semibold text-[#545454] flex items-center gap-1.5">
+                <Crop className="w-3.5 h-3.5 text-[#645034]" />
+                比例裁剪 & 圆角
+              </h3>
+              <div className="grid grid-cols-5 gap-1">
+                {CROP_RATIOS.map((r) => (
+                  <button
+                    key={r.id}
+                    disabled={!imgEl}
+                    onClick={() => setCropRatio(r.id)}
+                    className={`py-1 rounded-md text-[11px] border transition disabled:opacity-40 ${
+                      cropRatio === r.id
+                        ? 'border-[#645034] bg-[#645034] text-[#f3f0ec] font-medium'
+                        : 'border-[#e2dacf] bg-[#f3f0ec] text-[#545454] hover:bg-[#e9e3db]'
+                    }`}
+                  >
+                    {r.label}
+                  </button>
+                ))}
+              </div>
+              <div>
+                <div className="flex justify-between text-[11px] text-[#545454] mb-1">
+                  <span>圆角裁切</span>
+                  <span>{cornerRadiusPct}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={50}
+                  value={cornerRadiusPct}
+                  disabled={!imgEl}
+                  onChange={(e) => setCornerRadiusPct(Number(e.target.value))}
+                  className="w-full accent-[#645034]"
+                />
+              </div>
+            </div>
 
-        {(onSendToMockup || onSendToCompress) && (
-          <div className="grid grid-cols-2 gap-2 mt-auto">
-            {onSendToMockup && (
-              <button
-                disabled={!imgEl}
-                onClick={() => handleSendTo('mockup')}
-                className="py-2 px-2.5 rounded-xl border border-[#e2dacf] bg-[#f3f0ec] hover:bg-[#e9e3db] disabled:opacity-40 text-xs font-medium text-[#645034] flex items-center justify-center gap-1 transition"
-              >
-                <Smartphone className="w-3.5 h-3.5" />
-                发到样机
-              </button>
+            <div className="border-t border-[#e2dacf] pt-3 space-y-2">
+              <h3 className="text-xs font-semibold text-[#545454] flex items-center gap-1.5">
+                <Stamp className="w-3.5 h-3.5 text-[#645034]" />
+                平铺水印
+              </h3>
+              <input
+                type="text"
+                value={watermarkText}
+                onChange={(e) => setWatermarkText(e.target.value)}
+                placeholder="输入水印文字..."
+                className="w-full px-3 py-1.5 rounded-lg bg-[#f3f0ec] border border-[#e2dacf] text-xs text-[#181614] outline-none focus:border-[#645034]"
+              />
+              <div>
+                <div className="flex justify-between text-[11px] text-[#545454] mb-1">
+                  <span>透明度</span>
+                  <span>{Math.round(watermarkOpacity * 100)}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={0.1}
+                  max={0.9}
+                  step={0.05}
+                  value={watermarkOpacity}
+                  onChange={(e) => setWatermarkOpacity(Number(e.target.value))}
+                  className="w-full accent-[#645034]"
+                />
+              </div>
+            </div>
+
+            {palette.length > 0 && (
+              <div className="border-t border-[#e2dacf] pt-3 space-y-2">
+                <h3 className="text-xs font-semibold text-[#545454] flex items-center gap-1.5">
+                  <Palette className="w-3.5 h-3.5 text-[#645034]" />
+                  主色调提取（点击复制 HEX）
+                </h3>
+                <div className="flex items-center gap-1.5">
+                  {palette.map((hex) => (
+                    <button
+                      key={hex}
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(hex);
+                        setCopiedHex(hex);
+                        setTimeout(() => setCopiedHex(null), 1500);
+                      }}
+                      title={hex}
+                      className="flex-1 h-8 rounded-lg border border-[#c9bfb2] flex items-center justify-center text-[10px] font-mono transition hover:scale-105"
+                      style={{ backgroundColor: hex }}
+                    >
+                      {copiedHex === hex && (
+                        <Check className="w-3.5 h-3.5 text-white drop-shadow" />
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </div>
             )}
-            {onSendToCompress && (
+
+            <div className="border-t border-[#e2dacf] pt-3">
               <button
                 disabled={!imgEl}
-                onClick={() => handleSendTo('compress')}
-                className="py-2 px-2.5 rounded-xl border border-[#e2dacf] bg-[#f3f0ec] hover:bg-[#e9e3db] disabled:opacity-40 text-xs font-medium text-[#645034] flex items-center justify-center gap-1 transition"
+                onClick={() => setMosaicMode((m) => !m)}
+                className={`w-full py-2 rounded-xl border text-xs font-medium transition ${
+                  mosaicMode
+                    ? 'bg-[#fa5414] border-[#c12d0b] text-white'
+                    : 'bg-[#f3f0ec] border-[#e2dacf] text-[#545454] hover:bg-[#e9e3db]'
+                }`}
               >
-                <FileDown className="w-3.5 h-3.5" />
-                去压缩
+                {mosaicMode ? '马赛克画笔已开启 (在图上涂抹)' : '开启隐私马赛克画笔'}
               </button>
+            </div>
+          </>
+        )}
+
+        {toolTab === 'collage' && (
+          <div className="space-y-4">
+            <label className="cursor-pointer w-full py-2.5 px-3 rounded-xl bg-[#f3f0ec] hover:bg-[#e9e3db] border border-[#e2dacf] text-xs font-medium text-[#181614] flex items-center justify-center gap-1.5 transition">
+              <Upload className="w-3.5 h-3.5 text-[#645034]" />
+              添加拼图图片（可多选）
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                className="hidden"
+                onChange={(e) => {
+                  if (e.target.files?.length) addCollageFiles(e.target.files);
+                }}
+              />
+            </label>
+
+            <div>
+              <h3 className="text-xs font-semibold text-[#545454] mb-2 flex items-center gap-1.5">
+                <Grid2x2 className="w-3.5 h-3.5 text-[#645034]" />
+                拼接布局
+              </h3>
+              <div className="grid grid-cols-2 gap-1.5">
+                {(
+                  [
+                    { id: 'horizontal', label: '横向拼接' },
+                    { id: 'vertical', label: '纵向长图' },
+                    { id: 'grid2', label: '2列网格' },
+                    { id: 'grid3', label: '3列网格' },
+                  ] as const
+                ).map((l) => (
+                  <button
+                    key={l.id}
+                    onClick={() => setCollageLayout(l.id)}
+                    className={`py-1.5 rounded-lg text-xs border transition ${
+                      collageLayout === l.id
+                        ? 'border-[#645034] bg-[#645034] text-[#f3f0ec] font-medium'
+                        : 'border-[#e2dacf] bg-[#f3f0ec] text-[#545454] hover:bg-[#e9e3db]'
+                    }`}
+                  >
+                    {l.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <div className="flex justify-between text-[11px] text-[#545454] mb-1">
+                <span>图片间距</span>
+                <span>{collageGap} px</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={32}
+                value={collageGap}
+                onChange={(e) => setCollageGap(Number(e.target.value))}
+                className="w-full accent-[#645034]"
+              />
+            </div>
+
+            <div>
+              <h3 className="text-xs font-semibold text-[#545454] mb-1.5">拼图底色</h3>
+              <div className="grid grid-cols-4 gap-1.5">
+                {[
+                  { label: '纯白', hex: '#ffffff' },
+                  { label: '暖纸', hex: '#f3f0ec' },
+                  { label: '深黑', hex: '#141210' },
+                  { label: '透明', hex: 'transparent' },
+                ].map((bg) => (
+                  <button
+                    key={bg.hex}
+                    onClick={() => setCollageBg(bg.hex)}
+                    className={`py-1 rounded-md text-[11px] border ${
+                      collageBg === bg.hex
+                        ? 'border-[#645034] bg-[#f3f0ec] font-medium text-[#181614]'
+                        : 'border-[#e2dacf] bg-[#f3f0ec]/60 text-[#545454]'
+                    }`}
+                  >
+                    {bg.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {collageImgs.length > 0 && (
+              <div className="space-y-1.5 max-h-40 overflow-y-auto border-t border-[#e2dacf] pt-3">
+                {collageImgs.map((it, idx) => (
+                  <div
+                    key={it.id}
+                    className="flex items-center justify-between px-2.5 py-1 rounded-lg bg-[#f3f0ec] border border-[#e2dacf] text-xs"
+                  >
+                    <span className="truncate text-[#181614]">
+                      {idx + 1}. {it.name}
+                    </span>
+                    <button
+                      onClick={() => {
+                        URL.revokeObjectURL(it.url);
+                        setCollageImgs((prev) => prev.filter((p) => p.id !== it.id));
+                      }}
+                      className="text-[#92897d] hover:text-rose-600"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
             )}
           </div>
         )}
 
-        <button
-          disabled={!imgEl}
-          onClick={handleDownload}
-          className={`btn-tactile-dark w-full py-2.5 px-4 rounded-xl disabled:opacity-40 text-sm font-medium flex items-center justify-center gap-2 ${
-            onSendToMockup || onSendToCompress ? '' : 'mt-auto'
-          }`}
-        >
-          <Download className="w-4 h-4" />
-          导出图片
-        </button>
+        {toolTab === 'icons' && (
+          <div className="space-y-4">
+            <p className="text-xs text-[#545454] leading-relaxed">
+              上传一张正方形 Logo 或图标，一键打包网站与 App 所需的{' '}
+              <span className="font-mono text-[#645034]">favicon.ico</span>（16/32/48）及多尺寸 PNG（16~512px）。
+            </p>
+            <label className="cursor-pointer w-full py-2.5 px-3 rounded-xl bg-[#f3f0ec] hover:bg-[#e9e3db] border border-[#e2dacf] text-xs font-medium text-[#181614] flex items-center justify-center gap-1.5 transition">
+              <Upload className="w-3.5 h-3.5 text-[#645034]" />
+              {iconImg ? '更换图标源图' : '上传图标源图'}
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) loadIconFile(file);
+                }}
+              />
+            </label>
+            <div>
+              <div className="flex justify-between text-[11px] text-[#545454] mb-1">
+                <span>图标圆角</span>
+                <span>{iconRadiusPct}%</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={50}
+                value={iconRadiusPct}
+                onChange={(e) => setIconRadiusPct(Number(e.target.value))}
+                className="w-full accent-[#645034]"
+              />
+            </div>
+            <button
+              disabled={!iconImg || iconBuilding}
+              onClick={() => void handleExportIconBundle()}
+              className="btn-tactile-dark w-full py-2.5 px-4 rounded-xl disabled:opacity-40 text-sm font-medium flex items-center justify-center gap-2"
+            >
+              <Archive className="w-4 h-4" />
+              {iconBuilding ? '正在打包...' : '导出图标包 ZIP'}
+            </button>
+          </div>
+        )}
+
+        {toolTab !== 'icons' && (
+          <>
+            {(onSendToMockup || onSendToCompress) && (
+              <div className="grid grid-cols-2 gap-2 mt-auto">
+                {onSendToMockup && (
+                  <button
+                    disabled={toolTab === 'single' ? !imgEl : collageImgs.length === 0}
+                    onClick={() => handleSendTo('mockup')}
+                    className="py-2 px-2.5 rounded-xl border border-[#e2dacf] bg-[#f3f0ec] hover:bg-[#e9e3db] disabled:opacity-40 text-xs font-medium text-[#645034] flex items-center justify-center gap-1 transition"
+                  >
+                    <Smartphone className="w-3.5 h-3.5" />
+                    发到样机
+                  </button>
+                )}
+                {onSendToCompress && (
+                  <button
+                    disabled={toolTab === 'single' ? !imgEl : collageImgs.length === 0}
+                    onClick={() => handleSendTo('compress')}
+                    className="py-2 px-2.5 rounded-xl border border-[#e2dacf] bg-[#f3f0ec] hover:bg-[#e9e3db] disabled:opacity-40 text-xs font-medium text-[#645034] flex items-center justify-center gap-1 transition"
+                  >
+                    <FileDown className="w-3.5 h-3.5" />
+                    去压缩
+                  </button>
+                )}
+              </div>
+            )}
+
+            <button
+              disabled={toolTab === 'single' ? !imgEl : collageImgs.length === 0}
+              onClick={handleDownload}
+              className={`btn-tactile-dark w-full py-2.5 px-4 rounded-xl disabled:opacity-40 text-sm font-medium flex items-center justify-center gap-2 ${
+                onSendToMockup || onSendToCompress ? '' : 'mt-auto'
+              }`}
+            >
+              <Download className="w-4 h-4" />
+              导出图片
+            </button>
+          </>
+        )}
       </div>
 
+      {/* Right Preview Area */}
       <div className="lg:col-span-8 bg-[#efebe6] border border-[#e2dacf] rounded-2xl p-4 flex items-center justify-center bg-checkerboard min-h-[460px] shadow-[0_1px_3px_rgba(0,0,0,0.06)]">
-        {!imgEl ? (
-          <label className="cursor-pointer flex flex-col items-center justify-center p-10 border border-dashed border-[#c9bfb2] hover:border-[#645034] rounded-xl bg-[#efebe6]/90 transition">
-            <Upload className="w-9 h-9 text-[#645034] mb-3" />
-            <p className="text-sm text-[#181614] font-medium">点击上传图片进行旋转、水印或打码</p>
-            <input
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) loadFile(file);
-              }}
-            />
-          </label>
-        ) : (
-          <canvas
-            ref={canvasRef}
-            onMouseDown={(e) => {
-              isPaintingMosaicRef.current = true;
-              applyMosaicAt(e);
-            }}
-            onMouseMove={(e) => {
-              if (isPaintingMosaicRef.current) applyMosaicAt(e);
-            }}
-            onMouseUp={() => {
-              isPaintingMosaicRef.current = false;
-            }}
-            onMouseLeave={() => {
-              isPaintingMosaicRef.current = false;
-            }}
-            className={`max-w-full max-h-[68vh] object-contain rounded-lg shadow-[0_8px_30px_rgba(24,22,20,0.12)] border border-[#e2dacf] ${
-              mosaicMode ? 'cursor-crosshair' : ''
-            }`}
-          />
+        {toolTab === 'single' && (
+          <>
+            {!imgEl ? (
+              <label className="cursor-pointer flex flex-col items-center justify-center p-10 border border-dashed border-[#c9bfb2] hover:border-[#645034] rounded-xl bg-[#efebe6]/90 transition">
+                <Upload className="w-9 h-9 text-[#645034] mb-3" />
+                <p className="text-sm text-[#181614] font-medium">
+                  点击上传图片进行裁剪、圆角、水印、取色或打码
+                </p>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) loadFile(file);
+                  }}
+                />
+              </label>
+            ) : (
+              <div className="flex flex-col items-center gap-3 max-w-full">
+                <canvas
+                  ref={canvasRef}
+                  onMouseDown={(e) => {
+                    isPaintingMosaicRef.current = true;
+                    paintMosaicAt(e);
+                  }}
+                  onMouseMove={(e) => {
+                    if (isPaintingMosaicRef.current) paintMosaicAt(e);
+                  }}
+                  onMouseUp={() => {
+                    isPaintingMosaicRef.current = false;
+                  }}
+                  onMouseLeave={() => {
+                    isPaintingMosaicRef.current = false;
+                  }}
+                  className={`max-w-full max-h-[68vh] object-contain rounded-lg shadow-[0_8px_30px_rgba(24,22,20,0.12)] ${
+                    mosaicMode ? 'cursor-crosshair' : 'cursor-default'
+                  }`}
+                />
+                <label className="cursor-pointer text-xs text-[#645034] hover:underline">
+                  更换图片
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) loadFile(file);
+                    }}
+                  />
+                </label>
+              </div>
+            )}
+          </>
+        )}
+
+        {toolTab === 'collage' && (
+          <>
+            {collageImgs.length === 0 ? (
+              <label
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  if (e.dataTransfer.files?.length) addCollageFiles(e.dataTransfer.files);
+                }}
+                className="cursor-pointer flex flex-col items-center justify-center p-10 border border-dashed border-[#c9bfb2] hover:border-[#645034] rounded-xl bg-[#efebe6]/90 transition"
+              >
+                <Upload className="w-9 h-9 text-[#645034] mb-3" />
+                <p className="text-sm text-[#181614] font-medium">拖入或点击选择多张图片进行拼图</p>
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  className="hidden"
+                  onChange={(e) => {
+                    if (e.target.files?.length) addCollageFiles(e.target.files);
+                  }}
+                />
+              </label>
+            ) : (
+              <canvas
+                ref={collageCanvasRef}
+                className="max-w-full max-h-[70vh] object-contain rounded-lg shadow-[0_8px_30px_rgba(24,22,20,0.12)]"
+              />
+            )}
+          </>
+        )}
+
+        {toolTab === 'icons' && (
+          <>
+            {!iconImg ? (
+              <label className="cursor-pointer flex flex-col items-center justify-center p-10 border border-dashed border-[#c9bfb2] hover:border-[#645034] rounded-xl bg-[#efebe6]/90 transition">
+                <Upload className="w-9 h-9 text-[#645034] mb-3" />
+                <p className="text-sm text-[#181614] font-medium">
+                  上传图标或 Logo，预览多尺寸并导出 ICO + PNG 包
+                </p>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) loadIconFile(file);
+                  }}
+                />
+              </label>
+            ) : (
+              <div className="flex flex-wrap items-end justify-center gap-6 p-6 bg-[#efebe6]/90 rounded-2xl border border-[#e2dacf]">
+                {[128, 64, 32, 16].map((sz) => (
+                  <div key={sz} className="flex flex-col items-center gap-2">
+                    <div
+                      style={{
+                        width: sz,
+                        height: sz,
+                        borderRadius: `${iconRadiusPct}%`,
+                      }}
+                      className="overflow-hidden shadow border border-[#c9bfb2] bg-white"
+                    >
+                      <img
+                        src={iconUrl ?? ''}
+                        alt={`${sz}px`}
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                    <span className="text-[11px] font-mono text-[#545454]">
+                      {sz}×{sz}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
         )}
       </div>
     </div>
