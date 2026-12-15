@@ -49,8 +49,8 @@ const DEVICE_SPECS: Record<DeviceId, DeviceSpec> = {
     height: 4.5,
     depth: 0.24,
     cornerRadius: 0.34,
-    bezel: 0.052,
-    screenCornerRadius: 0.29,
+    bezel: 0.028,
+    screenCornerRadius: 0.305,
     visiblePx: { w: 1206, h: 2622 },
   },
   'android-flagship': {
@@ -61,8 +61,8 @@ const DEVICE_SPECS: Record<DeviceId, DeviceSpec> = {
     height: 4.62,
     depth: 0.23,
     cornerRadius: 0.14,
-    bezel: 0.05,
-    screenCornerRadius: 0.1,
+    bezel: 0.026,
+    screenCornerRadius: 0.115,
     visiblePx: { w: 1220, h: 2712 },
   },
   'ipad-pro': {
@@ -73,8 +73,8 @@ const DEVICE_SPECS: Record<DeviceId, DeviceSpec> = {
     height: 4.45,
     depth: 0.15,
     cornerRadius: 0.18,
-    bezel: 0.1,
-    screenCornerRadius: 0.12,
+    bezel: 0.068,
+    screenCornerRadius: 0.14,
     visiblePx: { w: 2064, h: 2752 },
   },
 };
@@ -139,6 +139,22 @@ function createRoundedRectShape(w: number, h: number, r: number): THREE.Shape {
   addCorner(-hw + rad, -hh + rad, Math.PI, Math.PI * 1.5);
   shape.closePath();
 
+  return shape;
+}
+
+/**
+ * True circular-endcap stadium pill shape (for Dynamic Island & earpiece)
+ */
+function createTruePillShape(w: number, h: number): THREE.Shape {
+  const shape = new THREE.Shape();
+  const r = h / 2;
+  const straightHalf = Math.max(0, w / 2 - r);
+  shape.moveTo(-straightHalf, -r);
+  shape.lineTo(straightHalf, -r);
+  shape.absarc(straightHalf, 0, r, -Math.PI / 2, Math.PI / 2, false);
+  shape.lineTo(-straightHalf, r);
+  shape.absarc(-straightHalf, 0, r, Math.PI / 2, Math.PI * 1.5, false);
+  shape.closePath();
   return shape;
 }
 
@@ -530,12 +546,14 @@ function buildPhoneMesh(
   device.add(bottomAssembly);
 
   // Top Earpiece Speaker Slit
-  const earpiece = new THREE.Mesh(
-    new THREE.ShapeGeometry(createRoundedRectShape(0.36, 0.016, 0.008), 1),
-    new THREE.MeshBasicMaterial({ color: 0x050506 })
-  );
-  earpiece.position.set(0, spec.height / 2 - spec.bezel * 0.52, spec.depth / 2 + bevelT + 0.0065);
-  device.add(earpiece);
+  if (!isIpad) {
+    const earpiece = new THREE.Mesh(
+      new THREE.ShapeGeometry(createTruePillShape(0.34, 0.014), 20),
+      new THREE.MeshBasicMaterial({ color: 0x050506 })
+    );
+    earpiece.position.set(0, spec.height / 2 - spec.bezel * 0.42, spec.depth / 2 + bevelT + 0.0065);
+    device.add(earpiece);
+  }
 
   // 2. 2.5D Curved Front OLED Bezel Glass & Crisp Screen
   const frontZ = spec.depth / 2 + bevelT - 0.002;
@@ -581,31 +599,31 @@ function buildPhoneMesh(
   // Front Cutouts
   if (isIphone) {
     const island = new THREE.Mesh(
-      new THREE.ShapeGeometry(createRoundedRectShape(0.48, 0.13, 0.065), 1),
+      new THREE.ShapeGeometry(createTruePillShape(0.46, 0.125), 32),
       new THREE.MeshBasicMaterial({ color: 0x050506 })
     );
-    island.position.set(0, screenH / 2 - 0.135, frontZ + 0.009);
+    island.position.set(0, screenH / 2 - 0.115, frontZ + 0.009);
     device.add(island);
 
     const frontCam = new THREE.Mesh(
-      new THREE.CircleGeometry(0.03, 20),
+      new THREE.CircleGeometry(0.028, 24),
       new THREE.MeshBasicMaterial({ color: 0x162440 })
     );
-    frontCam.position.set(0.13, screenH / 2 - 0.135, frontZ + 0.0095);
+    frontCam.position.set(0.125, screenH / 2 - 0.115, frontZ + 0.0095);
     device.add(frontCam);
   } else if (isIpad) {
     const cam = new THREE.Mesh(
-      new THREE.CircleGeometry(0.028, 20),
+      new THREE.CircleGeometry(0.024, 24),
       new THREE.MeshBasicMaterial({ color: 0x162440 })
     );
     cam.position.set(0, spec.height / 2 - spec.bezel * 0.5, frontZ + 0.009);
     device.add(cam);
   } else {
     const hole = new THREE.Mesh(
-      new THREE.CircleGeometry(0.048, 28),
+      new THREE.CircleGeometry(0.044, 28),
       new THREE.MeshBasicMaterial({ color: 0x050506 })
     );
-    hole.position.set(0, screenH / 2 - 0.13, frontZ + 0.009);
+    hole.position.set(0, screenH / 2 - 0.105, frontZ + 0.009);
     device.add(hole);
   }
 
