@@ -1,3 +1,5 @@
+import type { CanvasUiTheme } from '../utils/canvasTheme';
+
 export type CanvasSourceTag =
   | '上传'
   | 'AI 生图'
@@ -37,6 +39,8 @@ export interface CanvasApplyPayload {
   model?: string;
 }
 
+export type InlineToolKind = 'matting' | 'restore' | 'compress' | 'quick' | 'ai-img2img';
+
 export interface CanvasImageNodeData extends Record<string, unknown> {
   title: string;
   file: File;
@@ -48,5 +52,7 @@ export interface CanvasImageNodeData extends Record<string, unknown> {
   model?: string;
   locked?: boolean;
   createdAt: number;
+  uiTheme?: CanvasUiTheme;
+  activeInlineTool?: InlineToolKind | null;
   onAction?: (nodeId: string, action: CanvasActionKind) => void;
 }

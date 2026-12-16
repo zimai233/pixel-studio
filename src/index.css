@@ -99,3 +99,10 @@ input[type=range]{accent-color:var(--purple);cursor:pointer}
 .react-flow__selection{background:rgba(95,86,218,0.08)!important;border:1.5px solid #5f56da!important}
 .react-flow__edge-path{stroke-linecap:round}
 .react-flow__panel button[aria-pressed=true]{background:#eeedff;color:#554cca;border-color:#d5d1ff}
+.canvas-dark .studio-option{background:#23263a;border-color:#353a54;color:#e6e8ff}
+.canvas-dark .studio-option:hover{background:#2e324c}
+.canvas-dark input[type=text],.canvas-dark input[type=url],.canvas-dark input[type=password],.canvas-dark input[type=number],.canvas-dark textarea{background:#222538;border-color:#353a54;color:#eef0ff}
+.canvas-dark .bg-\[\#ffffff\],.canvas-dark .bg-\[\#ffffff\]\/95{background-color:#222538!important;border-color:#353a54!important;color:#eef0ff!important}
+.canvas-dark .text-\[\#202132\],.canvas-dark .text-\[\#45485f\]{color:#e6e8ff!important}
+.canvas-dark .text-\[\#676b82\]{color:#9ea4c2!important}
+.canvas-dark .border-\[\#e2e3ec\]{border-color:#353a54!important}
