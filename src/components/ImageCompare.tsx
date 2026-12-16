@@ -8,13 +8,13 @@ export function ImageCompare({ original, result, label, width, height }: {
   const [actual, setActual] = useState(false);
   return (
     <div className="min-w-0">
-      <div className="flex justify-between items-center gap-3 text-xs text-[#5952ce] mb-2">
+      <div className="flex justify-between items-center gap-3 text-xs text-[#007be5] mb-2">
         <span>{result ? '左右拖动分隔线对比细节' : '原图预览'}</span>
         <button className="studio-option" aria-pressed={actual} onClick={() => setActual(!actual)}>
           {actual ? '适应窗口' : '100% 查看'}
         </button>
       </div>
-      <div className="bg-checkerboard overflow-auto max-h-[56vh] rounded-xl border border-[#e2e3ec]">
+      <div className="bg-checkerboard overflow-auto max-h-[56vh] rounded-xl border border-[#e6e6e6]">
         <div className="relative mx-auto overflow-hidden" style={{
           width: actual ? width : '100%', aspectRatio: width / height,
           maxWidth: actual ? undefined : 'calc(55vh * ' + width / height + ')',

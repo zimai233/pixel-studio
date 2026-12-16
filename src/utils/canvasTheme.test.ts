@@ -11,7 +11,8 @@ import {
 
 describe('canvasTheme', () => {
   it('defaults to light theme and null custom canvas background', () => {
-    expect(DEFAULT_CANVAS_BG.light).toBe('#f5f6fb');
+    expect(DEFAULT_CANVAS_BG.light).toBe('#f5f5f5');
+    expect(DEFAULT_CANVAS_BG.dark).toBe('#1e1e1e');
     expect(loadCanvasTheme()).toBe('light');
     expect(loadCustomCanvasBg()).toBeNull();
   });
@@ -27,7 +28,7 @@ describe('canvasTheme', () => {
   it('computes legible dot colors for light and dark canvas backgrounds', () => {
     expect(getRelativeLuminance('#ffffff')).toBeCloseTo(1, 2);
     expect(getRelativeLuminance('#000000')).toBeCloseTo(0, 2);
-    expect(computeDotColorForBg('#f5f6fb')).toBe('#c8cce2');
-    expect(computeDotColorForBg('#131520')).toBe('#2e334a');
+    expect(computeDotColorForBg('#f5f5f5')).toBe('#d4d4d4');
+    expect(computeDotColorForBg('#1e1e1e')).toBe('#333333');
   });
 });

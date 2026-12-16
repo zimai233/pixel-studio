@@ -97,13 +97,17 @@ export const CanvasInlineToolPanel: React.FC<CanvasInlineToolPanelProps> = ({
 }) => {
   const isDark = uiTheme === 'dark';
   const cardCls = isDark
-    ? 'bg-[#1a1c29]/96 border-[#2f334a] text-[#eef0ff] shadow-[0_18px_48px_-12px_rgba(0,0,0,0.6)] canvas-dark'
-    : 'bg-[#ffffff]/96 border-[#dcdde9] text-[#202132] shadow-[0_18px_48px_-14px_rgba(24,24,48,0.28)]';
-  const subTextCls = isDark ? 'text-[#9aa0bc]' : 'text-[#676b82]';
-  const dividerCls = isDark ? 'border-[#2b2f45]' : 'border-[#e6e7f0]';
+    ? 'bg-[#2c2c2c]/98 border-[#3e3e3e] text-[#f5f5f5] shadow-[0_6px_24px_rgba(0,0,0,0.48),0_0_0_0.5px_rgba(255,255,255,0.08)] canvas-dark'
+    : 'bg-[#ffffff]/98 border-[#e6e6e6] text-[#1e1e1e] shadow-[0_2px_12px_rgba(0,0,0,0.08),0_0_0_0.5px_rgba(0,0,0,0.06)]';
+  const subTextCls = isDark ? 'text-[#a3a3a3]' : 'text-[#6e6e6e]';
+  const dividerCls = isDark ? 'border-[#3c3c3c]' : 'border-[#ebebeb]';
   const surfaceCls = isDark
-    ? 'bg-[#222536] border-[#323750] text-[#e8eaff]'
-    : 'bg-[#f7f7fc] border-[#e2e3ec] text-[#202132]';
+    ? 'bg-[#383838] border-[#4a4a4a] text-[#f5f5f5]'
+    : 'bg-[#f5f5f5] border-[#e6e6e6] text-[#1e1e1e]';
+  const solidActiveCls = 'bg-[#0d99ff] border-[#0d99ff] text-white';
+  const softActiveCls = isDark
+    ? 'border-[#0d99ff] bg-[#1f3952] text-[#7cc4fa] font-semibold'
+    : 'border-[#0d99ff] bg-[#e5f4ff] text-[#007be5] font-semibold';
 
   // --- Matting state ---
   const [matteEngine, setMatteEngine] = useState<'ai' | 'solid'>('ai');
@@ -408,16 +412,16 @@ export const CanvasInlineToolPanel: React.FC<CanvasInlineToolPanelProps> = ({
   };
 
   const headerMeta: Record<InlinePanelState['kind'], { title: string; icon: React.ReactNode }> = {
-    matting: { title: '悬浮 AI 抠图', icon: <Scissors className="w-4 h-4 text-[#5952ce]" /> },
-    restore: { title: '悬浮高清修复', icon: <Sparkles className="w-4 h-4 text-[#5952ce]" /> },
-    compress: { title: '悬浮压缩 / 转换', icon: <FileDown className="w-4 h-4 text-[#5952ce]" /> },
-    quick: { title: '悬浮快捷编辑', icon: <SlidersHorizontal className="w-4 h-4 text-[#5952ce]" /> },
-    collage: { title: '多图拼接排版', icon: <Grid2x2 className="w-4 h-4 text-[#5952ce]" /> },
+    matting: { title: '悬浮 AI 抠图', icon: <Scissors className="w-4 h-4 text-[#0d99ff]" /> },
+    restore: { title: '悬浮高清修复', icon: <Sparkles className="w-4 h-4 text-[#0d99ff]" /> },
+    compress: { title: '悬浮压缩 / 转换', icon: <FileDown className="w-4 h-4 text-[#0d99ff]" /> },
+    quick: { title: '悬浮快捷编辑', icon: <SlidersHorizontal className="w-4 h-4 text-[#0d99ff]" /> },
+    collage: { title: '多图拼接排版', icon: <Grid2x2 className="w-4 h-4 text-[#0d99ff]" /> },
     ai: {
       title: panel.kind === 'ai' && panel.mode === 'img2img' ? 'AI 图生图衍生' : 'AI 文生图',
-      icon: <WandSparkles className="w-4 h-4 text-[#5952ce]" />,
+      icon: <WandSparkles className="w-4 h-4 text-[#0d99ff]" />,
     },
-    'ai-settings': { title: 'AI 生图接口配置', icon: <Palette className="w-4 h-4 text-[#5952ce]" /> },
+    'ai-settings': { title: 'AI 生图接口配置', icon: <Palette className="w-4 h-4 text-[#0d99ff]" /> },
   };
 
   const { title, icon } = headerMeta[panel.kind];
@@ -428,7 +432,7 @@ export const CanvasInlineToolPanel: React.FC<CanvasInlineToolPanelProps> = ({
       onWheel={(e) => e.stopPropagation()}
       className={
         embedded
-          ? `nodrag nopan w-full flex-1 min-h-0 flex flex-col overflow-hidden text-xs ${isDark ? 'text-[#eef0ff] canvas-dark' : 'text-[#202132]'}`
+          ? `nodrag nopan w-full flex-1 min-h-0 flex flex-col overflow-hidden text-xs ${isDark ? 'text-[#f5f5f5] canvas-dark' : 'text-[#1e1e1e]'}`
           : `nodrag nopan w-[336px] sm:w-[356px] max-h-[calc(100vh-148px)] flex flex-col rounded-2xl border backdrop-blur-md overflow-hidden text-xs ${cardCls}`
       }
     >
@@ -442,7 +446,7 @@ export const CanvasInlineToolPanel: React.FC<CanvasInlineToolPanelProps> = ({
             type="button"
             aria-label="关闭悬浮工具栏"
             onClick={() => onSwitchPanel(null)}
-            className={`p-1 rounded-lg transition ${isDark ? 'hover:bg-[#2a2e45] text-[#a7adc9]' : 'hover:bg-[#eeedff] text-[#676b82]'}`}
+            className={`p-1 rounded-lg transition ${isDark ? 'hover:bg-[#383838] text-[#a3a3a3]' : 'hover:bg-[#f0f0f0] text-[#6e6e6e]'}`}
           >
             <X className="w-4 h-4" />
           </button>
@@ -482,7 +486,7 @@ export const CanvasInlineToolPanel: React.FC<CanvasInlineToolPanelProps> = ({
                   type="button"
                   onClick={() => setMatteEngine(opt.id)}
                   className={`py-1.5 rounded-lg border font-medium transition ${
-                    matteEngine === opt.id ? 'bg-[#635bdf] border-[#635bdf] text-white' : surfaceCls
+                    matteEngine === opt.id ? solidActiveCls : surfaceCls
                   }`}
                 >
                   {opt.label}
@@ -532,7 +536,7 @@ export const CanvasInlineToolPanel: React.FC<CanvasInlineToolPanelProps> = ({
                     type="button"
                     onClick={() => setMatteBg(bg.hex)}
                     className={`py-1 rounded-md border text-[10px] font-medium transition ${
-                      matteBg === bg.hex ? 'border-[#635bdf] bg-[#635bdf] text-white' : surfaceCls
+                      matteBg === bg.hex ? solidActiveCls : surfaceCls
                     }`}
                   >
                     {bg.label}
@@ -553,7 +557,7 @@ export const CanvasInlineToolPanel: React.FC<CanvasInlineToolPanelProps> = ({
                   type="button"
                   onClick={() => setMatteApplyMode(m.id)}
                   className={`py-1.5 rounded-lg border text-[11px] transition ${
-                    matteApplyMode === m.id ? 'border-[#635bdf] bg-[#eeedff] text-[#554cca] font-semibold' : surfaceCls
+                    matteApplyMode === m.id ? softActiveCls : surfaceCls
                   }`}
                 >
                   {m.label}
@@ -566,7 +570,9 @@ export const CanvasInlineToolPanel: React.FC<CanvasInlineToolPanelProps> = ({
                 className={`text-[11px] px-2.5 py-1.5 rounded-lg ${
                   matteProgress.status === 'error'
                     ? 'bg-rose-500/15 text-rose-500'
-                    : 'bg-[#635bdf]/12 text-[#746cf7]'
+                    : isDark
+                      ? 'bg-[#1f3952] text-[#7cc4fa]'
+                      : 'bg-[#e5f4ff] text-[#007be5]'
                 }`}
               >
                 {matteProgress.message}
@@ -602,7 +608,7 @@ export const CanvasInlineToolPanel: React.FC<CanvasInlineToolPanelProps> = ({
                   type="button"
                   onClick={() => setRestoreMode(k as typeof restoreMode)}
                   className={`py-1.5 rounded-lg border font-medium transition ${
-                    restoreMode === k ? 'bg-[#635bdf] border-[#635bdf] text-white' : surfaceCls
+                    restoreMode === k ? solidActiveCls : surfaceCls
                   }`}
                 >
                   {label}
@@ -658,7 +664,7 @@ export const CanvasInlineToolPanel: React.FC<CanvasInlineToolPanelProps> = ({
                   }}
                   className={`flex-1 py-1 rounded-md border text-[11px] ${
                     restoreSharp === s && restoreNoise === n
-                      ? 'border-[#635bdf] bg-[#eeedff] text-[#554cca] font-semibold'
+                      ? softActiveCls
                       : surfaceCls
                   }`}
                 >
@@ -679,7 +685,7 @@ export const CanvasInlineToolPanel: React.FC<CanvasInlineToolPanelProps> = ({
                   type="button"
                   onClick={() => setRestoreApplyMode(m.id)}
                   className={`py-1.5 rounded-lg border text-[11px] transition ${
-                    restoreApplyMode === m.id ? 'border-[#635bdf] bg-[#eeedff] text-[#554cca] font-semibold' : surfaceCls
+                    restoreApplyMode === m.id ? softActiveCls : surfaceCls
                   }`}
                 >
                   {m.label}
@@ -715,7 +721,7 @@ export const CanvasInlineToolPanel: React.FC<CanvasInlineToolPanelProps> = ({
                     setCompressResults([]);
                   }}
                   className={`py-1.5 rounded-lg border uppercase font-semibold transition ${
-                    compressFormat === fmt ? 'bg-[#635bdf] border-[#635bdf] text-white' : surfaceCls
+                    compressFormat === fmt ? solidActiveCls : surfaceCls
                   }`}
                 >
                   {fmt === 'jpeg' ? 'JPG' : fmt}
@@ -760,7 +766,7 @@ export const CanvasInlineToolPanel: React.FC<CanvasInlineToolPanelProps> = ({
                       setCompressResults([]);
                     }}
                     className={`py-1 rounded-md border text-[10px] ${
-                      compressMaxWidth === opt.val ? 'border-[#635bdf] bg-[#eeedff] text-[#554cca] font-semibold' : surfaceCls
+                      compressMaxWidth === opt.val ? softActiveCls : surfaceCls
                     }`}
                   >
                     {opt.label}
@@ -843,7 +849,7 @@ export const CanvasInlineToolPanel: React.FC<CanvasInlineToolPanelProps> = ({
                       setQuickRadiusPct(0);
                       setQuickWatermark('');
                     }}
-                    className="text-[10px] text-[#6a64ec] flex items-center gap-0.5 hover:underline"
+                    className="text-[10px] text-[#0d99ff] flex items-center gap-0.5 hover:underline"
                   >
                     <RotateCcw className="w-3 h-3" />
                     重置
@@ -856,14 +862,14 @@ export const CanvasInlineToolPanel: React.FC<CanvasInlineToolPanelProps> = ({
                   onClick={() => setQuickRotation((r) => (r + 90) % 360)}
                   className={`py-1.5 rounded-lg border flex items-center justify-center gap-1 ${surfaceCls}`}
                 >
-                  <RotateCw className="w-3.5 h-3.5 text-[#5952ce]" />
+                  <RotateCw className="w-3.5 h-3.5 text-[#0d99ff]" />
                   {quickRotation}°
                 </button>
                 <button
                   type="button"
                   onClick={() => setQuickFlipH((v) => !v)}
                   className={`py-1.5 rounded-lg border flex items-center justify-center gap-1 ${
-                    quickFlipH ? 'border-[#635bdf] bg-[#eeedff] text-[#554cca]' : surfaceCls
+                    quickFlipH ? softActiveCls : surfaceCls
                   }`}
                 >
                   <FlipHorizontal className="w-3.5 h-3.5" />
@@ -873,7 +879,7 @@ export const CanvasInlineToolPanel: React.FC<CanvasInlineToolPanelProps> = ({
                   type="button"
                   onClick={() => setQuickFlipV((v) => !v)}
                   className={`py-1.5 rounded-lg border flex items-center justify-center gap-1 ${
-                    quickFlipV ? 'border-[#635bdf] bg-[#eeedff] text-[#554cca]' : surfaceCls
+                    quickFlipV ? softActiveCls : surfaceCls
                   }`}
                 >
                   <FlipVertical className="w-3.5 h-3.5" />
@@ -884,7 +890,7 @@ export const CanvasInlineToolPanel: React.FC<CanvasInlineToolPanelProps> = ({
 
             <div className="space-y-1.5">
               <span className={`text-[11px] font-medium flex items-center gap-1 ${subTextCls}`}>
-                <Crop className="w-3.5 h-3.5 text-[#5952ce]" />
+                <Crop className="w-3.5 h-3.5 text-[#0d99ff]" />
                 比例裁剪 & 圆角 ({quickRadiusPct}%)
               </span>
               <div className="grid grid-cols-5 gap-1">
@@ -894,7 +900,7 @@ export const CanvasInlineToolPanel: React.FC<CanvasInlineToolPanelProps> = ({
                     type="button"
                     onClick={() => setQuickCropRatio(r.id)}
                     className={`py-1 rounded-md border text-[10px] ${
-                      quickCropRatio === r.id ? 'bg-[#635bdf] border-[#635bdf] text-white font-semibold' : surfaceCls
+                      quickCropRatio === r.id ? `${solidActiveCls} font-semibold` : surfaceCls
                     }`}
                   >
                     {r.label}
@@ -918,7 +924,7 @@ export const CanvasInlineToolPanel: React.FC<CanvasInlineToolPanelProps> = ({
                 value={quickWatermark}
                 onChange={(e) => setQuickWatermark(e.target.value)}
                 placeholder="输入水印文字（留空不加）…"
-                className={`w-full px-2.5 py-1.5 rounded-lg border outline-none focus:border-[#5f56da] ${surfaceCls}`}
+                className={`w-full px-2.5 py-1.5 rounded-lg border outline-none focus:border-[#0d99ff] ${surfaceCls}`}
               />
               {quickWatermark.trim() && (
                 <input
@@ -980,7 +986,7 @@ export const CanvasInlineToolPanel: React.FC<CanvasInlineToolPanelProps> = ({
                 onClick={() => void handleExportIcons()}
                 className="studio-option col-span-2 py-2 rounded-xl flex items-center justify-center gap-1.5"
               >
-                <Archive className="w-3.5 h-3.5 text-[#5952ce]" />
+                <Archive className="w-3.5 h-3.5 text-[#0d99ff]" />
                 导出 ICO + 多尺寸图标包 ZIP
               </button>
             </div>
@@ -1007,7 +1013,7 @@ export const CanvasInlineToolPanel: React.FC<CanvasInlineToolPanelProps> = ({
                   type="button"
                   onClick={() => setCollageLayout(l.id)}
                   className={`py-1.5 rounded-lg border font-medium ${
-                    collageLayout === l.id ? 'bg-[#635bdf] border-[#635bdf] text-white' : surfaceCls
+                    collageLayout === l.id ? solidActiveCls : surfaceCls
                   }`}
                 >
                   {l.label}
@@ -1040,7 +1046,7 @@ export const CanvasInlineToolPanel: React.FC<CanvasInlineToolPanelProps> = ({
                   type="button"
                   onClick={() => setCollageBg(bg.hex)}
                   className={`py-1 rounded-md border text-[11px] ${
-                    collageBg === bg.hex ? 'border-[#635bdf] bg-[#eeedff] text-[#554cca] font-semibold' : surfaceCls
+                    collageBg === bg.hex ? softActiveCls : surfaceCls
                   }`}
                 >
                   {bg.label}

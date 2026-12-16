@@ -106,28 +106,28 @@ export function RestoreStudio({
       </div>
       {source ? <>
         <ImageCompare original={source.url} result={result?.url} label="修复后" width={width} height={height}/>
-        <p className="mt-3 text-xs text-[#5952ce] tabular-nums">
+        <p className="mt-3 text-xs text-[#007be5] tabular-nums">
           原图 {source.width} × {source.height}　→　{result ? '修复后' : '预计输出'} {width} × {height} px
           {result && ' · ' + (result.file.size/1048576).toFixed(2) + ' MB'}
         </p>
-      </> : <label className="flex min-h-56 lg:min-h-[460px] flex-col items-center justify-center rounded-xl border border-dashed border-[#e2e3ec] bg-[#fafafe] gap-3 text-sm cursor-pointer">
-        <ImagePlus size={40} strokeWidth={1.3} className="text-[#5952ce]"/>
+      </> : <label className="flex min-h-56 lg:min-h-[460px] flex-col items-center justify-center rounded-xl border border-dashed border-[#e6e6e6] bg-[#f5f5f5] gap-3 text-sm cursor-pointer">
+        <ImagePlus size={40} strokeWidth={1.3} className="text-[#007be5]"/>
         点击上传、拖入图片或 Ctrl+V 粘贴
         <input className="hidden" type="file" accept="image/*" onChange={e=>setFile(e.target.files?.[0] ?? null)}/>
       </label>}
     </section>
     <section className="lg:col-span-4 studio-card space-y-5">
-      <h2 className="font-semibold flex items-center gap-2"><Sparkles size={18} color="#615bdf"/>高清修复</h2>
+      <h2 className="font-semibold flex items-center gap-2"><Sparkles size={18} color="#0d99ff"/>高清修复</h2>
       <div className="grid grid-cols-2 gap-2">
         {Object.entries({ quick:'原尺寸增强', '2x':'快速放大 2×', '4x':'快速放大 4×', ai:'AI 超分 2×' }).map(([k,v])=>
           <button className="studio-option" key={k} aria-pressed={mode===k} onClick={()=>setMode(k)}>{v}</button>)}
       </div>
-      <p className="text-xs leading-5 text-[#5952ce]">{mode==='ai'
+      <p className="text-xs leading-5 text-[#007be5]">{mode==='ai'
         ? '本地 AI 分块重建细节，较大图片耗时较长。生成的细节可能与实物有差异。'
         : '保留透明背景，减少噪点并增强轮廓。文字和截图推荐原尺寸增强。'}</p>
       {([['细节锐化',sharp,setSharp],['降噪强度',noise,setNoise]] as const).map(([label,value,set])=>
         <label className="block text-xs" key={label}>{label}<span className="float-right">{value}%</span>
-          <input className="w-full mt-2 accent-[#6a64ec]" type="range" value={value} onChange={e=>set(+e.target.value)}/>
+          <input className="w-full mt-2 accent-[#0d99ff]" type="range" value={value} onChange={e=>set(+e.target.value)}/>
         </label>)}
       <div className="flex flex-wrap items-center gap-2">
         {([['柔和',25,55],['均衡',55,32],['文字增强',84,12]] as const).map(([title,s,n])=>
@@ -147,7 +147,7 @@ export function RestoreStudio({
             放回画布（新图）
           </button>
           {canReplaceCanvasNode ? (
-            <button className="studio-option rounded-xl py-2.5 text-xs font-medium text-[#5952ce]"
+            <button className="studio-option rounded-xl py-2.5 text-xs font-medium text-[#007be5]"
               onClick={()=>onApplyToCanvas({ file: result.file, mode: 'replace', tag: '高清修复', title: '高清修复' })}>
               替换画布原图
             </button>
@@ -159,7 +159,7 @@ export function RestoreStudio({
         <button className="studio-option" onClick={()=>onSendToMockup(result.file)}>发送到样机</button>
         {onSendToEditor && <button className="studio-option col-span-2" onClick={()=>onSendToEditor(result.file)}>发送到 PS 编辑</button>}
       </div>}
-      <p className="text-xs text-[#5952ce]">仅在此设备处理 · <a href="./upscaler-license.txt" target="_blank" rel="noreferrer" className="underline">模型许可</a></p>
+      <p className="text-xs text-[#007be5]">仅在此设备处理 · <a href="./upscaler-license.txt" target="_blank" rel="noreferrer" className="underline">模型许可</a></p>
     </section>
   </div>;
 }

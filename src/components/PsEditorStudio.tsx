@@ -288,25 +288,25 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
     <div
       className={
         fullscreen || onClose
-          ? 'fixed inset-0 z-50 bg-[#fafafe] flex flex-col p-2.5 gap-2'
-          : 'flex flex-col bg-[#ffffff] border border-[#e2e3ec] rounded-xl shadow-[0_1px_3px_rgba(0,0,0,0.06)] overflow-hidden'
+          ? 'fixed inset-0 z-50 bg-[#f5f5f5] flex flex-col p-2.5 gap-2'
+          : 'flex flex-col bg-[#ffffff] border border-[#e6e6e6] rounded-xl shadow-[0_1px_3px_rgba(0,0,0,0.06)] overflow-hidden'
       }
     >
       {/* Top Integrated Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-[#e2e3ec] bg-[#ffffff] rounded-t-xl">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-[#e6e6e6] bg-[#ffffff] rounded-t-xl">
         <div className="flex flex-wrap items-center gap-1.5">
           {onClose && (
             <button
               type="button"
               onClick={onClose}
-              className="studio-option flex items-center gap-1 font-medium text-[#202132] hover:bg-[#eeedff]"
+              className="studio-option flex items-center gap-1 font-medium text-[#1e1e1e] hover:bg-[#e5f4ff]"
             >
-              <ArrowLeft className="w-3.5 h-3.5 text-[#5952ce]" />
+              <ArrowLeft className="w-3.5 h-3.5 text-[#007be5]" />
               <span>返回画布</span>
             </button>
           )}
-          <label className="studio-option flex items-center gap-1.5 font-medium text-[#202132] hover:bg-[#eeedff]">
-            <FileUp className="w-3.5 h-3.5 text-[#5952ce]" />
+          <label className="studio-option flex items-center gap-1.5 font-medium text-[#1e1e1e] hover:bg-[#e5f4ff]">
+            <FileUp className="w-3.5 h-3.5 text-[#007be5]" />
             <span>打开图片</span>
             <input
               type="file"
@@ -319,8 +319,8 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
             />
           </label>
 
-          <label className="studio-option flex items-center gap-1.5 hover:bg-[#eeedff]">
-            <Layers className="w-3.5 h-3.5 text-[#5952ce]" />
+          <label className="studio-option flex items-center gap-1.5 hover:bg-[#e5f4ff]">
+            <Layers className="w-3.5 h-3.5 text-[#007be5]" />
             <span>叠加图层</span>
             <input
               type="file"
@@ -338,20 +338,20 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
             type="button"
             disabled={!ready}
             onClick={() => getPsEditorBridge(iframeRef.current)?.openNewDialog()}
-            className="studio-option flex items-center gap-1.5 hover:bg-[#eeedff]"
+            className="studio-option flex items-center gap-1.5 hover:bg-[#e5f4ff]"
           >
-            <FilePlus2 className="w-3.5 h-3.5 text-[#5952ce]" />
+            <FilePlus2 className="w-3.5 h-3.5 text-[#007be5]" />
             <span>新建画布</span>
           </button>
 
           {canvasInfo && canvasInfo.width > 0 && (
-            <span className="hidden xl:inline-flex items-center px-2 py-1 rounded-md bg-[#f6f6fc] border border-[#e2e3ec] text-[11px] font-mono text-[#676b82]">
+            <span className="hidden xl:inline-flex items-center px-2 py-1 rounded-md bg-[#f5f5f5] border border-[#e6e6e6] text-[11px] font-mono text-[#6e6e6e]">
               {canvasInfo.width}×{canvasInfo.height} · {canvasInfo.layerCount} 图层
             </span>
           )}
 
           {statusMessage && (
-            <span className="px-2.5 py-1 rounded-full bg-[#eeedff] text-[#554cca] text-[11px] font-medium">
+            <span className="px-2.5 py-1 rounded-full bg-[#e5f4ff] text-[#007be5] text-[11px] font-medium">
               {statusMessage}
             </span>
           )}
@@ -374,7 +374,7 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
                   type="button"
                   disabled={!ready || busy}
                   onClick={() => void handleApplyToCanvas('replace')}
-                  className="studio-option text-[#5952ce] font-medium hover:bg-[#eeedff]"
+                  className="studio-option text-[#007be5] font-medium hover:bg-[#e5f4ff]"
                 >
                   覆盖原图
                 </button>
@@ -387,7 +387,7 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
               disabled={!ready || busy}
               onClick={() => void handleSendTo('matting')}
               title="将当前画布合成图发送到 AI 抠图"
-              className="studio-option flex items-center gap-1 text-[#5952ce] hover:bg-[#eeedff]"
+              className="studio-option flex items-center gap-1 text-[#007be5] hover:bg-[#e5f4ff]"
             >
               <Scissors className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">去抠图</span>
@@ -399,7 +399,7 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
               disabled={!ready || busy}
               onClick={() => void handleSendTo('restore')}
               title="将当前画布合成图发送到高清修复"
-              className="studio-option flex items-center gap-1 text-[#5952ce] hover:bg-[#eeedff]"
+              className="studio-option flex items-center gap-1 text-[#007be5] hover:bg-[#e5f4ff]"
             >
               <Sparkles className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">高清修复</span>
@@ -411,7 +411,7 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
               disabled={!ready || busy}
               onClick={() => void handleSendTo('mockup')}
               title="将当前画布合成图发送到 3D 样机"
-              className="studio-option flex items-center gap-1 text-[#5952ce] hover:bg-[#eeedff]"
+              className="studio-option flex items-center gap-1 text-[#007be5] hover:bg-[#e5f4ff]"
             >
               <Smartphone className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">3D 样机</span>
@@ -423,7 +423,7 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
               disabled={!ready || busy}
               onClick={() => void handleSendTo('compress')}
               title="将当前画布合成图发送到压缩/转换"
-              className="studio-option flex items-center gap-1 text-[#5952ce] hover:bg-[#eeedff]"
+              className="studio-option flex items-center gap-1 text-[#007be5] hover:bg-[#e5f4ff]"
             >
               <FileDown className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">去压缩</span>
@@ -445,9 +445,9 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
             disabled={!ready}
             onClick={() => getPsEditorBridge(iframeRef.current)?.triggerSaveDialog()}
             title="打开多格式导出（JPG / WebP / AVIF / GIF / TIFF / JSON 工程）"
-            className="studio-option flex items-center gap-1 hover:bg-[#eeedff]"
+            className="studio-option flex items-center gap-1 hover:bg-[#e5f4ff]"
           >
-            <Save className="w-3.5 h-3.5 text-[#5952ce]" />
+            <Save className="w-3.5 h-3.5 text-[#007be5]" />
             <span className="hidden md:inline">更多格式</span>
           </button>
 
@@ -456,10 +456,10 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
             disabled={!ready}
             onClick={handleToggleTheme}
             title={theme === 'light' ? '切换到专业深色界面' : '切换到浅色界面'}
-            className="studio-option flex items-center gap-1 hover:bg-[#eeedff]"
+            className="studio-option flex items-center gap-1 hover:bg-[#e5f4ff]"
           >
             {theme === 'light' ? (
-              <Moon className="w-3.5 h-3.5 text-[#5952ce]" />
+              <Moon className="w-3.5 h-3.5 text-[#007be5]" />
             ) : (
               <Sun className="w-3.5 h-3.5 text-amber-500" />
             )}
@@ -471,12 +471,12 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
               type="button"
               onClick={() => setFullscreen((v) => !v)}
               title={fullscreen ? '退出全屏 (Esc)' : '全屏精修'}
-              className="studio-option flex items-center gap-1 hover:bg-[#eeedff]"
+              className="studio-option flex items-center gap-1 hover:bg-[#e5f4ff]"
             >
               {fullscreen ? (
-                <Minimize2 className="w-3.5 h-3.5 text-[#5952ce]" />
+                <Minimize2 className="w-3.5 h-3.5 text-[#007be5]" />
               ) : (
-                <Maximize2 className="w-3.5 h-3.5 text-[#5952ce]" />
+                <Maximize2 className="w-3.5 h-3.5 text-[#007be5]" />
               )}
               <span className="hidden md:inline">{fullscreen ? '退出' : '全屏'}</span>
             </button>
@@ -488,13 +488,13 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
       <div
         className={
           fullscreen || onClose
-            ? 'relative flex-1 min-h-0 rounded-b-xl overflow-hidden border border-[#e2e3ec] bg-[#fafafe]'
-            : 'relative w-full h-[calc(100vh-185px)] min-h-[640px] bg-[#fafafe]'
+            ? 'relative flex-1 min-h-0 rounded-b-xl overflow-hidden border border-[#e6e6e6] bg-[#f5f5f5]'
+            : 'relative w-full h-[calc(100vh-185px)] min-h-[640px] bg-[#f5f5f5]'
         }
       >
         {!ready && (
-          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-[#fafafe]/95 text-xs text-[#676b82]">
-            <div className="w-6 h-6 rounded-full border-2 border-[#5952ce] border-t-transparent animate-spin" />
+          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-[#f5f5f5]/95 text-xs text-[#6e6e6e]">
+            <div className="w-6 h-6 rounded-full border-2 border-[#007be5] border-t-transparent animate-spin" />
             <span>正在加载开源 PS 引擎（图层 · 画笔 · 滤镜 · 魔棒 · 克隆图章）…</span>
           </div>
         )}

@@ -1,8 +1,8 @@
 export type CanvasUiTheme = 'light' | 'dark';
 
 export const DEFAULT_CANVAS_BG: Record<CanvasUiTheme, string> = {
-  light: '#f5f6fb',
-  dark: '#131520',
+  light: '#f5f5f5',
+  dark: '#1e1e1e',
 };
 
 export interface CanvasBgPreset {
@@ -11,14 +11,14 @@ export interface CanvasBgPreset {
 }
 
 export const CANVAS_BG_PRESETS: CanvasBgPreset[] = [
-  { label: '浅灰紫', hex: '#f5f6fb' },
+  { label: 'Figma 浅灰', hex: '#f5f5f5' },
   { label: '纯白', hex: '#ffffff' },
-  { label: '暖纸', hex: '#f6f2eb' },
-  { label: '冷雾蓝', hex: '#eef3fa' },
-  { label: '柔雾绿', hex: '#eef5f1' },
-  { label: '深夜蓝', hex: '#131520' },
-  { label: '暗炭灰', hex: '#1f2128' },
-  { label: '纯黑', hex: '#0d0e12' },
+  { label: '经典灰', hex: '#e5e5e5' },
+  { label: '暖纸白', hex: '#f6f4ef' },
+  { label: '浅雾绿', hex: '#edf2ee' },
+  { label: 'Figma 深灰', hex: '#1e1e1e' },
+  { label: '炭黑', hex: '#2c2c2c' },
+  { label: '纯黑', hex: '#121212' },
 ];
 
 const THEME_STORAGE_KEY = 'pixel_studio_canvas_theme_v1';
@@ -42,7 +42,7 @@ export function normalizeHexColor(hex: string): string | null {
 }
 
 export function getRelativeLuminance(hex: string): number {
-  const norm = normalizeHexColor(hex) ?? '#f5f6fb';
+  const norm = normalizeHexColor(hex) ?? '#f5f5f5';
   const r = parseInt(norm.slice(1, 3), 16) / 255;
   const g = parseInt(norm.slice(3, 5), 16) / 255;
   const b = parseInt(norm.slice(5, 7), 16) / 255;
@@ -52,7 +52,7 @@ export function getRelativeLuminance(hex: string): number {
 
 export function computeDotColorForBg(hex: string): string {
   const lum = getRelativeLuminance(hex);
-  return lum >= 0.45 ? '#c8cce2' : '#2e334a';
+  return lum >= 0.45 ? '#d4d4d4' : '#333333';
 }
 
 export function loadCanvasTheme(): CanvasUiTheme {

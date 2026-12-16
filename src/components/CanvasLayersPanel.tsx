@@ -74,10 +74,10 @@ export const CanvasLayersPanel: React.FC<CanvasLayersPanelProps> = ({
   const sorted = sortNodesByLayerOrder(nodes);
 
   const cardCls = isDark
-    ? 'bg-[#1b1d2b]/96 border-[#31354e] text-[#eef0ff] shadow-[0_14px_38px_-12px_rgba(0,0,0,0.65)]'
-    : 'bg-[#ffffff]/96 border-[#e2e3ec] text-[#202132] shadow-[0_14px_38px_-14px_rgba(24,24,42,0.2)]';
-  const dividerCls = isDark ? 'border-[#2b2f45]' : 'border-[#e6e7f0]';
-  const mutedCls = isDark ? 'text-[#9aa0bc]' : 'text-[#676b82]';
+    ? 'bg-[#2c2c2c]/98 border-[#3e3e3e] text-[#f5f5f5] shadow-[0_6px_24px_rgba(0,0,0,0.48),0_0_0_0.5px_rgba(255,255,255,0.08)]'
+    : 'bg-[#ffffff]/98 border-[#e6e6e6] text-[#1e1e1e] shadow-[0_2px_12px_rgba(0,0,0,0.08),0_0_0_0.5px_rgba(0,0,0,0.06)]';
+  const dividerCls = isDark ? 'border-[#3c3c3c]' : 'border-[#ebebeb]';
+  const mutedCls = isDark ? 'text-[#a3a3a3]' : 'text-[#6e6e6e]';
 
   const renderThumb = (node: LayerItemInput) => {
     if (node.type === 'imageNode') {
@@ -91,20 +91,20 @@ export const CanvasLayersPanel: React.FC<CanvasLayersPanelProps> = ({
       );
     }
     if (node.type === 'artboardNode') {
-      return <Frame className="w-3.5 h-3.5 text-[#6c65f2] shrink-0" />;
+      return <Frame className="w-3.5 h-3.5 text-[#0d99ff] shrink-0" />;
     }
     if (node.type === 'textNode') {
-      return <Type className="w-3.5 h-3.5 text-[#6c65f2] shrink-0" />;
+      return <Type className="w-3.5 h-3.5 text-[#0d99ff] shrink-0" />;
     }
     if (node.type === 'vectorNode') {
       const v = node.data as CanvasVectorNodeData;
-      if (v.shape === 'ellipse') return <Circle className="w-3.5 h-3.5 text-[#6c65f2] shrink-0" />;
-      if (v.shape === 'freehand') return <PenTool className="w-3.5 h-3.5 text-[#6c65f2] shrink-0" />;
-      if (v.shape === 'arrow') return <MoveUpRight className="w-3.5 h-3.5 text-[#6c65f2] shrink-0" />;
-      if (v.shape === 'line') return <Minus className="w-3.5 h-3.5 text-[#6c65f2] shrink-0" />;
-      return <Square className="w-3.5 h-3.5 text-[#6c65f2] shrink-0" />;
+      if (v.shape === 'ellipse') return <Circle className="w-3.5 h-3.5 text-[#0d99ff] shrink-0" />;
+      if (v.shape === 'freehand') return <PenTool className="w-3.5 h-3.5 text-[#0d99ff] shrink-0" />;
+      if (v.shape === 'arrow') return <MoveUpRight className="w-3.5 h-3.5 text-[#0d99ff] shrink-0" />;
+      if (v.shape === 'line') return <Minus className="w-3.5 h-3.5 text-[#0d99ff] shrink-0" />;
+      return <Square className="w-3.5 h-3.5 text-[#0d99ff] shrink-0" />;
     }
-    return <ImageIcon className="w-3.5 h-3.5 text-[#6c65f2] shrink-0" />;
+    return <ImageIcon className="w-3.5 h-3.5 text-[#0d99ff] shrink-0" />;
   };
 
   const getLayerMeta = (node: LayerItemInput): { title: string; subtitle: string; locked: boolean } => {
@@ -133,7 +133,11 @@ export const CanvasLayersPanel: React.FC<CanvasLayersPanelProps> = ({
       {/* Brand Header */}
       <div className={`px-3 py-2.5 border-b flex items-center justify-between gap-2 shrink-0 ${dividerCls}`}>
         <div className="flex items-center gap-2 min-w-0">
-          <span className="w-6 h-6 rounded-lg bg-gradient-to-br from-[#7772ff] to-[#564be0] text-white flex items-center justify-center shrink-0">
+          <span
+            className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${
+              isDark ? 'bg-[#383838] text-white' : 'bg-[#1e1e1e] text-white'
+            }`}
+          >
             <Boxes className="w-3.5 h-3.5" />
           </span>
           <div className="min-w-0">
@@ -145,7 +149,7 @@ export const CanvasLayersPanel: React.FC<CanvasLayersPanelProps> = ({
           type="button"
           onClick={onClose}
           title="收起左侧图层栏 (Ctrl+\)"
-          className={`p-1 rounded-lg transition ${isDark ? 'hover:bg-[#2a2e45] text-[#9aa0bc]' : 'hover:bg-[#eeedff] text-[#676b82]'}`}
+          className={`p-1 rounded-lg transition ${isDark ? 'hover:bg-[#383838] text-[#a3a3a3]' : 'hover:bg-[#f0f0f0] text-[#6e6e6e]'}`}
         >
           <PanelLeftClose className="w-4 h-4" />
         </button>
@@ -160,7 +164,7 @@ export const CanvasLayersPanel: React.FC<CanvasLayersPanelProps> = ({
             onClick={onAddArtboard}
             title="新建画板"
             className={`px-1.5 py-0.5 rounded text-[10px] border flex items-center gap-0.5 ${
-              isDark ? 'border-[#383d58] hover:bg-[#2a2e45]' : 'border-[#e2e3ec] hover:bg-[#eeedff]'
+              isDark ? 'border-[#4a4a4a] hover:bg-[#383838]' : 'border-[#e6e6e6] hover:bg-[#f0f0f0]'
             }`}
           >
             <Plus className="w-2.5 h-2.5" />
@@ -171,7 +175,7 @@ export const CanvasLayersPanel: React.FC<CanvasLayersPanelProps> = ({
             onClick={onAddText}
             title="新建文字"
             className={`px-1.5 py-0.5 rounded text-[10px] border flex items-center gap-0.5 ${
-              isDark ? 'border-[#383d58] hover:bg-[#2a2e45]' : 'border-[#e2e3ec] hover:bg-[#eeedff]'
+              isDark ? 'border-[#4a4a4a] hover:bg-[#383838]' : 'border-[#e6e6e6] hover:bg-[#f0f0f0]'
             }`}
           >
             <Plus className="w-2.5 h-2.5" />
@@ -180,7 +184,7 @@ export const CanvasLayersPanel: React.FC<CanvasLayersPanelProps> = ({
           <label
             title="上传图片"
             className={`px-1.5 py-0.5 rounded text-[10px] border flex items-center gap-0.5 cursor-pointer ${
-              isDark ? 'border-[#383d58] hover:bg-[#2a2e45]' : 'border-[#e2e3ec] hover:bg-[#eeedff]'
+              isDark ? 'border-[#4a4a4a] hover:bg-[#383838]' : 'border-[#e6e6e6] hover:bg-[#f0f0f0]'
             }`}
           >
             <Upload className="w-2.5 h-2.5" />
@@ -219,11 +223,11 @@ export const CanvasLayersPanel: React.FC<CanvasLayersPanelProps> = ({
                 }${
                   node.selected
                     ? isDark
-                      ? 'bg-[#2b2954] border-[#5f56da]'
-                      : 'bg-[#eeedff] border-[#cbc6ff]'
+                      ? 'bg-[#1f3952] border-[#0d99ff]/60 text-[#f5f5f5]'
+                      : 'bg-[#e5f4ff] border-[#b3deff] text-[#1e1e1e]'
                     : isDark
-                      ? 'bg-transparent border-transparent hover:bg-[#222536]'
-                      : 'bg-transparent border-transparent hover:bg-[#f7f7fc]'
+                      ? 'bg-transparent border-transparent hover:bg-[#383838]'
+                      : 'bg-transparent border-transparent hover:bg-[#f5f5f5]'
                 }`}
               >
                 <div className="w-6 h-6 flex items-center justify-center shrink-0">
@@ -249,7 +253,7 @@ export const CanvasLayersPanel: React.FC<CanvasLayersPanelProps> = ({
                           setEditingId(null);
                         }
                       }}
-                      className="w-full px-1 py-0.5 rounded bg-white text-[#202132] border border-[#5f56da] text-[11px] outline-none"
+                      className="w-full px-1 py-0.5 rounded bg-white text-[#1e1e1e] border border-[#0d99ff] text-[11px] outline-none"
                     />
                   ) : (
                     <>
@@ -278,7 +282,7 @@ export const CanvasLayersPanel: React.FC<CanvasLayersPanelProps> = ({
                       e.stopPropagation();
                       onReorder(node.id, 'up');
                     }}
-                    className={`p-0.5 disabled:opacity-25 ${mutedCls} hover:text-[#6c65f2]`}
+                    className={`p-0.5 disabled:opacity-25 ${mutedCls} hover:text-[#0d99ff]`}
                   >
                     <ArrowUp className="w-3 h-3" />
                   </button>
@@ -290,7 +294,7 @@ export const CanvasLayersPanel: React.FC<CanvasLayersPanelProps> = ({
                       e.stopPropagation();
                       onReorder(node.id, 'down');
                     }}
-                    className={`p-0.5 disabled:opacity-25 ${mutedCls} hover:text-[#6c65f2]`}
+                    className={`p-0.5 disabled:opacity-25 ${mutedCls} hover:text-[#0d99ff]`}
                   >
                     <ArrowDown className="w-3 h-3" />
                   </button>

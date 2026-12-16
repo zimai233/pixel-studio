@@ -31,7 +31,7 @@ export const StudioModal: React.FC<StudioModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#181828]/45 backdrop-blur-[3px] p-2.5 sm:p-5"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-[3px] p-2.5 sm:p-5"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -40,20 +40,20 @@ export const StudioModal: React.FC<StudioModalProps> = ({
       aria-label={title}
     >
       <div
-        className={`w-[96vw] ${maxWidthClass} max-h-[92vh] flex flex-col bg-[#fafafe] border border-[#e2e3ec] rounded-2xl shadow-[0_28px_80px_-20px_rgba(24,24,48,0.35)] overflow-hidden`}
+        className={`w-[96vw] ${maxWidthClass} max-h-[92vh] flex flex-col bg-[#f5f5f5] border border-[#e6e6e6] rounded-2xl shadow-[0_24px_64px_rgba(0,0,0,0.28)] overflow-hidden`}
       >
-        <header className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3 bg-[#ffffff] border-b border-[#e2e3ec] shrink-0">
+        <header className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3 bg-[#ffffff] border-b border-[#e6e6e6] shrink-0">
           <div className="min-w-0">
-            <h2 className="text-sm sm:text-[15px] font-semibold text-[#202132] truncate">{title}</h2>
+            <h2 className="text-sm sm:text-[15px] font-semibold text-[#1e1e1e] truncate">{title}</h2>
             {subtitle && (
-              <p className="text-[11px] text-[#676b82] truncate mt-0.5">{subtitle}</p>
+              <p className="text-[11px] text-[#6e6e6e] truncate mt-0.5">{subtitle}</p>
             )}
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="关闭弹窗"
-            className="p-1.5 rounded-lg border border-[#e2e3ec] bg-[#f8f8fc] hover:bg-[#eeedff] text-[#45485f] hover:text-[#202132] transition"
+            className="p-1.5 rounded-lg border border-[#e6e6e6] bg-[#f5f5f5] hover:bg-[#e5f4ff] text-[#444444] hover:text-[#1e1e1e] transition"
           >
             <X className="w-4 h-4" />
           </button>

@@ -42,7 +42,7 @@ const FRAME_COLORS = [
 ];
 
 const BG_OPTIONS = [
-  { id: 'studio', label: '雾紫', hex: '#eeeefa' },
+  { id: 'studio', label: '雾紫', hex: '#e5f4ff' },
   { id: 'paper', label: '暖纸色', hex: '#f3f0ec' },
   { id: 'transparent', label: '透明', hex: 'transparent' },
   { id: 'white', label: '纯白', hex: '#ffffff' },
@@ -722,14 +722,14 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-full">
       {recorded !== null && <div className="fixed inset-0 z-50 bg-black/5 flex items-end justify-center pb-12">
-        <div role="status" className="flex gap-4 text-sm items-center bg-[#eeedff] shadow-lg rounded-xl px-5 py-3">
+        <div role="status" className="flex gap-4 text-sm items-center bg-[#e5f4ff] shadow-lg rounded-xl px-5 py-3">
           正在导出视频 {recorded}% · 请保持页面可见
           <button className="studio-option" onClick={()=>recorder.current?.abort()}>取消</button>
         </div>
       </div>}
       {/* 3D Interactive Viewport */}
-      <div className="lg:col-span-8 xl:col-span-9 min-w-0 lg:sticky lg:top-[72px] self-start h-[92svh] min-h-[730px] lg:min-h-[670px] lg:h-[calc(100svh-96px)] flex flex-col bg-[#ffffff] border border-[#e2e3ec] rounded-xl shadow-[0_1px_3px_rgba(0,0,0,0.06)] overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-[#e2e3ec] bg-[#ffffff]">
+      <div className="lg:col-span-8 xl:col-span-9 min-w-0 lg:sticky lg:top-[72px] self-start h-[92svh] min-h-[730px] lg:min-h-[670px] lg:h-[calc(100svh-96px)] flex flex-col bg-[#ffffff] border border-[#e6e6e6] rounded-xl shadow-[0_1px_3px_rgba(0,0,0,0.06)] overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-[#e6e6e6] bg-[#ffffff]">
           <div className="sources flex flex-wrap items-center gap-2 text-xs">
             <select aria-label="选择设备型号" className="studio-option font-semibold" value={deviceId} onChange={e=>selectDevice(e.target.value as DeviceId)}>
               {Object.values(DEVICE_SPECS).map(d=><option key={d.id} value={d.id}>{d.name}</option>)}
@@ -758,12 +758,12 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               onClick={() => setScreenEditorOpen(true)}
-              className="px-2.5 py-1.5 rounded-lg border border-[#8b86f7] bg-[#f8f8fc] hover:bg-[#eeedff] text-xs text-[#5952ce] font-medium flex items-center gap-1 transition"
+              className="px-2.5 py-1.5 rounded-lg border border-[#0d99ff] bg-[#f5f5f5] hover:bg-[#e5f4ff] text-xs text-[#007be5] font-medium flex items-center gap-1 transition"
             >
               <Maximize2 className="w-3.5 h-3.5" />
               编辑屏幕
             </button>
-            <div className="flex items-center gap-1 ml-1 bg-[#f8f8fc] border border-[#e2e3ec] rounded-lg p-0.5">
+            <div className="flex items-center gap-1 ml-1 bg-[#f5f5f5] border border-[#e6e6e6] rounded-lg p-0.5">
               {([1, 2, 3] as const).map((s) => (
                 <button
                   key={s}
@@ -771,8 +771,8 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
                   title={`导出 ${s}x 分辨率`}
                   className={`px-2 py-1 rounded-md text-[11px] font-mono transition ${
                     exportScale === s
-                      ? 'bg-[#635bdf] text-white font-semibold'
-                      : 'text-[#45485f] hover:bg-[#eeedff]'
+                      ? 'bg-[#0d99ff] text-white font-semibold'
+                      : 'text-[#444444] hover:bg-[#e5f4ff]'
                   }`}
                 >
                   {s}x
@@ -798,16 +798,16 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
         </div>
 
         {duo && (
-          <div className="flex flex-wrap gap-2 items-center px-4 py-2.5 bg-[#fafafe] border-b border-[#e2e3ec] text-xs">
+          <div className="flex flex-wrap gap-2 items-center px-4 py-2.5 bg-[#f5f5f5] border-b border-[#e6e6e6] text-xs">
             {([['内屏', 180], ['半开', 90], ['外屏', 0]] as const).map(([label, value]) => (
               <button key={label} onClick={() => {pauseFilm.current();poseFold(value)}} aria-pressed={Math.round(degrees) === value}
-                className="px-3 py-1.5 rounded-lg border border-[#e2e3ec] aria-pressed:bg-[#635bdf] aria-pressed:text-white">{label}</button>
+                className="px-3 py-1.5 rounded-lg border border-[#e6e6e6] aria-pressed:bg-[#0d99ff] aria-pressed:text-white">{label}</button>
             ))}
             <button className="studio-option" onClick={()=>foldPreview.current()} title="以当前视角创建开合关键帧">开合动画</button>
             <label className="flex gap-2 items-center flex-1 min-w-48 sm:ml-2">
               开合角度
               <input type="range" min={0} max={180} value={Math.round(degrees)}
-                className="flex-1 min-w-0 accent-[#6a64ec]" onChange={e => {
+                className="flex-1 min-w-0 accent-[#0d99ff]" onChange={e => {
                   pauseFilm.current();
                   setDegrees(+e.target.value);
                   setTargetCover(+e.target.value < 68);
@@ -817,7 +817,7 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
           </div>
         )}
         {recordError && <span role="alert" className="text-rose-700">{recordError}</span>}
-        <div className="flex-1 min-h-[225px] grid place-items-center overflow-hidden bg-[#f6f6fb]" style={{containerType:'size'}}>
+        <div className="flex-1 min-h-[225px] grid place-items-center overflow-hidden bg-[#f5f5f5]" style={{containerType:'size'}}>
         <div
           ref={mountRef}
           style={{...canvasBgStyle,
@@ -854,17 +854,17 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
       </div>
 
       {/* Right Control Panel */}
-      <div className="lg:col-span-4 xl:col-span-3 flex flex-col gap-4 bg-[#ffffff] border border-[#e2e3ec] rounded-xl p-4 shadow-[0_1px_3px_rgba(0,0,0,0.06)] overflow-y-auto">
+      <div className="lg:col-span-4 xl:col-span-3 flex flex-col gap-4 bg-[#ffffff] border border-[#e6e6e6] rounded-xl p-4 shadow-[0_1px_3px_rgba(0,0,0,0.06)] overflow-y-auto">
         <div className="guide">
           <h2>制作样机</h2>
           <ol><li>选择设备，上传图片或视频</li><li>切换旋转或移动，拖动模型构图</li><li>导出 PNG，或在时间轴制作视频</li></ol>
         </div>
-        <div className="border-t border-[#e2e3ec] pt-3 text-xs">
+        <div className="border-t border-[#e6e6e6] pt-3 text-xs">
           <div className="flex items-center justify-between mb-1.5">
             <h3 className="font-semibold">全片构图</h3>
-            <button className="text-[#5952ce]" onClick={()=>setFraming({x:0,y:0})}>归零</button>
+            <button className="text-[#007be5]" onClick={()=>setFraming({x:0,y:0})}>归零</button>
           </div>
-          <p className="mb-3 text-[#676b82]">同时移动所有镜头，保留关键帧之间的动作</p>
+          <p className="mb-3 text-[#6e6e6e]">同时移动所有镜头，保留关键帧之间的动作</p>
           <div className="grid grid-cols-2 gap-4">
             {(['x','y'] as const).map(axis=><label key={axis}>{axis==='x'?'水平':'垂直'}
               <output className="float-right tabular-nums">{framing[axis]}%</output>
@@ -873,8 +873,8 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
             </label>)}
           </div>
         </div>
-        <div className="border-t border-[#e2e3ec] pt-3">
-          <h3 className="text-xs font-semibold text-[#45485f] mb-2">机身配色</h3>
+        <div className="border-t border-[#e6e6e6] pt-3">
+          <h3 className="text-xs font-semibold text-[#444444] mb-2">机身配色</h3>
           <div className="grid grid-cols-2 gap-1.5">
             {(duo ? [{ id: 'white', hex: '#efede8', label: '星白色' }, { id: 'night', hex: '#283142', label: '夜空色' }] : FRAME_COLORS).map((c) => (
               <button
@@ -882,12 +882,12 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
                 onClick={() => (duo ? setDuoColor : setFrameColor)(c.hex)}
                 className={`py-1.5 px-2.5 rounded-lg text-xs border flex items-center gap-2 transition ${
                   finish === c.hex
-                    ? 'border-[#8b86f7] bg-[#f8f8fc] text-[#202132] font-medium'
-                    : 'border-[#e2e3ec] bg-[#f8f8fc]/60 text-[#45485f] hover:bg-[#eeedff]'
+                    ? 'border-[#0d99ff] bg-[#f5f5f5] text-[#1e1e1e] font-medium'
+                    : 'border-[#e6e6e6] bg-[#f5f5f5]/60 text-[#444444] hover:bg-[#e5f4ff]'
                 }`}
               >
                 <span
-                  className="w-3.5 h-3.5 rounded-full border border-[#e2e3ec]"
+                  className="w-3.5 h-3.5 rounded-full border border-[#e6e6e6]"
                   style={{ backgroundColor: c.hex }}
                 />
                 {c.label}
@@ -897,12 +897,12 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
         </div>
 
         {deviceId === 'apple-watch' && (
-          <div className="border-t border-[#e2e3ec] pt-3">
-            <h3 className="text-xs font-semibold text-[#45485f] mb-2">运动表带</h3>
+          <div className="border-t border-[#e6e6e6] pt-3">
+            <h3 className="text-xs font-semibold text-[#444444] mb-2">运动表带</h3>
             <div className="grid grid-cols-4 gap-2">
               {BANDS.map(([name, color]) => (
                 <button key={color} onClick={() => setBandColor(color)} aria-pressed={bandColor === color}
-                  className="flex flex-col items-center gap-1 rounded-lg p-1.5 border border-transparent aria-pressed:border-[#8b86f7] aria-pressed:bg-[#f8f8fc] text-[11px] text-[#45485f]">
+                  className="flex flex-col items-center gap-1 rounded-lg p-1.5 border border-transparent aria-pressed:border-[#0d99ff] aria-pressed:bg-[#f5f5f5] text-[11px] text-[#444444]">
                   <span style={{ background: color }} className="rounded-full w-5 h-5 border border-black/10" />
                   {name}
                 </button>
@@ -911,9 +911,9 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
           </div>
         )}
 
-        <div className="border-t border-[#e2e3ec] pt-3 space-y-2.5">
+        <div className="border-t border-[#e6e6e6] pt-3 space-y-2.5">
           <div className="flex items-center justify-between">
-            <h3 className="text-xs font-semibold text-[#45485f]">{duo ? (outer ? '外屏素材 · 1398 × 2034' : '内屏素材 · 2670 × 1878') : '屏幕内容填充'}</h3>
+            <h3 className="text-xs font-semibold text-[#444444]">{duo ? (outer ? '外屏素材 · 1398 × 2034' : '内屏素材 · 2670 × 1878') : '屏幕内容填充'}</h3>
             {(imgScale !== 1 || imgOffsetX !== 0 || imgOffsetY !== 0) && (
               <button
                 onClick={() => {
@@ -921,7 +921,7 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
                   setImgOffsetX(0);
                   setImgOffsetY(0);
                 }}
-                className="text-[11px] text-[#5952ce] hover:underline"
+                className="text-[11px] text-[#007be5] hover:underline"
               >
                 重置位置
               </button>
@@ -950,8 +950,8 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
                 }}
                 className={`py-1.5 rounded-lg text-xs border transition ${
                   fitMode === m.id
-                    ? 'border-[#8b86f7] bg-[#f8f8fc] text-[#202132] font-medium'
-                    : 'border-[#e2e3ec] bg-[#f8f8fc]/60 text-[#45485f] hover:bg-[#eeedff]'
+                    ? 'border-[#0d99ff] bg-[#f5f5f5] text-[#1e1e1e] font-medium'
+                    : 'border-[#e6e6e6] bg-[#f5f5f5]/60 text-[#444444] hover:bg-[#e5f4ff]'
                 }`}
               >
                 {m.label}
@@ -961,9 +961,9 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
 
           <div className="space-y-2 pt-1">
             <div>
-              <div className="flex justify-between text-[11px] text-[#45485f] mb-0.5">
+              <div className="flex justify-between text-[11px] text-[#444444] mb-0.5">
                 <span>画面缩放</span>
-                <span className="font-mono text-[#5952ce]">{Math.round(imgScale * 100)}%</span>
+                <span className="font-mono text-[#007be5]">{Math.round(imgScale * 100)}%</span>
               </div>
               <input
                 type="range"
@@ -972,14 +972,14 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
                 step={0.05}
                 value={imgScale}
                 onChange={(e) => setImgScale(Number(e.target.value))}
-                className="w-full accent-[#6a64ec]"
+                className="w-full accent-[#0d99ff]"
               />
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <div className="flex justify-between text-[11px] text-[#45485f] mb-0.5">
+                <div className="flex justify-between text-[11px] text-[#444444] mb-0.5">
                   <span>左右</span>
-                  <span className="font-mono text-[#5952ce]">{imgOffsetX}%</span>
+                  <span className="font-mono text-[#007be5]">{imgOffsetX}%</span>
                 </div>
                 <input
                   type="range"
@@ -987,13 +987,13 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
                   max={50}
                   value={imgOffsetX}
                   onChange={(e) => setImgOffsetX(Number(e.target.value))}
-                  className="w-full accent-[#6a64ec]"
+                  className="w-full accent-[#0d99ff]"
                 />
               </div>
               <div>
-                <div className="flex justify-between text-[11px] text-[#45485f] mb-0.5">
+                <div className="flex justify-between text-[11px] text-[#444444] mb-0.5">
                   <span>上下</span>
-                  <span className="font-mono text-[#5952ce]">{imgOffsetY}%</span>
+                  <span className="font-mono text-[#007be5]">{imgOffsetY}%</span>
                 </div>
                 <input
                   type="range"
@@ -1001,15 +1001,15 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
                   max={50}
                   value={imgOffsetY}
                   onChange={(e) => setImgOffsetY(Number(e.target.value))}
-                  className="w-full accent-[#6a64ec]"
+                  className="w-full accent-[#0d99ff]"
                 />
               </div>
             </div>
           </div>
         </div>
 
-        <div className="border-t border-[#e2e3ec] pt-3">
-          <h3 className="text-xs font-semibold text-[#45485f] mb-2">导出背景</h3>
+        <div className="border-t border-[#e6e6e6] pt-3">
+          <h3 className="text-xs font-semibold text-[#444444] mb-2">导出背景</h3>
           <div className="grid grid-cols-3 gap-1.5">
             {BG_OPTIONS.map((b) => (
               <button
@@ -1017,12 +1017,12 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
                 onClick={() => setBgId(b.id)}
                 className={`py-1.5 px-2 rounded-lg text-xs border flex items-center justify-center gap-1.5 transition ${
                   bgId === b.id
-                    ? 'border-[#8b86f7] bg-[#f8f8fc] text-[#202132] font-medium'
-                    : 'border-[#e2e3ec] bg-[#f8f8fc]/60 text-[#45485f] hover:bg-[#eeedff]'
+                    ? 'border-[#0d99ff] bg-[#f5f5f5] text-[#1e1e1e] font-medium'
+                    : 'border-[#e6e6e6] bg-[#f5f5f5]/60 text-[#444444] hover:bg-[#e5f4ff]'
                 }`}
               >
                 <span
-                  className="w-3 h-3 rounded-full border border-[#e2e3ec]"
+                  className="w-3 h-3 rounded-full border border-[#e6e6e6]"
                   style={{
                     background:
                       b.id === 'transparent'
@@ -1037,8 +1037,8 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
               onClick={() => setBgId('custom')}
               className={`cursor-pointer py-1.5 px-2 rounded-lg text-xs border flex items-center justify-center gap-1 transition ${
                 bgId === 'custom'
-                  ? 'border-[#8b86f7] bg-[#f8f8fc] text-[#202132] font-medium'
-                  : 'border-[#e2e3ec] bg-[#f8f8fc]/60 text-[#45485f] hover:bg-[#eeedff]'
+                  ? 'border-[#0d99ff] bg-[#f5f5f5] text-[#1e1e1e] font-medium'
+                  : 'border-[#e6e6e6] bg-[#f5f5f5]/60 text-[#444444] hover:bg-[#e5f4ff]'
               }`}
             >
               <input
@@ -1059,20 +1059,20 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
           onClick={() => setGlassReflection((v) => !v)}
           className={`w-full py-2 px-3 rounded-xl border text-xs flex items-center justify-between transition ${
             glassReflection
-              ? 'border-[#8b86f7] bg-[#f8f8fc] text-[#202132] font-medium'
-              : 'border-[#e2e3ec] bg-[#f8f8fc]/60 text-[#45485f] hover:bg-[#eeedff]'
+              ? 'border-[#0d99ff] bg-[#f5f5f5] text-[#1e1e1e] font-medium'
+              : 'border-[#e6e6e6] bg-[#f5f5f5]/60 text-[#444444] hover:bg-[#e5f4ff]'
           }`}
         >
           <span className="flex items-center gap-1.5">
-            <Sparkles className="w-3.5 h-3.5 text-[#5952ce]" />
+            <Sparkles className="w-3.5 h-3.5 text-[#007be5]" />
             屏幕玻璃微反光
           </span>
-          <span className="text-[11px] text-[#676b82]">{glassReflection ? '已开启' : '关闭'}</span>
+          <span className="text-[11px] text-[#6e6e6e]">{glassReflection ? '已开启' : '关闭'}</span>
         </button>
 
         <button
           onClick={() => {pauseFilm.current();setFraming({x:0,y:0});setPresetAngle(UI_POSES[1])}}
-          className="mt-auto w-full py-2 rounded-xl border border-[#e2e3ec] bg-[#f8f8fc] hover:bg-[#eeedff] text-xs text-[#45485f] flex items-center justify-center gap-1.5 transition"
+          className="mt-auto w-full py-2 rounded-xl border border-[#e6e6e6] bg-[#f5f5f5] hover:bg-[#e5f4ff] text-xs text-[#444444] flex items-center justify-center gap-1.5 transition"
         >
           <RotateCcw className="w-3.5 h-3.5" />
           重置视角与构图
@@ -1082,7 +1082,7 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
       {/* Flat 2D Screen Viewport Editor (No 3D phone — edit & stretch image inside visible bounds with 4-corner handles & grid) */}
       {screenEditorOpen && (
         <div
-          className="fixed inset-0 z-50 bg-[#f8f8fc]/97 backdrop-blur-sm flex flex-col select-none"
+          className="fixed inset-0 z-50 bg-[#f5f5f5]/97 backdrop-blur-sm flex flex-col select-none"
           onPointerMove={handleEditorPointerMove}
           onPointerUp={() => {
             dragStateRef.current = null;
@@ -1093,16 +1093,16 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
             setSnapGuides({ x: [], y: [] });
           }}
         >
-          <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 border-b border-[#e2e3ec] bg-[#ffffff]">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 border-b border-[#e6e6e6] bg-[#ffffff]">
             <div className="flex items-center gap-3 text-xs">
-              <span className="font-semibold text-[#202132]">
+              <span className="font-semibold text-[#1e1e1e]">
                 {editSpec.name} · 屏幕可视区域平铺编辑
               </span>
-              <span className="px-2.5 py-1 rounded-md bg-[#f8f8fc] border border-[#e2e3ec] font-mono text-[#5952ce]">
+              <span className="px-2.5 py-1 rounded-md bg-[#f5f5f5] border border-[#e6e6e6] font-mono text-[#007be5]">
                 可视尺寸 {visiblePx.w} × {visiblePx.h} px
               </span>
               {!userImgUrl && (
-                <label className="cursor-pointer px-2.5 py-1 rounded-md bg-[#635bdf] text-white font-medium flex items-center gap-1">
+                <label className="cursor-pointer px-2.5 py-1 rounded-md bg-[#0d99ff] text-white font-medium flex items-center gap-1">
                   <Upload className="w-3 h-3" /> 上传图片
                   <input
                     type="file"
@@ -1122,19 +1122,19 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
                 onClick={undoRect}
                 disabled={historyLen === 0}
                 title="撤回上一步 (Cmd/Ctrl+Z)"
-                className="px-2.5 py-1.5 rounded-lg border border-[#e2e3ec] bg-[#f8f8fc] hover:bg-[#eeedff] disabled:opacity-40 text-xs text-[#45485f] flex items-center gap-1"
+                className="px-2.5 py-1.5 rounded-lg border border-[#e6e6e6] bg-[#f5f5f5] hover:bg-[#e5f4ff] disabled:opacity-40 text-xs text-[#444444] flex items-center gap-1"
               >
                 <Undo2 className="w-3.5 h-3.5" />
                 撤回
               </button>
-              <div className="flex items-center gap-1 px-2 py-1 rounded-lg border border-[#e2e3ec] bg-[#f8f8fc]">
-                <span className="text-[11px] text-[#676b82] mr-0.5">底色</span>
+              <div className="flex items-center gap-1 px-2 py-1 rounded-lg border border-[#e6e6e6] bg-[#f5f5f5]">
+                <span className="text-[11px] text-[#6e6e6e] mr-0.5">底色</span>
                 {(['#141210', '#ffffff', '#f3f0ec'] as const).map((c) => (
                   <button
                     key={c}
                     onClick={() => setScreenBg(c)}
                     className={`w-4 h-4 rounded-full border ${
-                      screenBg === c ? 'ring-2 ring-[#6a64ec] border-white' : 'border-[#e2e3ec]'
+                      screenBg === c ? 'ring-2 ring-[#0d99ff] border-white' : 'border-[#e6e6e6]'
                     }`}
                     style={{ backgroundColor: c }}
                   />
@@ -1144,8 +1144,8 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
                 onClick={() => setShowGrid((g) => !g)}
                 className={`px-2.5 py-1.5 rounded-lg border text-xs flex items-center gap-1 transition ${
                   showGrid
-                    ? 'border-[#8b86f7] bg-[#f8f8fc] text-[#5952ce] font-medium'
-                    : 'border-[#e2e3ec] bg-[#f8f8fc] text-[#45485f]'
+                    ? 'border-[#0d99ff] bg-[#f5f5f5] text-[#007be5] font-medium'
+                    : 'border-[#e6e6e6] bg-[#f5f5f5] text-[#444444]'
                 }`}
               >
                 <Grid3x3 className="w-3.5 h-3.5" />
@@ -1155,8 +1155,8 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
                 onClick={() => setLockAspect((l) => !l)}
                 className={`px-2.5 py-1.5 rounded-lg border text-xs flex items-center gap-1 transition ${
                   lockAspect
-                    ? 'border-[#8b86f7] bg-[#f8f8fc] text-[#5952ce] font-medium'
-                    : 'border-[#e2e3ec] bg-[#f8f8fc] text-[#45485f]'
+                    ? 'border-[#0d99ff] bg-[#f5f5f5] text-[#007be5] font-medium'
+                    : 'border-[#e6e6e6] bg-[#f5f5f5] text-[#444444]'
                 }`}
               >
                 {lockAspect ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
@@ -1171,7 +1171,7 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
                   setImgOffsetY(0);
                   setFitMode('stretch');
                 }}
-                className="px-2.5 py-1.5 rounded-lg border border-[#e2e3ec] bg-[#f8f8fc] hover:bg-[#eeedff] text-xs text-[#45485f]"
+                className="px-2.5 py-1.5 rounded-lg border border-[#e6e6e6] bg-[#f5f5f5] hover:bg-[#e5f4ff] text-xs text-[#444444]"
               >
                 拉伸撑满
               </button>
@@ -1186,7 +1186,7 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
                       setImgOffsetY(0);
                       setFitMode('cover');
                     }}
-                    className="px-2.5 py-1.5 rounded-lg border border-[#e2e3ec] bg-[#f8f8fc] hover:bg-[#eeedff] text-xs text-[#45485f]"
+                    className="px-2.5 py-1.5 rounded-lg border border-[#e6e6e6] bg-[#f5f5f5] hover:bg-[#e5f4ff] text-xs text-[#444444]"
                   >
                     等比铺满
                   </button>
@@ -1199,7 +1199,7 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
                       setImgOffsetY(0);
                       setFitMode('contain');
                     }}
-                    className="px-2.5 py-1.5 rounded-lg border border-[#e2e3ec] bg-[#f8f8fc] hover:bg-[#eeedff] text-xs text-[#45485f]"
+                    className="px-2.5 py-1.5 rounded-lg border border-[#e6e6e6] bg-[#f5f5f5] hover:bg-[#e5f4ff] text-xs text-[#444444]"
                   >
                     等比完整
                   </button>
@@ -1251,7 +1251,7 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
                   borderRadius: (100 * radius / screenW) + '% / ' + (100 * radius / screenH) + '%',
                   backgroundColor: screenBg,
                 }}
-                className="absolute inset-0 border-2 border-[#8b86f7] shadow-[0_16px_48px_rgba(24,22,20,0.18)] overflow-hidden"
+                className="absolute inset-0 border-2 border-[#0d99ff] shadow-[0_16px_48px_rgba(24,22,20,0.18)] overflow-hidden"
               >
                 {userImgUrl ? (
                   <div
@@ -1271,8 +1271,8 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
                     />
                   </div>
                 ) : (
-                  <label className="absolute inset-0 flex flex-col items-center justify-center cursor-pointer text-[#202132]/70 hover:text-white transition">
-                    <Upload className="w-8 h-8 mb-2 text-[#5952ce]" />
+                  <label className="absolute inset-0 flex flex-col items-center justify-center cursor-pointer text-[#1e1e1e]/70 hover:text-white transition">
+                    <Upload className="w-8 h-8 mb-2 text-[#007be5]" />
                     <span className="text-xs font-medium">点击上传界面图进行平铺拉伸编辑</span>
                     <input
                       type="file"
@@ -1293,8 +1293,8 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
                     <div className="absolute left-2/3 top-0 bottom-0 w-px bg-white/25" />
                     <div className="absolute top-1/3 left-0 right-0 h-px bg-white/25" />
                     <div className="absolute top-2/3 left-0 right-0 h-px bg-white/25" />
-                    <div className="absolute left-1/2 top-0 bottom-0 w-px border-l border-dashed border-[#8b86f7]/45" />
-                    <div className="absolute top-1/2 left-0 right-0 h-px border-t border-dashed border-[#8b86f7]/45" />
+                    <div className="absolute left-1/2 top-0 bottom-0 w-px border-l border-dashed border-[#0d99ff]/45" />
+                    <div className="absolute top-1/2 left-0 right-0 h-px border-t border-dashed border-[#0d99ff]/45" />
                   </div>
                 )}
 
@@ -1334,7 +1334,7 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
                       origRect: base,
                     };
                   }}
-                  className="absolute touch-none z-10 cursor-move ring-2 ring-[#6a64ec]"
+                  className="absolute touch-none z-10 cursor-move ring-2 ring-[#0d99ff]"
                 >
                   {(['nw', 'ne', 'sw', 'se'] as const).map((corner) => (
                     <div
@@ -1354,7 +1354,7 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
                           origRect: base,
                         };
                       }}
-                      className={`absolute w-4 h-4 bg-white border-2 border-[#8b86f7] rounded-sm shadow ${
+                      className={`absolute w-4 h-4 bg-white border-2 border-[#0d99ff] rounded-sm shadow ${
                         corner === 'nw'
                           ? '-top-2 -left-2 cursor-nwse-resize'
                           : corner === 'ne'
@@ -1373,14 +1373,14 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
                 <div
                   key={`gx-${gx}`}
                   style={{ left: `${gx * 100}%` }}
-                  className="pointer-events-none absolute top-0 bottom-0 z-20 w-[1.5px] -translate-x-1/2 bg-[#635bdf] shadow-[0_0_8px_rgba(250,84,20,0.85)]"
+                  className="pointer-events-none absolute top-0 bottom-0 z-20 w-[1.5px] -translate-x-1/2 bg-[#0d99ff] shadow-[0_0_8px_rgba(250,84,20,0.85)]"
                 />
               ))}
               {snapGuides.y.map((gy) => (
                 <div
                   key={`gy-${gy}`}
                   style={{ top: `${gy * 100}%` }}
-                  className="pointer-events-none absolute left-0 right-0 z-20 h-[1.5px] -translate-y-1/2 bg-[#635bdf] shadow-[0_0_8px_rgba(250,84,20,0.85)]"
+                  className="pointer-events-none absolute left-0 right-0 z-20 h-[1.5px] -translate-y-1/2 bg-[#0d99ff] shadow-[0_0_8px_rgba(250,84,20,0.85)]"
                 />
               ))}
             </div>

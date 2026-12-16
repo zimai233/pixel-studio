@@ -184,7 +184,7 @@ export async function exportArtboardToPngFile(
         const y1 = rel.y + (pts[0].y / 100) * rel.height;
         const x2 = rel.x + (pts[pts.length - 1].x / 100) * rel.width;
         const y2 = rel.y + (pts[pts.length - 1].y / 100) * rel.height;
-        const strokeCol = vec.stroke && vec.stroke !== 'transparent' ? vec.stroke : '#5f56da';
+        const strokeCol = vec.stroke && vec.stroke !== 'transparent' ? vec.stroke : '#0d99ff';
         ctx.strokeStyle = strokeCol;
         ctx.fillStyle = strokeCol;
         ctx.lineWidth = Math.max(1, sw);
@@ -197,7 +197,7 @@ export async function exportArtboardToPngFile(
           drawArrowHead(ctx, x1, y1, x2, y2, sw);
         }
       } else if (vec.shape === 'freehand' && vec.points && vec.points.length >= 2) {
-        const strokeCol = vec.stroke && vec.stroke !== 'transparent' ? vec.stroke : '#5f56da';
+        const strokeCol = vec.stroke && vec.stroke !== 'transparent' ? vec.stroke : '#0d99ff';
         ctx.strokeStyle = strokeCol;
         ctx.lineWidth = Math.max(1, sw);
         ctx.lineCap = 'round';
@@ -217,7 +217,7 @@ export async function exportArtboardToPngFile(
       }
       const fs = Math.max(10, txt.fontSize || 24);
       ctx.font = `${txt.fontWeight === 'bold' ? 'bold ' : ''}${fs}px Inter, "Segoe UI", "Microsoft YaHei", sans-serif`;
-      ctx.fillStyle = txt.color || '#202132';
+      ctx.fillStyle = txt.color || '#1e1e1e';
       ctx.textBaseline = 'top';
       ctx.textAlign = txt.align || 'left';
       const pad = 8;

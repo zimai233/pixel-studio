@@ -20,8 +20,8 @@ export const CanvasArtboardNode: React.FC<NodeProps> = memo(
           isVisible={Boolean(selected && !ab.locked)}
           minWidth={160}
           minHeight={120}
-          lineClassName="!border-[#5f56da]"
-          handleClassName="!w-2.5 !h-2.5 !bg-white !border-2 !border-[#5f56da] !rounded-sm"
+          lineClassName="!border-[#0d99ff]"
+          handleClassName="!w-2.5 !h-2.5 !bg-white !border-2 !border-[#0d99ff] !rounded-sm"
         />
 
         {/* Top-left Figma Frame Title */}
@@ -45,7 +45,7 @@ export const CanvasArtboardNode: React.FC<NodeProps> = memo(
                   setTitleDraft(ab.title);
                 }
               }}
-              className="nodrag nopan px-1.5 py-0.5 rounded bg-white text-[#202132] border border-[#5f56da] text-[11px] font-medium outline-none"
+              className="nodrag nopan px-1.5 py-0.5 rounded bg-white text-[#1e1e1e] border border-[#0d99ff] text-[11px] font-medium outline-none"
             />
           ) : (
             <span
@@ -57,10 +57,10 @@ export const CanvasArtboardNode: React.FC<NodeProps> = memo(
               title="双击重命名画板"
               className={`text-[11px] font-medium flex items-center gap-1 cursor-text ${
                 selected
-                  ? 'text-[#6c65f2]'
+                  ? 'text-[#0d99ff]'
                   : isDark
-                    ? 'text-[#9ea4c2]'
-                    : 'text-[#676b82]'
+                    ? 'text-[#a3a3a3]'
+                    : 'text-[#6e6e6e]'
               }`}
             >
               <Frame className="w-3 h-3" />
@@ -78,17 +78,17 @@ export const CanvasArtboardNode: React.FC<NodeProps> = memo(
           }}
           className={`w-full h-full transition-shadow ${
             selected
-              ? 'ring-2 ring-[#5f56da]'
+              ? 'ring-2 ring-[#0d99ff]'
               : ab.backgroundColor === 'transparent'
-                ? 'border border-dashed border-[#8d92b0]'
+                ? 'border border-dashed border-[#8c8c8c]'
                 : isDark
-                  ? 'ring-1 ring-[#363b56] shadow-[0_12px_36px_-14px_rgba(0,0,0,0.6)]'
-                  : 'ring-1 ring-[#dcdeeb] shadow-[0_10px_30px_-14px_rgba(24,24,42,0.14)]'
+                  ? 'ring-1 ring-[#3e3e3e] shadow-[0_12px_36px_-14px_rgba(0,0,0,0.65)]'
+                  : 'ring-1 ring-[#e0e0e0] shadow-[0_10px_28px_-14px_rgba(0,0,0,0.16)]'
           }`}
         />
 
         {selected && (
-          <div className="absolute -bottom-6 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-[#5f56da] text-white text-[10px] font-mono whitespace-nowrap shadow-sm pointer-events-none">
+          <div className="absolute -bottom-6 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-[#0d99ff] text-white text-[10px] font-mono whitespace-nowrap shadow-sm pointer-events-none">
             {w} × {h}
           </div>
         )}

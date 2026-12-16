@@ -151,15 +151,15 @@ export const CanvasImageNode: React.FC<NodeProps> = memo(({ id, data, selected }
   };
 
   const toolbarBg = isDark
-    ? 'bg-[#1c1e2d]/96 border-[#343952] text-[#eceeff] shadow-[0_14px_38px_-10px_rgba(0,0,0,0.65)]'
-    : 'bg-[#ffffff]/96 border-[#dcdde9] text-[#202132] shadow-[0_12px_34px_-10px_rgba(32,33,50,0.28)]';
+    ? 'bg-[#2c2c2c]/98 border-[#3e3e3e] text-[#f5f5f5] shadow-[0_6px_24px_rgba(0,0,0,0.48),0_0_0_0.5px_rgba(255,255,255,0.08)]'
+    : 'bg-[#ffffff]/98 border-[#e6e6e6] text-[#1e1e1e] shadow-[0_2px_12px_rgba(0,0,0,0.08),0_0_0_0.5px_rgba(0,0,0,0.06)]';
 
   const pillCls = (isActive: boolean) =>
     isActive
-      ? 'px-2 py-1 rounded-lg bg-[#635bdf] text-white font-semibold flex items-center gap-1 transition shadow-sm'
+      ? 'px-2 py-1 rounded-lg bg-[#0d99ff] text-white font-semibold flex items-center gap-1 transition shadow-sm'
       : isDark
-        ? 'px-2 py-1 rounded-lg hover:bg-[#2a2e45] text-[#e2e4fb] font-medium flex items-center gap-1 transition'
-        : 'px-2 py-1 rounded-lg hover:bg-[#eeedff] hover:text-[#554cca] font-medium flex items-center gap-1 transition';
+        ? 'px-2 py-1 rounded-lg hover:bg-[#383838] text-[#f5f5f5] font-medium flex items-center gap-1 transition'
+        : 'px-2 py-1 rounded-lg hover:bg-[#e5f4ff] hover:text-[#007be5] font-medium flex items-center gap-1 transition';
 
   return (
     <div className="relative w-full h-full group select-none">
@@ -168,8 +168,8 @@ export const CanvasImageNode: React.FC<NodeProps> = memo(({ id, data, selected }
         keepAspectRatio
         minWidth={120}
         minHeight={90}
-        lineClassName="!border-[#5f56da]"
-        handleClassName="!w-2.5 !h-2.5 !bg-white !border-2 !border-[#5f56da] !rounded-sm"
+        lineClassName="!border-[#0d99ff]"
+        handleClassName="!w-2.5 !h-2.5 !bg-white !border-2 !border-[#0d99ff] !rounded-sm"
       />
 
       {/* Figma-style screen-space floating action toolbar */}
@@ -184,7 +184,7 @@ export const CanvasImageNode: React.FC<NodeProps> = memo(({ id, data, selected }
             onPointerDown={(e) => e.stopPropagation()}
             className={`flex flex-wrap items-center gap-1.5 px-2.5 py-1.5 rounded-xl backdrop-blur border text-[11px] ${toolbarBg}`}
           >
-            <span className="font-semibold text-[#6c65f2] px-1">画布裁切</span>
+            <span className="font-semibold text-[#0d99ff] px-1">画布裁切</span>
             {CROP_PRESETS.map((preset) => (
               <button
                 key={preset.label}
@@ -195,11 +195,11 @@ export const CanvasImageNode: React.FC<NodeProps> = memo(({ id, data, selected }
                 {preset.label}
               </button>
             ))}
-            <span className={`h-4 w-px mx-0.5 ${isDark ? 'bg-[#343952]' : 'bg-[#e2e3ec]'}`} />
+            <span className={`h-4 w-px mx-0.5 ${isDark ? 'bg-[#3e3e3e]' : 'bg-[#e6e6e6]'}`} />
             <button
               type="button"
               onClick={() => nodeData.onCropConfirm?.(id, cropRect)}
-              className="px-2.5 py-1 rounded-lg bg-[#635bdf] text-white font-semibold flex items-center gap-1 hover:brightness-105"
+              className="px-2.5 py-1 rounded-lg bg-[#0d99ff] hover:bg-[#007be5] text-white font-semibold flex items-center gap-1"
             >
               <Check className="w-3.5 h-3.5" />
               确认裁切
@@ -224,7 +224,7 @@ export const CanvasImageNode: React.FC<NodeProps> = memo(({ id, data, selected }
               className={pillCls(false)}
               title="在画布上直接裁切 (C)"
             >
-              <Crop className="w-3.5 h-3.5 text-[#6c65f2]" />
+              <Crop className="w-3.5 h-3.5 text-[#0d99ff]" />
               裁切
             </button>
             <button
@@ -232,7 +232,7 @@ export const CanvasImageNode: React.FC<NodeProps> = memo(({ id, data, selected }
               onClick={() => trigger('matting')}
               className={pillCls(activeTool === 'matting')}
             >
-              <Scissors className={`w-3.5 h-3.5 ${activeTool === 'matting' ? 'text-white' : 'text-[#6c65f2]'}`} />
+              <Scissors className={`w-3.5 h-3.5 ${activeTool === 'matting' ? 'text-white' : 'text-[#0d99ff]'}`} />
               抠图
             </button>
             <button
@@ -240,7 +240,7 @@ export const CanvasImageNode: React.FC<NodeProps> = memo(({ id, data, selected }
               onClick={() => trigger('restore')}
               className={pillCls(activeTool === 'restore')}
             >
-              <Sparkles className={`w-3.5 h-3.5 ${activeTool === 'restore' ? 'text-white' : 'text-[#6c65f2]'}`} />
+              <Sparkles className={`w-3.5 h-3.5 ${activeTool === 'restore' ? 'text-white' : 'text-[#0d99ff]'}`} />
               高清修复
             </button>
             <button
@@ -248,7 +248,7 @@ export const CanvasImageNode: React.FC<NodeProps> = memo(({ id, data, selected }
               onClick={() => trigger('compress')}
               className={pillCls(activeTool === 'compress')}
             >
-              <FileDown className={`w-3.5 h-3.5 ${activeTool === 'compress' ? 'text-white' : 'text-[#6c65f2]'}`} />
+              <FileDown className={`w-3.5 h-3.5 ${activeTool === 'compress' ? 'text-white' : 'text-[#0d99ff]'}`} />
               压缩
             </button>
             <button
@@ -256,7 +256,7 @@ export const CanvasImageNode: React.FC<NodeProps> = memo(({ id, data, selected }
               onClick={() => trigger('quick')}
               className={pillCls(activeTool === 'quick')}
             >
-              <SlidersHorizontal className={`w-3.5 h-3.5 ${activeTool === 'quick' ? 'text-white' : 'text-[#6c65f2]'}`} />
+              <SlidersHorizontal className={`w-3.5 h-3.5 ${activeTool === 'quick' ? 'text-white' : 'text-[#0d99ff]'}`} />
               快捷工具
             </button>
             <button
@@ -264,15 +264,15 @@ export const CanvasImageNode: React.FC<NodeProps> = memo(({ id, data, selected }
               onClick={() => trigger('ai-img2img')}
               className={
                 activeTool === 'ai-img2img'
-                  ? 'px-2 py-1 rounded-lg bg-[#635bdf] text-white font-semibold flex items-center gap-1 ring-2 ring-[#a59fff] transition'
-                  : 'px-2 py-1 rounded-lg bg-gradient-to-r from-[#6e67f5] to-[#8a5cf6] text-white font-medium flex items-center gap-1 shadow-sm hover:brightness-105 transition'
+                  ? 'px-2 py-1 rounded-lg bg-[#0d99ff] text-white font-semibold flex items-center gap-1 ring-2 ring-[#7cc4fa] transition'
+                  : 'px-2 py-1 rounded-lg bg-[#0d99ff] hover:bg-[#007be5] text-white font-medium flex items-center gap-1 shadow-sm transition'
               }
             >
               <WandSparkles className="w-3.5 h-3.5" />
               AI 衍生
             </button>
 
-            <span className={`h-4 w-px mx-0.5 ${isDark ? 'bg-[#343952]' : 'bg-[#e2e3ec]'}`} />
+            <span className={`h-4 w-px mx-0.5 ${isDark ? 'bg-[#3e3e3e]' : 'bg-[#e6e6e6]'}`} />
 
             <button
               type="button"
@@ -280,8 +280,8 @@ export const CanvasImageNode: React.FC<NodeProps> = memo(({ id, data, selected }
               onClick={() => trigger('ps')}
               className={
                 isDark
-                  ? 'px-2 py-1 rounded-lg bg-[#2b2954] text-[#c7c2ff] hover:bg-[#38346e] font-semibold flex items-center gap-1 transition'
-                  : 'px-2 py-1 rounded-lg bg-[#eeedff] text-[#554cca] hover:bg-[#e1dfff] font-semibold flex items-center gap-1 transition'
+                  ? 'px-2 py-1 rounded-lg bg-[#1f3952] text-[#7cc4fa] hover:bg-[#274766] font-semibold flex items-center gap-1 transition'
+                  : 'px-2 py-1 rounded-lg bg-[#e5f4ff] text-[#007be5] hover:bg-[#d1ebff] font-semibold flex items-center gap-1 transition'
               }
             >
               <Palette className="w-3.5 h-3.5" />
@@ -293,11 +293,11 @@ export const CanvasImageNode: React.FC<NodeProps> = memo(({ id, data, selected }
               onClick={() => trigger('mockup')}
               className={
                 isDark
-                  ? 'px-2 py-1 rounded-lg bg-[#25293e] text-[#dbe0ff] hover:bg-[#313652] font-medium flex items-center gap-1 transition'
-                  : 'px-2 py-1 rounded-lg bg-[#f3f4fa] text-[#353852] hover:bg-[#eeedff] font-medium flex items-center gap-1 transition'
+                  ? 'px-2 py-1 rounded-lg bg-[#383838] text-[#f5f5f5] hover:bg-[#444444] font-medium flex items-center gap-1 transition'
+                  : 'px-2 py-1 rounded-lg bg-[#f5f5f5] text-[#1e1e1e] hover:bg-[#ebebeb] font-medium flex items-center gap-1 transition'
               }
             >
-              <Smartphone className="w-3.5 h-3.5 text-[#6c65f2]" />
+              <Smartphone className="w-3.5 h-3.5 text-[#0d99ff]" />
               3D 样机
             </button>
           </div>
@@ -310,17 +310,17 @@ export const CanvasImageNode: React.FC<NodeProps> = memo(({ id, data, selected }
           <span
             className={`text-[11px] font-medium truncate ${
               selected
-                ? 'text-[#7c75ff]'
+                ? 'text-[#0d99ff]'
                 : isDark
-                  ? 'text-[#9ea4c2] group-hover:text-[#eceeff]'
-                  : 'text-[#676b82] group-hover:text-[#202132]'
+                  ? 'text-[#a3a3a3] group-hover:text-[#f5f5f5]'
+                  : 'text-[#6e6e6e] group-hover:text-[#1e1e1e]'
             }`}
           >
             {nodeData.title}
           </span>
           <span
             className={`px-1.5 py-0.5 rounded text-[9px] font-medium shrink-0 ${
-              isDark ? 'bg-[#2a2d45] text-[#bcb7ff]' : 'bg-[#eeedff] text-[#554cca]'
+              isDark ? 'bg-[#383838] text-[#d4d4d4]' : 'bg-[#e5f4ff] text-[#007be5]'
             }`}
           >
             {nodeData.sourceTag}
@@ -340,10 +340,10 @@ export const CanvasImageNode: React.FC<NodeProps> = memo(({ id, data, selected }
         title="单击选中弹出工具栏，双击直接进入 PS 精修"
         className={`relative w-full h-full rounded-lg overflow-hidden bg-transparent transition-shadow ${
           selected || isCropping
-            ? 'ring-2 ring-[#5f56da]'
+            ? 'ring-2 ring-[#0d99ff]'
             : isDark
-              ? 'group-hover:ring-1 group-hover:ring-[#7a73f0]/75'
-              : 'group-hover:ring-1 group-hover:ring-[#9e98f6]/75'
+              ? 'group-hover:ring-1 group-hover:ring-[#0d99ff]/70'
+              : 'group-hover:ring-1 group-hover:ring-[#0d99ff]/60'
         }`}
       >
         <img
@@ -379,37 +379,37 @@ export const CanvasImageNode: React.FC<NodeProps> = memo(({ id, data, selected }
               {/* 4 Corner Handles */}
               <div
                 onPointerDown={startCropDrag('nw')}
-                className="absolute -left-1.5 -top-1.5 w-3 h-3 bg-white border-2 border-[#5f56da] rounded-sm cursor-nwse-resize"
+                className="absolute -left-1.5 -top-1.5 w-3 h-3 bg-white border-2 border-[#0d99ff] rounded-sm cursor-nwse-resize"
               />
               <div
                 onPointerDown={startCropDrag('ne')}
-                className="absolute -right-1.5 -top-1.5 w-3 h-3 bg-white border-2 border-[#5f56da] rounded-sm cursor-nesw-resize"
+                className="absolute -right-1.5 -top-1.5 w-3 h-3 bg-white border-2 border-[#0d99ff] rounded-sm cursor-nesw-resize"
               />
               <div
                 onPointerDown={startCropDrag('sw')}
-                className="absolute -left-1.5 -bottom-1.5 w-3 h-3 bg-white border-2 border-[#5f56da] rounded-sm cursor-nesw-resize"
+                className="absolute -left-1.5 -bottom-1.5 w-3 h-3 bg-white border-2 border-[#0d99ff] rounded-sm cursor-nesw-resize"
               />
               <div
                 onPointerDown={startCropDrag('se')}
-                className="absolute -right-1.5 -bottom-1.5 w-3 h-3 bg-white border-2 border-[#5f56da] rounded-sm cursor-nwse-resize"
+                className="absolute -right-1.5 -bottom-1.5 w-3 h-3 bg-white border-2 border-[#0d99ff] rounded-sm cursor-nwse-resize"
               />
 
               {/* 4 Edge Handles */}
               <div
                 onPointerDown={startCropDrag('n')}
-                className="absolute left-1/2 -translate-x-1/2 -top-1.5 w-5 h-2 bg-white border border-[#5f56da] rounded-full cursor-ns-resize"
+                className="absolute left-1/2 -translate-x-1/2 -top-1.5 w-5 h-2 bg-white border border-[#0d99ff] rounded-full cursor-ns-resize"
               />
               <div
                 onPointerDown={startCropDrag('s')}
-                className="absolute left-1/2 -translate-x-1/2 -bottom-1.5 w-5 h-2 bg-white border border-[#5f56da] rounded-full cursor-ns-resize"
+                className="absolute left-1/2 -translate-x-1/2 -bottom-1.5 w-5 h-2 bg-white border border-[#0d99ff] rounded-full cursor-ns-resize"
               />
               <div
                 onPointerDown={startCropDrag('w')}
-                className="absolute top-1/2 -translate-y-1/2 -left-1.5 w-2 h-5 bg-white border border-[#5f56da] rounded-full cursor-ew-resize"
+                className="absolute top-1/2 -translate-y-1/2 -left-1.5 w-2 h-5 bg-white border border-[#0d99ff] rounded-full cursor-ew-resize"
               />
               <div
                 onPointerDown={startCropDrag('e')}
-                className="absolute top-1/2 -translate-y-1/2 -right-1.5 w-2 h-5 bg-white border border-[#5f56da] rounded-full cursor-ew-resize"
+                className="absolute top-1/2 -translate-y-1/2 -right-1.5 w-2 h-5 bg-white border border-[#0d99ff] rounded-full cursor-ew-resize"
               />
             </div>
           </div>
@@ -418,7 +418,7 @@ export const CanvasImageNode: React.FC<NodeProps> = memo(({ id, data, selected }
 
       {/* Bottom Dimension Pill */}
       {(selected || isCropping) && (
-        <div className="absolute -bottom-6 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-[#5f56da] text-white text-[10px] font-mono whitespace-nowrap shadow-sm pointer-events-none">
+        <div className="absolute -bottom-6 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-[#0d99ff] text-white text-[10px] font-mono whitespace-nowrap shadow-sm pointer-events-none">
           {isCropping
             ? `${Math.round(cropRect.width * nodeData.naturalWidth)} × ${Math.round(cropRect.height * nodeData.naturalHeight)} (裁切)`
             : `${nodeData.naturalWidth} × ${nodeData.naturalHeight}`}

@@ -29,13 +29,13 @@ export const CanvasVectorNode: React.FC<NodeProps> = memo(({ id, data, selected 
         isVisible={Boolean(selected && !vec.locked)}
         minWidth={24}
         minHeight={24}
-        lineClassName="!border-[#5f56da]"
-        handleClassName="!w-2.5 !h-2.5 !bg-white !border-2 !border-[#5f56da] !rounded-sm"
+        lineClassName="!border-[#0d99ff]"
+        handleClassName="!w-2.5 !h-2.5 !bg-white !border-2 !border-[#0d99ff] !rounded-sm"
       />
 
       <div
         style={{ opacity: vec.opacity ?? 1 }}
-        className={`w-full h-full ${selected ? 'ring-1 ring-[#5f56da]/70 rounded-sm' : ''}`}
+        className={`w-full h-full ${selected ? 'ring-1 ring-[#0d99ff]/80 rounded-sm' : ''}`}
       >
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="w-full h-full overflow-visible">
           <defs>
@@ -48,7 +48,7 @@ export const CanvasVectorNode: React.FC<NodeProps> = memo(({ id, data, selected 
               markerHeight="6"
               orient="auto-start-reverse"
             >
-              <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill={vec.stroke || '#5f56da'} />
+              <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill={vec.stroke || '#0d99ff'} />
             </marker>
           </defs>
 
@@ -60,7 +60,7 @@ export const CanvasVectorNode: React.FC<NodeProps> = memo(({ id, data, selected 
               height="98"
               rx={vec.cornerRadius ? Math.min(25, vec.cornerRadius) : 0}
               fill={vec.fill || 'transparent'}
-              stroke={vec.stroke || '#5f56da'}
+              stroke={vec.stroke || '#0d99ff'}
               strokeWidth={vec.strokeWidth ?? 3}
               vectorEffect="non-scaling-stroke"
             />
@@ -73,7 +73,7 @@ export const CanvasVectorNode: React.FC<NodeProps> = memo(({ id, data, selected 
               rx="49"
               ry="49"
               fill={vec.fill || 'transparent'}
-              stroke={vec.stroke || '#5f56da'}
+              stroke={vec.stroke || '#0d99ff'}
               strokeWidth={vec.strokeWidth ?? 3}
               vectorEffect="non-scaling-stroke"
             />
@@ -85,7 +85,7 @@ export const CanvasVectorNode: React.FC<NodeProps> = memo(({ id, data, selected 
               y1={start.y}
               x2={end.x}
               y2={end.y}
-              stroke={vec.stroke || '#5f56da'}
+              stroke={vec.stroke || '#0d99ff'}
               strokeWidth={vec.strokeWidth ?? 3}
               strokeLinecap="round"
               vectorEffect="non-scaling-stroke"
@@ -97,7 +97,7 @@ export const CanvasVectorNode: React.FC<NodeProps> = memo(({ id, data, selected 
             <path
               d={pathD}
               fill="none"
-              stroke={vec.stroke || '#5f56da'}
+              stroke={vec.stroke || '#0d99ff'}
               strokeWidth={vec.strokeWidth ?? 4}
               strokeLinecap="round"
               strokeLinejoin="round"

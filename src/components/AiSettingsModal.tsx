@@ -41,9 +41,9 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({ config, onSave
   };
 
   return (
-    <form onSubmit={handleSave} className="space-y-4 text-xs text-[#202132]">
+    <form onSubmit={handleSave} className="space-y-4 text-xs text-[#1e1e1e]">
       <div className="space-y-2">
-        <label className="block font-semibold text-[#45485f]">生图引擎适配器（可热插拔）</label>
+        <label className="block font-semibold text-[#444444]">生图引擎适配器（可热插拔）</label>
         <div className="grid grid-cols-1 gap-2">
           {providers.map((p) => {
             const active = draft.provider === p.id;
@@ -63,15 +63,15 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({ config, onSave
                 }
                 className={`text-left p-3 rounded-xl border transition ${
                   active
-                    ? 'border-[#635bdf] bg-[#eeedff]/70'
-                    : 'border-[#e2e3ec] bg-[#ffffff] hover:bg-[#f8f8fc]'
+                    ? 'border-[#0d99ff] bg-[#e5f4ff]'
+                    : 'border-[#e6e6e6] bg-[#ffffff] hover:bg-[#f5f5f5]'
                 }`}
               >
                 <div className="flex items-center justify-between font-semibold text-[13px]">
                   <span>{p.label}</span>
-                  {active && <Check className="w-4 h-4 text-[#5952ce]" />}
+                  {active && <Check className="w-4 h-4 text-[#007be5]" />}
                 </div>
-                <p className="text-[11px] text-[#676b82] mt-1 leading-relaxed">{p.description}</p>
+                <p className="text-[11px] text-[#6e6e6e] mt-1 leading-relaxed">{p.description}</p>
               </button>
             );
           })}
@@ -79,9 +79,9 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({ config, onSave
       </div>
 
       {draft.provider !== 'mock-demo' && (
-        <div className="space-y-3 bg-[#ffffff] border border-[#e2e3ec] rounded-xl p-3.5">
+        <div className="space-y-3 bg-[#ffffff] border border-[#e6e6e6] rounded-xl p-3.5">
           <div>
-            <label className="block font-semibold text-[#45485f] mb-1">
+            <label className="block font-semibold text-[#444444] mb-1">
               {draft.provider === 'openai-compatible'
                 ? 'API Base URL（如 https://api.openai.com/v1）'
                 : '自定义生图 Webhook URL'}
@@ -95,12 +95,12 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({ config, onSave
                   ? 'https://api.openai.com/v1'
                   : 'https://your-server.example.com/api/generate'
               }
-              className="w-full px-3 py-2 rounded-lg bg-[#f8f8fc] border border-[#e2e3ec] outline-none focus:border-[#5f56da]"
+              className="w-full px-3 py-2 rounded-lg bg-[#f5f5f5] border border-[#e6e6e6] outline-none focus:border-[#0d99ff]"
             />
           </div>
 
           <div>
-            <label className="block font-semibold text-[#45485f] mb-1">
+            <label className="block font-semibold text-[#444444] mb-1">
               API Key（仅保存在当前浏览器 localStorage）
             </label>
             <input
@@ -108,23 +108,23 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({ config, onSave
               value={draft.apiKey}
               onChange={(e) => setDraft({ ...draft, apiKey: e.target.value })}
               placeholder="sk-..."
-              className="w-full px-3 py-2 rounded-lg bg-[#f8f8fc] border border-[#e2e3ec] outline-none focus:border-[#5f56da]"
+              className="w-full px-3 py-2 rounded-lg bg-[#f5f5f5] border border-[#e6e6e6] outline-none focus:border-[#0d99ff]"
             />
           </div>
 
           <div>
-            <label className="block font-semibold text-[#45485f] mb-1">模型名称（Model）</label>
+            <label className="block font-semibold text-[#444444] mb-1">模型名称（Model）</label>
             <input
               type="text"
               value={draft.model}
               onChange={(e) => setDraft({ ...draft, model: e.target.value })}
               placeholder="gpt-image-1 / flux-1-dev / sdxl"
-              className="w-full px-3 py-2 rounded-lg bg-[#f8f8fc] border border-[#e2e3ec] outline-none focus:border-[#5f56da]"
+              className="w-full px-3 py-2 rounded-lg bg-[#f5f5f5] border border-[#e6e6e6] outline-none focus:border-[#0d99ff]"
             />
           </div>
 
           <div>
-            <label className="block font-semibold text-[#45485f] mb-1">
+            <label className="block font-semibold text-[#444444] mb-1">
               附加请求头（可选 JSON）
             </label>
             <input
@@ -132,26 +132,26 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({ config, onSave
               value={draft.customHeadersJson ?? ''}
               onChange={(e) => setDraft({ ...draft, customHeadersJson: e.target.value })}
               placeholder='{"X-Workspace": "pixel-studio"}'
-              className="w-full px-3 py-2 rounded-lg bg-[#f8f8fc] border border-[#e2e3ec] font-mono text-[11px] outline-none focus:border-[#5f56da]"
+              className="w-full px-3 py-2 rounded-lg bg-[#f5f5f5] border border-[#e6e6e6] font-mono text-[11px] outline-none focus:border-[#0d99ff]"
             />
           </div>
         </div>
       )}
 
-      <div className="border border-[#e2e3ec] rounded-xl bg-[#ffffff] overflow-hidden">
+      <div className="border border-[#e6e6e6] rounded-xl bg-[#ffffff] overflow-hidden">
         <button
           type="button"
           onClick={() => setShowSchema((v) => !v)}
-          className="w-full px-3.5 py-2.5 flex items-center justify-between text-left font-medium text-[#45485f] hover:bg-[#f8f8fc]"
+          className="w-full px-3.5 py-2.5 flex items-center justify-between text-left font-medium text-[#444444] hover:bg-[#f5f5f5]"
         >
           <span className="flex items-center gap-1.5">
-            <Code2 className="w-4 h-4 text-[#5952ce]" />
+            <Code2 className="w-4 h-4 text-[#0d99ff]" />
             开发者预留接口协议（src/services/aiImageGenerator.ts）
           </span>
-          <span className="text-[11px] text-[#5952ce]">{showSchema ? '收起' : '查看协议'}</span>
+          <span className="text-[11px] text-[#007be5]">{showSchema ? '收起' : '查看协议'}</span>
         </button>
         {showSchema && (
-          <pre className="p-3.5 pt-0 text-[11px] font-mono text-[#45485f] overflow-x-auto leading-relaxed whitespace-pre-wrap">
+          <pre className="p-3.5 pt-0 text-[11px] font-mono text-[#444444] overflow-x-auto leading-relaxed whitespace-pre-wrap">
 {`// Custom Webhook POST JSON 请求体:
 {
   "mode": "txt2img" | "img2img",

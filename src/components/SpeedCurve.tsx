@@ -41,11 +41,11 @@ export function SpeedCurve({playing,keys,time,seconds,stop,change,jump}:Props) {
       </select>
       <div className="curve-grid">
         <svg ref={svg} viewBox="0 0 100 100" aria-label="横轴时间，纵轴动作进度">
-          <path d="M0 100 L100 0" stroke="#cfcee4" strokeDasharray="3 3"/>
-          <path d={`M0 100 L${x1*100} ${100-y1*100} M100 0 L${x2*100} ${100-y2*100}`} stroke="#aba8da"/>
-          <path d={`M0 100 C${x1*100} ${100-y1*100} ${x2*100} ${100-y2*100} 100 0`} stroke="#6258ee" strokeWidth="1.8" fill="none"/>
+          <path d="M0 100 L100 0" stroke="#e0e0e0" strokeDasharray="3 3"/>
+          <path d={`M0 100 L${x1*100} ${100-y1*100} M100 0 L${x2*100} ${100-y2*100}`} stroke="#a3a3a3"/>
+          <path d={`M0 100 C${x1*100} ${100-y1*100} ${x2*100} ${100-y2*100} 100 0`} stroke="#0d99ff" strokeWidth="1.8" fill="none"/>
           {[[x1,y1],[x2,y2]].map(([x,y],i)=><circle key={i} cx={x*100} cy={100-y*100} r={4.5} tabIndex={0}
-            aria-label={'控制点'+(i+1)} fill={i?'#e58459':'#635bdf'} stroke="white"
+            aria-label={'控制点'+(i+1)} fill={i?'#f24822':'#0d99ff'} stroke="white"
             onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)}
             onPointerMove={e=>{
               if(!e.currentTarget.hasPointerCapture(e.pointerId))return;

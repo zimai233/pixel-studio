@@ -16,40 +16,63 @@ body {
   user-select: none;
 }
 
-/* Harmonize miniPaint light theme with Pixel Studio's indigo accent */
+/* Harmonize miniPaint light theme with Figma UI3 light neutral + Figma Blue */
 body.theme-light {
-  --background: #fafafe;
-  --section-background-color: #f3f4fa;
-  --area-background-color: #e6e7f2;
+  --background: #f5f5f5;
+  --section-background-color: #f5f5f5;
+  --area-background-color: #ebebeb;
   --block-background-color: #ffffff;
-  --header-background-color: #f0f1fa;
+  --header-background-color: #fafafa;
   --button-background-color: #ffffff;
-  --button-background-color-hover: #eeedff;
-  --button-background-color-active: #eeedff;
-  --button-text-color-active: #554cca;
-  --input-border-color-active: #5f56da;
+  --button-background-color-hover: #e5f4ff;
+  --button-background-color-active: #e5f4ff;
+  --button-text-color-active: #007be5;
+  --input-border-color-active: #0d99ff;
   --menu-background-color: #ffffff;
-  --menu-dropdown-hover-background-color: #eeedff;
-  --menu-dropdown-border-color: #5f56da;
-  --background-color-active: #eeedff;
-  --background-color-hover: #e4e3f6;
-  --text-color-active: #554cca;
-  --border-color: #dfe1ee;
-  --scrollbar-track-color: #f4f5fb;
-  --scrollbar-thumb-color: #c9cbe0;
+  --menu-dropdown-hover-background-color: #e5f4ff;
+  --menu-dropdown-border-color: #0d99ff;
+  --background-color-active: #e5f4ff;
+  --background-color-hover: #ebebeb;
+  --text-color-active: #007be5;
+  --border-color: #e6e6e6;
+  --scrollbar-track-color: #f5f5f5;
+  --scrollbar-thumb-color: #cccccc;
+}
+
+/* Harmonize miniPaint dark theme with Figma UI3 true neutral charcoal */
+body.theme-dark {
+  --background: #1e1e1e;
+  --section-background-color: #2c2c2c;
+  --area-background-color: #383838;
+  --block-background-color: #2c2c2c;
+  --header-background-color: #2c2c2c;
+  --button-background-color: #383838;
+  --button-background-color-hover: #444444;
+  --button-background-color-active: #1f3952;
+  --button-text-color-active: #7cc4fa;
+  --input-border-color-active: #0d99ff;
+  --menu-background-color: #2c2c2c;
+  --menu-dropdown-hover-background-color: #383838;
+  --menu-dropdown-border-color: #0d99ff;
+  --background-color-active: #1f3952;
+  --background-color-hover: #383838;
+  --text-color-active: #7cc4fa;
+  --border-color: #3e3e3e;
+  --scrollbar-track-color: #242424;
+  --scrollbar-thumb-color: #525252;
 }
 
 body.theme-light .submenu .logo {
-  color: #554cca;
+  color: #007be5;
 }
 
 body.theme-dark .submenu .logo {
-  color: #a6a1ff;
+  color: #7cc4fa;
 }
 
 /* Prevent unintended navigation outline clutter */
 .submenu .logo:focus-visible {
-  outline: 2px solid #847afa;
+  outline: 2px solid #0d99ff;
   outline-offset: 2px;
 }
 

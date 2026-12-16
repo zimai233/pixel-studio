@@ -137,8 +137,8 @@ export interface CanvasPropertiesPanelProps {
   onCollapse: () => void;
 }
 
-const SWATCHES = ['#5f56da', '#ec4899', '#10b981', '#f59e0b', '#ffffff', '#1e2030'];
-const ARTBOARD_SWATCHES = ['#ffffff', '#f6f2eb', '#eeedff', '#14151f', 'transparent'];
+const SWATCHES = ['#0d99ff', '#14ae5c', '#ffcd29', '#f24822', '#ffffff', '#1e1e1e'];
+const ARTBOARD_SWATCHES = ['#ffffff', '#f5f5f5', '#e5f4ff', '#1e1e1e', 'transparent'];
 
 export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
   nodes,
@@ -152,7 +152,7 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
   aiConfig,
   inlinePanel,
   interactionMode,
-  penStrokeColor = '#5f56da',
+  penStrokeColor = '#0d99ff',
   penStrokeWidth = 4,
   penOpacity = 1,
   onSetPenStrokeColor,
@@ -193,13 +193,16 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
   }, [effectiveCanvasBg]);
 
   const cardCls = isDark
-    ? 'bg-[#1b1d2b]/96 border-[#31354e] text-[#eef0ff] shadow-[0_14px_38px_-12px_rgba(0,0,0,0.65)] canvas-dark'
-    : 'bg-[#ffffff]/96 border-[#e2e3ec] text-[#202132] shadow-[0_14px_38px_-14px_rgba(24,24,42,0.2)]';
-  const dividerCls = isDark ? 'border-[#2b2f45]' : 'border-[#e6e7f0]';
-  const mutedCls = isDark ? 'text-[#9aa0bc]' : 'text-[#676b82]';
+    ? 'bg-[#2c2c2c]/98 border-[#3e3e3e] text-[#f5f5f5] shadow-[0_6px_24px_rgba(0,0,0,0.48),0_0_0_0.5px_rgba(255,255,255,0.08)] canvas-dark'
+    : 'bg-[#ffffff]/98 border-[#e6e6e6] text-[#1e1e1e] shadow-[0_2px_12px_rgba(0,0,0,0.08),0_0_0_0.5px_rgba(0,0,0,0.06)]';
+  const dividerCls = isDark ? 'border-[#3c3c3c]' : 'border-[#ebebeb]';
+  const mutedCls = isDark ? 'text-[#a3a3a3]' : 'text-[#6e6e6e]';
   const inputCls = isDark
-    ? 'bg-[#222538] border-[#353a54] text-[#eef0ff]'
-    : 'bg-[#f7f7fc] border-[#e2e3ec] text-[#202132]';
+    ? 'bg-[#383838] border-[#4a4a4a] text-[#f5f5f5]'
+    : 'bg-[#f5f5f5] border-[#e6e6e6] text-[#1e1e1e]';
+  const activeSoftBtnCls = isDark
+    ? 'bg-[#1f3952] border-[#0d99ff] text-[#7cc4fa]'
+    : 'bg-[#e5f4ff] border-[#0d99ff] text-[#007be5]';
 
   const single = selectedNodes.length === 1 ? selectedNodes[0] : null;
   const singleW = single ? Math.round(Number(single.style?.width ?? single.width ?? 200) || 200) : 0;
@@ -288,20 +291,20 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
           type="button"
           onClick={onOpenMockup}
           title="打开 3D 样机工作室（选中单张图片时自动载入）"
-          className="px-2.5 py-1.5 rounded-lg bg-[#635bdf] text-white text-[11px] font-semibold flex items-center gap-1 shadow-sm hover:brightness-105 shrink-0"
+          className="px-2.5 py-1.5 rounded-lg bg-[#0d99ff] hover:bg-[#007be5] text-white text-[11px] font-semibold flex items-center gap-1 shadow-sm shrink-0"
         >
           <Smartphone className="w-3.5 h-3.5" />
           3D 样机
         </button>
 
         <div className="flex items-center gap-0.5">
-          <button type="button" onClick={onZoomOut} title="缩小" className={`p-1 rounded-md ${isDark ? 'hover:bg-[#2a2e45]' : 'hover:bg-[#eeedff]'}`}>
+          <button type="button" onClick={onZoomOut} title="缩小" className={`p-1 rounded-md ${isDark ? 'hover:bg-[#383838]' : 'hover:bg-[#f0f0f0]'}`}>
             <Minus className="w-3 h-3" />
           </button>
           <button type="button" onClick={onFitView} title="适应画布" className="px-1 py-0.5 rounded text-[10px] font-mono min-w-[38px] text-center">
             {zoomPct}%
           </button>
-          <button type="button" onClick={onZoomIn} title="放大" className={`p-1 rounded-md ${isDark ? 'hover:bg-[#2a2e45]' : 'hover:bg-[#eeedff]'}`}>
+          <button type="button" onClick={onZoomIn} title="放大" className={`p-1 rounded-md ${isDark ? 'hover:bg-[#383838]' : 'hover:bg-[#f0f0f0]'}`}>
             <Plus className="w-3 h-3" />
           </button>
         </div>
@@ -311,9 +314,9 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
             type="button"
             onClick={onToggleTheme}
             title={isDark ? '切换到浅色主题' : '切换到深色主题'}
-            className={`p-1.5 rounded-lg ${isDark ? 'hover:bg-[#2a2e45]' : 'hover:bg-[#eeedff]'}`}
+            className={`p-1.5 rounded-lg ${isDark ? 'hover:bg-[#383838]' : 'hover:bg-[#f0f0f0]'}`}
           >
-            {isDark ? <Sun className="w-3.5 h-3.5 text-amber-400" /> : <Moon className="w-3.5 h-3.5 text-[#5952ce]" />}
+            {isDark ? <Sun className="w-3.5 h-3.5 text-amber-400" /> : <Moon className="w-3.5 h-3.5 text-[#0d99ff]" />}
           </button>
           <button
             type="button"
@@ -321,9 +324,9 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
               onSwitchInlinePanel(inlinePanel?.kind === 'ai-settings' ? null : { kind: 'ai-settings' })
             }
             title="AI 生图接口配置"
-            className={`relative p-1.5 rounded-lg ${isDark ? 'hover:bg-[#2a2e45]' : 'hover:bg-[#eeedff]'}`}
+            className={`relative p-1.5 rounded-lg ${isDark ? 'hover:bg-[#383838]' : 'hover:bg-[#f0f0f0]'}`}
           >
-            <Settings2 className="w-3.5 h-3.5 text-[#6c65f2]" />
+            <Settings2 className="w-3.5 h-3.5 text-[#0d99ff]" />
             <span
               className={`absolute top-1 right-1 w-1.5 h-1.5 rounded-full ${
                 aiConfig.provider === 'mock-demo' ? 'bg-amber-500' : 'bg-emerald-500'
@@ -334,7 +337,7 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
             type="button"
             onClick={onCollapse}
             title="收起右侧属性栏 (Ctrl+\)"
-            className={`p-1.5 rounded-lg ${isDark ? 'hover:bg-[#2a2e45] text-[#9aa0bc]' : 'hover:bg-[#eeedff] text-[#676b82]'}`}
+            className={`p-1.5 rounded-lg ${isDark ? 'hover:bg-[#383838] text-[#a3a3a3]' : 'hover:bg-[#f0f0f0] text-[#6e6e6e]'}`}
           >
             <PanelRightClose className="w-3.5 h-3.5" />
           </button>
@@ -348,7 +351,7 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
             <button
               type="button"
               onClick={() => onSwitchInlinePanel(null)}
-              className="text-[11px] font-medium text-[#6c65f2] flex items-center gap-1 hover:underline"
+              className="text-[11px] font-medium text-[#0d99ff] flex items-center gap-1 hover:underline"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               返回属性面板
@@ -376,7 +379,7 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                 <div className={`pb-3 border-b space-y-2.5 ${dividerCls}`}>
                   <div className="flex items-center justify-between">
                     <span className="font-semibold text-xs flex items-center gap-1.5">
-                      <PenTool className="w-3.5 h-3.5 text-[#6c65f2]" />
+                      <PenTool className="w-3.5 h-3.5 text-[#0d99ff]" />
                       画笔属性 (Pen)
                     </span>
                   </div>
@@ -391,7 +394,7 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                           onClick={() => onSetPenStrokeColor?.(hex)}
                           className={`w-5 h-5 rounded-md border border-black/20 ${
                             penStrokeColor.toLowerCase() === hex.toLowerCase()
-                              ? 'ring-2 ring-[#5f56da]'
+                              ? 'ring-2 ring-[#0d99ff]'
                               : ''
                           }`}
                           style={{ backgroundColor: hex }}
@@ -400,7 +403,7 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                       <input
                         type="color"
                         aria-label="自定义画笔颜色"
-                        value={normalizeHexColor(penStrokeColor) ?? '#5f56da'}
+                        value={normalizeHexColor(penStrokeColor) ?? '#0d99ff'}
                         onChange={(e) => onSetPenStrokeColor?.(e.target.value)}
                         className="w-5 h-5 rounded border border-black/20 cursor-pointer p-0 bg-transparent"
                       />
@@ -447,14 +450,14 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="font-semibold text-xs flex items-center gap-1.5">
-                    <Paintbrush className="w-3.5 h-3.5 text-[#6c65f2]" />
+                    <Paintbrush className="w-3.5 h-3.5 text-[#0d99ff]" />
                     画布属性 (Page)
                   </span>
                   {customCanvasBg && (
                     <button
                       type="button"
                       onClick={() => onSetCustomBg(null)}
-                      className="text-[10px] text-[#6c65f2] flex items-center gap-0.5 hover:underline"
+                      className="text-[10px] text-[#0d99ff] flex items-center gap-0.5 hover:underline"
                     >
                       <RotateCcw className="w-3 h-3" />
                       随主题默认
@@ -473,10 +476,10 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                         title={`${preset.label} (${preset.hex})`}
                         className={`flex flex-col items-center gap-1 p-1 rounded-lg border text-[10px] transition ${
                           active
-                            ? 'border-[#635bdf] ring-1 ring-[#635bdf]'
+                            ? 'border-[#0d99ff] ring-1 ring-[#0d99ff]'
                             : isDark
-                              ? 'border-[#31354e] hover:border-[#5f56da]'
-                              : 'border-[#e2e3ec] hover:border-[#8b86f7]'
+                              ? 'border-[#3e3e3e] hover:border-[#0d99ff]'
+                              : 'border-[#e6e6e6] hover:border-[#0d99ff]'
                         }`}
                       >
                         <span
@@ -493,9 +496,9 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                   <input
                     type="color"
                     aria-label="自定义画布底色"
-                    value={normalizeHexColor(effectiveCanvasBg) ?? '#f5f6fb'}
+                    value={normalizeHexColor(effectiveCanvasBg) ?? '#f5f5f5'}
                     onChange={(e) => onSetCustomBg(e.target.value)}
-                    className="w-8 h-8 rounded-lg border border-[#e2e3ec] cursor-pointer p-0 bg-transparent shrink-0"
+                    className="w-8 h-8 rounded-lg border border-[#e6e6e6] cursor-pointer p-0 bg-transparent shrink-0"
                   />
                   <input
                     type="text"
@@ -505,8 +508,8 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                       const norm = normalizeHexColor(e.target.value);
                       if (norm) onSetCustomBg(norm);
                     }}
-                    placeholder="#f5f6fb"
-                    className={`flex-1 px-2.5 py-1.5 rounded-lg border font-mono text-xs outline-none focus:border-[#5f56da] ${inputCls}`}
+                    placeholder="#f5f5f5"
+                    className={`flex-1 px-2.5 py-1.5 rounded-lg border font-mono text-xs outline-none focus:border-[#0d99ff] ${inputCls}`}
                   />
                 </div>
               </div>
@@ -522,7 +525,7 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                       if (isDark) onToggleTheme();
                     }}
                     className={`py-1.5 rounded-lg border text-[11px] font-medium flex items-center justify-center gap-1 ${
-                      !isDark ? 'bg-[#eeedff] border-[#635bdf] text-[#554cca]' : 'studio-option'
+                      !isDark ? activeSoftBtnCls : 'studio-option'
                     }`}
                   >
                     <Sun className="w-3.5 h-3.5" />
@@ -534,7 +537,7 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                       if (!isDark) onToggleTheme();
                     }}
                     className={`py-1.5 rounded-lg border text-[11px] font-medium flex items-center justify-center gap-1 ${
-                      isDark ? 'bg-[#2b2954] border-[#5f56da] text-[#c7c2ff]' : 'studio-option'
+                      isDark ? activeSoftBtnCls : 'studio-option'
                     }`}
                   >
                     <Moon className="w-3.5 h-3.5" />
@@ -602,14 +605,14 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
               <>
                 <div className="space-y-2">
                   <span className="font-semibold text-xs flex items-center gap-1.5">
-                    <Frame className="w-3.5 h-3.5 text-[#6c65f2]" />
+                    <Frame className="w-3.5 h-3.5 text-[#0d99ff]" />
                     画板属性 (Frame)
                   </span>
                   <input
                     type="text"
                     value={ab.title}
                     onChange={(e) => onPatchNodeData(single.id, { title: e.target.value })}
-                    className={`w-full px-2.5 py-1.5 rounded-lg border text-xs outline-none focus:border-[#5f56da] ${inputCls}`}
+                    className={`w-full px-2.5 py-1.5 rounded-lg border text-xs outline-none focus:border-[#0d99ff] ${inputCls}`}
                   />
                   <div className="grid grid-cols-2 gap-1.5">
                     {renderNumberField('X', singleX, (x) => onUpdateGeometry(single.id, { x }))}
@@ -643,7 +646,7 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                         type="button"
                         onClick={() => onPatchNodeData(single.id, { backgroundColor: hex })}
                         className={`w-6 h-6 rounded-lg border ${
-                          ab.backgroundColor === hex ? 'ring-2 ring-[#5f56da]' : 'border-black/20'
+                          ab.backgroundColor === hex ? 'ring-2 ring-[#0d99ff]' : 'border-black/20'
                         }`}
                         style={{
                           background:
@@ -681,7 +684,7 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                       onClick={() => onArtboardAction(single.id, 'flatten-to-canvas')}
                       className="studio-option py-1.5 flex items-center justify-center gap-1 text-[11px]"
                     >
-                      <ImagePlus className="w-3.5 h-3.5 text-[#6c65f2]" />
+                      <ImagePlus className="w-3.5 h-3.5 text-[#0d99ff]" />
                       合成图片
                     </button>
                     <button
@@ -689,7 +692,7 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                       onClick={() => onArtboardAction(single.id, 'send-to-mockup')}
                       className="studio-option py-1.5 flex items-center justify-center gap-1 text-[11px]"
                     >
-                      <Smartphone className="w-3.5 h-3.5 text-[#6c65f2]" />
+                      <Smartphone className="w-3.5 h-3.5 text-[#0d99ff]" />
                       3D 样机
                     </button>
                   </div>
@@ -709,7 +712,7 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
               <>
                 <div className="space-y-2">
                   <span className="font-semibold text-xs flex items-center gap-1.5">
-                    <Shapes className="w-3.5 h-3.5 text-[#6c65f2]" />
+                    <Shapes className="w-3.5 h-3.5 text-[#0d99ff]" />
                     矢量图形属性
                   </span>
                   <div className="grid grid-cols-2 gap-1.5">
@@ -745,7 +748,7 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                         title="无填充"
                         onClick={() => onPatchNodeData(single.id, { fill: 'transparent' })}
                         className={`w-5 h-5 rounded-md border ${
-                          vec.fill === 'transparent' ? 'ring-2 ring-[#5f56da]' : 'border-black/20'
+                          vec.fill === 'transparent' ? 'ring-2 ring-[#0d99ff]' : 'border-black/20'
                         }`}
                         style={{
                           background: 'repeating-conic-gradient(#d8dae6 0 25%, #fff 0 50%) 50% / 8px 8px',
@@ -757,14 +760,14 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                           type="button"
                           onClick={() => onPatchNodeData(single.id, { fill: hex })}
                           className={`w-5 h-5 rounded-md border border-black/20 ${
-                            vec.fill === hex ? 'ring-2 ring-[#5f56da]' : ''
+                            vec.fill === hex ? 'ring-2 ring-[#0d99ff]' : ''
                           }`}
                           style={{ backgroundColor: hex }}
                         />
                       ))}
                       <input
                         type="color"
-                        value={vec.fill === 'transparent' ? '#5f56da' : vec.fill}
+                        value={vec.fill === 'transparent' ? '#0d99ff' : vec.fill}
                         onChange={(e) => onPatchNodeData(single.id, { fill: e.target.value })}
                         className="w-5 h-5 rounded border border-black/20 cursor-pointer p-0 bg-transparent"
                       />
@@ -781,14 +784,14 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                         type="button"
                         onClick={() => onPatchNodeData(single.id, { stroke: hex })}
                         className={`w-5 h-5 rounded-md border border-black/20 ${
-                          vec.stroke === hex ? 'ring-2 ring-[#5f56da]' : ''
+                          vec.stroke === hex ? 'ring-2 ring-[#0d99ff]' : ''
                         }`}
                         style={{ backgroundColor: hex }}
                       />
                     ))}
                     <input
                       type="color"
-                      value={vec.stroke === 'transparent' ? '#5f56da' : vec.stroke}
+                      value={vec.stroke === 'transparent' ? '#0d99ff' : vec.stroke}
                       onChange={(e) => onPatchNodeData(single.id, { stroke: e.target.value })}
                       className="w-5 h-5 rounded border border-black/20 cursor-pointer p-0 bg-transparent"
                     />
@@ -850,7 +853,7 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
               <>
                 <div className="space-y-2">
                   <span className="font-semibold text-xs flex items-center gap-1.5">
-                    <Type className="w-3.5 h-3.5 text-[#6c65f2]" />
+                    <Type className="w-3.5 h-3.5 text-[#0d99ff]" />
                     文字属性 (Typography)
                   </span>
                   <textarea
@@ -862,7 +865,7 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                         title: e.target.value.slice(0, 14) || '文字',
                       })
                     }
-                    className={`w-full px-2.5 py-1.5 rounded-lg border text-xs outline-none focus:border-[#5f56da] ${inputCls}`}
+                    className={`w-full px-2.5 py-1.5 rounded-lg border text-xs outline-none focus:border-[#0d99ff] ${inputCls}`}
                   />
                   <div className="grid grid-cols-2 gap-1.5">
                     {renderNumberField('X', singleX, (x) => onUpdateGeometry(single.id, { x }))}
@@ -884,7 +887,7 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                         type="button"
                         onClick={() => onPatchNodeData(single.id, { fontSize: sz })}
                         className={`py-1 rounded-md border text-[11px] ${
-                          txt.fontSize === sz ? 'bg-[#635bdf] border-[#635bdf] text-white font-semibold' : 'studio-option'
+                          txt.fontSize === sz ? 'bg-[#0d99ff] border-[#0d99ff] text-white font-semibold' : 'studio-option'
                         }`}
                       >
                         {sz}
@@ -909,7 +912,7 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                         })
                       }
                       className={`py-1.5 rounded-md border flex items-center justify-center ${
-                        txt.fontWeight === 'bold' ? 'bg-[#eeedff] border-[#635bdf] text-[#554cca]' : 'studio-option'
+                        txt.fontWeight === 'bold' ? activeSoftBtnCls : 'studio-option'
                       }`}
                       title="加粗"
                     >
@@ -919,7 +922,7 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                       type="button"
                       onClick={() => onPatchNodeData(single.id, { align: 'left' })}
                       className={`py-1.5 rounded-md border flex items-center justify-center ${
-                        txt.align === 'left' ? 'bg-[#eeedff] border-[#635bdf] text-[#554cca]' : 'studio-option'
+                        txt.align === 'left' ? activeSoftBtnCls : 'studio-option'
                       }`}
                     >
                       <AlignLeft className="w-3.5 h-3.5" />
@@ -928,7 +931,7 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                       type="button"
                       onClick={() => onPatchNodeData(single.id, { align: 'center' })}
                       className={`py-1.5 rounded-md border flex items-center justify-center ${
-                        txt.align === 'center' ? 'bg-[#eeedff] border-[#635bdf] text-[#554cca]' : 'studio-option'
+                        txt.align === 'center' ? activeSoftBtnCls : 'studio-option'
                       }`}
                     >
                       <AlignCenter className="w-3.5 h-3.5" />
@@ -937,7 +940,7 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                       type="button"
                       onClick={() => onPatchNodeData(single.id, { align: 'right' })}
                       className={`py-1.5 rounded-md border flex items-center justify-center ${
-                        txt.align === 'right' ? 'bg-[#eeedff] border-[#635bdf] text-[#554cca]' : 'studio-option'
+                        txt.align === 'right' ? activeSoftBtnCls : 'studio-option'
                       }`}
                     >
                       <AlignRight className="w-3.5 h-3.5" />
@@ -954,7 +957,7 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                         type="button"
                         onClick={() => onPatchNodeData(single.id, { color: hex })}
                         className={`w-5 h-5 rounded-md border border-black/20 ${
-                          txt.color === hex ? 'ring-2 ring-[#5f56da]' : ''
+                          txt.color === hex ? 'ring-2 ring-[#0d99ff]' : ''
                         }`}
                         style={{ backgroundColor: hex }}
                       />
@@ -970,14 +973,14 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                     {[
                       { label: '无底色', val: 'transparent' },
                       { label: '白底', val: '#ffffff' },
-                      { label: '深底', val: '#1c1e2d' },
+                      { label: '深底', val: '#1e1e1e' },
                     ].map((bg) => (
                       <button
                         key={bg.val}
                         type="button"
                         onClick={() => onPatchNodeData(single.id, { backgroundColor: bg.val })}
                         className={`py-1 rounded-md border text-[10px] ${
-                          txt.backgroundColor === bg.val ? 'bg-[#635bdf] border-[#635bdf] text-white font-semibold' : 'studio-option'
+                          txt.backgroundColor === bg.val ? 'bg-[#0d99ff] border-[#0d99ff] text-white font-semibold' : 'studio-option'
                         }`}
                       >
                         {bg.label}
@@ -999,10 +1002,10 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="font-semibold text-xs flex items-center gap-1.5">
-                      <ImageIcon className="w-3.5 h-3.5 text-[#6c65f2]" />
+                      <ImageIcon className="w-3.5 h-3.5 text-[#0d99ff]" />
                       图片属性
                     </span>
-                    <span className="px-1.5 py-0.5 rounded bg-[#eeedff] text-[#554cca] text-[10px] font-medium">
+                    <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${isDark ? 'bg-[#1f3952] text-[#7cc4fa]' : 'bg-[#e5f4ff] text-[#007be5]'}`}>
                       {img.sourceTag}
                     </span>
                   </div>
@@ -1010,7 +1013,7 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                     type="text"
                     value={img.title}
                     onChange={(e) => onPatchNodeData(single.id, { title: e.target.value })}
-                    className={`w-full px-2.5 py-1.5 rounded-lg border text-xs outline-none focus:border-[#5f56da] ${inputCls}`}
+                    className={`w-full px-2.5 py-1.5 rounded-lg border text-xs outline-none focus:border-[#0d99ff] ${inputCls}`}
                   />
                   <div className="grid grid-cols-2 gap-1.5">
                     {renderNumberField('X', singleX, (x) => onUpdateGeometry(single.id, { x }))}
@@ -1047,7 +1050,7 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
             <>
               <div className="space-y-2.5">
                 <span className="font-semibold text-xs flex items-center gap-1.5">
-                  <Group className="w-3.5 h-3.5 text-[#6c65f2]" />
+                  <Group className="w-3.5 h-3.5 text-[#0d99ff]" />
                   多选对齐（已选 {selectedNodes.length} 项）
                 </span>
                 <div className="grid grid-cols-6 gap-1">
@@ -1076,7 +1079,7 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                   onClick={() => onArrangeGrid(true)}
                   className="studio-option w-full py-1.5 flex items-center justify-center gap-1.5"
                 >
-                  <LayoutGrid className="w-3.5 h-3.5 text-[#6c65f2]" />
+                  <LayoutGrid className="w-3.5 h-3.5 text-[#0d99ff]" />
                   整齐网格排列
                 </button>
               </div>
@@ -1104,7 +1107,7 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                       onClick={() => onOpenCollage(selectedImages.map(toInlineTarget))}
                       className="studio-option py-1.5 flex items-center justify-center gap-1"
                     >
-                      <Grid2x2 className="w-3.5 h-3.5 text-[#6c65f2]" />
+                      <Grid2x2 className="w-3.5 h-3.5 text-[#0d99ff]" />
                       多图拼接
                     </button>
                     <button
@@ -1112,7 +1115,7 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                       onClick={() => onOpenCompressBatch(selectedImages.map(toInlineTarget))}
                       className="studio-option py-1.5 flex items-center justify-center gap-1"
                     >
-                      <FileDown className="w-3.5 h-3.5 text-[#6c65f2]" />
+                      <FileDown className="w-3.5 h-3.5 text-[#0d99ff]" />
                       批量压缩
                     </button>
                   </div>

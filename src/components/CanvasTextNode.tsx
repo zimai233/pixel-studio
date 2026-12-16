@@ -12,8 +12,8 @@ export const CanvasTextNode: React.FC<NodeProps> = memo(({ id, data, selected })
         isVisible={Boolean(selected && !txt.locked && !editing)}
         minWidth={80}
         minHeight={36}
-        lineClassName="!border-[#5f56da]"
-        handleClassName="!w-2.5 !h-2.5 !bg-white !border-2 !border-[#5f56da] !rounded-sm"
+        lineClassName="!border-[#0d99ff]"
+        handleClassName="!w-2.5 !h-2.5 !bg-white !border-2 !border-[#0d99ff] !rounded-sm"
       />
 
       <div
@@ -30,7 +30,7 @@ export const CanvasTextNode: React.FC<NodeProps> = memo(({ id, data, selected })
           textAlign: txt.align,
         }}
         className={`w-full h-full rounded-lg p-2 leading-snug break-words whitespace-pre-wrap ${
-          selected ? 'ring-1 ring-[#5f56da]' : 'group-hover:ring-1 group-hover:ring-[#9e98f6]/60'
+          selected ? 'ring-1 ring-[#0d99ff]' : 'group-hover:ring-1 group-hover:ring-[#0d99ff]/60'
         }`}
       >
         {editing ? (
