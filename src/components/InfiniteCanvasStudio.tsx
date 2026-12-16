@@ -2174,7 +2174,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
                 className={`mb-2.5 w-60 p-2 rounded-[14px] border backdrop-blur-md space-y-1 text-xs ${chromeCardCls}`}
               >
                 <p className={`text-[11px] font-semibold px-1 ${mutedTextCls}`}>
-                  快捷插入画板（或直接画布拖拽）
+                  画板预设
                 </p>
                 {ARTBOARD_PRESETS.map((preset) => (
                   <button
@@ -2273,7 +2273,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
               </button>
               <button
                 type="button"
-                title="自由画笔 (P) — 直接画，再点切换"
+                title="自由画笔 (P)"
                 aria-pressed={interactionMode === 'pen'}
                 onClick={() => toggleTool('pen')}
                 className={`figma-tool-btn p-2 rounded-lg border border-transparent ${isDark ? 'hover:bg-[#3c3c3c]' : 'hover:bg-[#f0f0f0]'}`}
@@ -2335,7 +2335,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
 
               <button
                 type="button"
-                title="打开空白 PS 专业编辑器"
+                title="PS 画布"
                 onClick={() => {
                   setDrawDraft(null);
                   setInteractionMode('select');
@@ -2370,7 +2370,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
                 Pixel Studio
               </h1>
               <p className={`text-xs leading-relaxed ${mutedTextCls}`}>
-                上传图片、新建画板或直接拖入素材开始创作
+                拖入图片或新建画板
               </p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">

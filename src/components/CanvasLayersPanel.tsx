@@ -342,14 +342,6 @@ export const CanvasLayersPanel: React.FC<CanvasLayersPanelProps> = ({
           })
         )}
       </div>
-
-      {/* Footer */}
-      <div className={`px-3 py-2 border-t text-[10px] flex items-center justify-between shrink-0 ${dividerCls} ${mutedCls}`}>
-        <span className="flex items-center gap-1.5">
-          <i className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block" />
-          本地处理 · Ctrl+\ 隐藏面板
-        </span>
-      </div>
     </aside>
   );
 };

@@ -710,7 +710,7 @@ export const CanvasInlineToolPanel: React.FC<CanvasInlineToolPanelProps> = ({
         {panel.kind === 'compress' && (
           <>
             <p className={`text-[11px] ${subTextCls}`}>
-              已选中 {panel.nodes.length} 张图片，本地极速转码压缩。
+              已选中 {panel.nodes.length} 张图片
             </p>
             <div className="grid grid-cols-4 gap-1.5">
               {(['webp', 'jpeg', 'png', 'avif'] as const).map((fmt) => (
@@ -998,7 +998,7 @@ export const CanvasInlineToolPanel: React.FC<CanvasInlineToolPanelProps> = ({
         {panel.kind === 'collage' && (
           <>
             <p className={`text-[11px] ${subTextCls}`}>
-              已选中 {panel.nodes.length} 张画布图片，一键生成拼图。
+              已选中 {panel.nodes.length} 张图片
             </p>
             <div className="grid grid-cols-2 gap-1.5">
               {(

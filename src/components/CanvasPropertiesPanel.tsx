@@ -684,9 +684,9 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                       {ab.shadowEnabled ? <Minus className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
                     </button>
                   </div>
-                  <p className={`text-[11px] ${mutedCls}`}>
-                    {ab.shadowEnabled ? '已开启画板投影 (Drop Shadow)' : '点击右侧 + 添加画板投影'}
-                  </p>
+                  {ab.shadowEnabled && (
+                    <span className={`block text-[11px] ${mutedCls}`}>Drop Shadow</span>
+                  )}
                 </div>
 
                 <div className={`pt-3 border-t space-y-1.5 ${dividerCls}`}>

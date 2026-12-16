@@ -43,7 +43,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({ config, onSave
   return (
     <form onSubmit={handleSave} className="space-y-4 text-xs text-[#1e1e1e]">
       <div className="space-y-2">
-        <label className="block font-semibold text-[#444444]">生图引擎适配器（可热插拔）</label>
+        <label className="block font-semibold text-[#444444]">生图接口</label>
         <div className="grid grid-cols-1 gap-2">
           {providers.map((p) => {
             const active = draft.provider === p.id;

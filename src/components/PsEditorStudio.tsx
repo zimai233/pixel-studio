@@ -216,7 +216,7 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
     if (!files || files.length === 0) return;
     const bridge = getPsEditorBridge(iframeRef.current);
     if (!bridge) {
-      showStatus('PS 引擎仍在初始化，请稍候…');
+      showStatus('初始化中…');
       return;
     }
     setBusy(true);
@@ -475,7 +475,7 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
             type="button"
             disabled={!ready}
             onClick={handleToggleTheme}
-            title={theme === 'light' ? '切换到专业深色界面' : '切换到浅色界面'}
+            title={theme === 'light' ? '深色' : '浅色'}
             className="studio-option flex items-center gap-1 hover:bg-[#e5f4ff]"
           >
             {theme === 'light' ? (
@@ -529,7 +529,7 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
         <iframe
           ref={iframeRef}
           src={editorUrl}
-          title="Pixel Studio PS 专业图像编辑器"
+          title="PS 编辑器"
           className="w-full h-full border-0 block"
           allow="clipboard-read; clipboard-write"
         />

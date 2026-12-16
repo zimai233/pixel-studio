@@ -867,16 +867,11 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
 
       {/* Right Control Panel */}
       <div className="lg:col-span-4 xl:col-span-3 flex flex-col gap-4 bg-[#ffffff] border border-[#e6e6e6] rounded-xl p-4 shadow-[0_1px_3px_rgba(0,0,0,0.06)] overflow-y-auto">
-        <div className="guide">
-          <h2>制作样机</h2>
-          <ol><li>选择设备，上传图片或视频</li><li>切换旋转或移动，拖动模型构图</li><li>导出 PNG，或在时间轴制作视频</li></ol>
-        </div>
-        <div className="border-t border-[#e6e6e6] pt-3 text-xs">
-          <div className="flex items-center justify-between mb-1.5">
+        <div className="text-xs">
+          <div className="flex items-center justify-between mb-2">
             <h3 className="font-semibold">全片构图</h3>
             <button className="text-[#007be5]" onClick={()=>setFraming({x:0,y:0})}>归零</button>
           </div>
-          <p className="mb-3 text-[#6e6e6e]">同时移动所有镜头，保留关键帧之间的动作</p>
           <div className="grid grid-cols-2 gap-4">
             {(['x','y'] as const).map(axis=><div key={axis} className="space-y-1">
               <div className="flex items-center justify-between">
