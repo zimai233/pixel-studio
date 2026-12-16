@@ -73,7 +73,6 @@ import type { LayerOrderMove } from '../utils/canvasLayers';
 import type { AlignDirection } from '../utils/canvasLayout';
 import {
   CANVAS_BG_PRESETS,
-  normalizeHexColor,
   type CanvasUiTheme,
 } from '../utils/canvasTheme';
 import {
@@ -81,6 +80,7 @@ import {
   type InlinePanelState,
   type InlineTargetNode,
 } from './CanvasInlineToolPanel';
+import { FigmaColorField } from './FigmaColorField';
 
 export interface InspectableNode {
   id: string;
@@ -147,8 +147,8 @@ export interface CanvasPropertiesPanelProps {
   onCollapse: () => void;
 }
 
-const SWATCHES = ['#0d99ff', '#14ae5c', '#ffcd29', '#f24822', '#ffffff', '#1e1e1e'];
-const ARTBOARD_SWATCHES = ['#ffffff', '#f5f5f5', '#e5f4ff', '#1e1e1e', 'transparent'];
+const FIGMA_PRESETS = ['#0d99ff', '#14ae5c', '#ffcd29', '#f24822', '#ffffff', '#1e1e1e'];
+const ARTBOARD_PRESETS_HEX = ['#ffffff', '#f5f5f5', '#e5f4ff', '#1e1e1e'];
 
 const BLEND_MODES: Array<{ id: BlendModeKind; label: string }> = [
   { id: 'normal', label: '正常 (Normal)' },
@@ -202,16 +202,11 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
   onCollapse,
 }) => {
   const isDark = uiTheme === 'dark';
-  const [hexDraft, setHexDraft] = useState(effectiveCanvasBg);
   const [zoomMenuOpen, setZoomMenuOpen] = useState(false);
   const [lockAspect, setLockAspect] = useState(true);
   const [exportScale, setExportScale] = useState<1 | 2 | 3>(2);
   const [exportFormat, setExportFormat] = useState<'png' | 'jpeg' | 'webp'>('png');
   const zoomMenuRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    setHexDraft(effectiveCanvasBg);
-  }, [effectiveCanvasBg]);
 
   useEffect(() => {
     if (!zoomMenuOpen) return;
@@ -477,28 +472,16 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
 
                   <div className="space-y-1.5">
                     <span className="block font-medium text-[11px]">描边颜色 (Stroke)</span>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {SWATCHES.map((hex) => (
-                        <button
-                          key={`pen-${hex}`}
-                          type="button"
-                          onClick={() => onSetPenStrokeColor?.(hex)}
-                          className={`w-5 h-5 rounded-md border border-black/20 ${
-                            penStrokeColor.toLowerCase() === hex.toLowerCase()
-                              ? 'ring-2 ring-[#0d99ff]'
-                              : ''
-                          }`}
-                          style={{ backgroundColor: hex }}
-                        />
-                      ))}
-                      <input
-                        type="color"
-                        aria-label="自定义画笔颜色"
-                        value={normalizeHexColor(penStrokeColor) ?? '#0d99ff'}
-                        onChange={(e) => onSetPenStrokeColor?.(e.target.value)}
-                        className="w-5 h-5 rounded border border-black/20 cursor-pointer p-0 bg-transparent"
-                      />
-                    </div>
+                    <FigmaColorField
+                      value={penStrokeColor}
+                      onChange={(hex) => onSetPenStrokeColor?.(hex)}
+                      opacity={penOpacity}
+                      onOpacityChange={(op) => onSetPenOpacity?.(op)}
+                      presets={FIGMA_PRESETS}
+                      uiTheme={uiTheme}
+                      ariaLabel="画笔描边颜色"
+                      popoverTitle="Stroke"
+                    />
                   </div>
 
                   <div className="space-y-1">
@@ -553,56 +536,16 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                 </div>
 
                 <span className={`block text-[10px] font-semibold uppercase ${mutedCls}`}>
-                  画布背景色 (Background)
+                  Page
                 </span>
-
-                <div className="grid grid-cols-4 gap-1.5">
-                  {CANVAS_BG_PRESETS.map((preset) => {
-                    const active = effectiveCanvasBg.toLowerCase() === preset.hex;
-                    return (
-                      <button
-                        key={preset.hex}
-                        type="button"
-                        onClick={() => onSetCustomBg(preset.hex)}
-                        title={`${preset.label} (${preset.hex})`}
-                        className={`flex flex-col items-center gap-1 p-1 rounded-lg border text-[10px] transition ${
-                          active
-                            ? 'border-[#0d99ff] ring-1 ring-[#0d99ff]'
-                            : isDark
-                              ? 'border-[#3e3e3e] hover:border-[#0d99ff]'
-                              : 'border-[#e6e6e6] hover:border-[#0d99ff]'
-                        }`}
-                      >
-                        <span
-                          className="w-4 h-4 rounded-full border border-black/15"
-                          style={{ backgroundColor: preset.hex }}
-                        />
-                        <span className="truncate w-full text-center">{preset.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <input
-                    type="color"
-                    aria-label="自定义画布底色"
-                    value={normalizeHexColor(effectiveCanvasBg) ?? '#f5f5f5'}
-                    onChange={(e) => onSetCustomBg(e.target.value)}
-                    className="w-8 h-8 rounded-lg border border-[#e6e6e6] cursor-pointer p-0 bg-transparent shrink-0"
-                  />
-                  <input
-                    type="text"
-                    value={hexDraft}
-                    onChange={(e) => {
-                      setHexDraft(e.target.value);
-                      const norm = normalizeHexColor(e.target.value);
-                      if (norm) onSetCustomBg(norm);
-                    }}
-                    placeholder="#f5f5f5"
-                    className={`flex-1 px-2.5 py-1.5 rounded-lg border font-mono text-xs outline-none focus:border-[#0d99ff] ${inputCls}`}
-                  />
-                </div>
+                <FigmaColorField
+                  value={effectiveCanvasBg}
+                  onChange={(hex) => onSetCustomBg(hex)}
+                  presets={CANVAS_BG_PRESETS}
+                  uiTheme={uiTheme}
+                  ariaLabel="画布背景色"
+                  popoverTitle="Page"
+                />
               </div>
 
               <div className={`pt-3 border-t space-y-1.5 ${dividerCls}`}>
@@ -677,31 +620,15 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                   <span className={`block text-[10px] font-semibold uppercase ${mutedCls}`}>
                     填充 (Fill)
                   </span>
-                  <div className="flex items-center gap-1.5">
-                    {ARTBOARD_SWATCHES.map((hex) => (
-                      <button
-                        key={hex}
-                        type="button"
-                        onClick={() => onPatchNodeData(single.id, { backgroundColor: hex })}
-                        className={`w-6 h-6 rounded-lg border ${
-                          ab.backgroundColor === hex ? 'ring-2 ring-[#0d99ff]' : 'border-black/20'
-                        }`}
-                        style={{
-                          background:
-                            hex === 'transparent'
-                              ? 'repeating-conic-gradient(#d4d4d4 0 25%, #fff 0 50%) 50% / 10px 10px'
-                              : hex,
-                        }}
-                      />
-                    ))}
-                    <input
-                      type="color"
-                      aria-label="自定义画板填充"
-                      value={ab.backgroundColor === 'transparent' ? '#ffffff' : ab.backgroundColor}
-                      onChange={(e) => onPatchNodeData(single.id, { backgroundColor: e.target.value })}
-                      className="w-6 h-6 rounded-lg border border-black/20 cursor-pointer p-0 bg-transparent"
-                    />
-                  </div>
+                  <FigmaColorField
+                    value={ab.backgroundColor}
+                    onChange={(hex) => onPatchNodeData(single.id, { backgroundColor: hex })}
+                    allowTransparent
+                    presets={ARTBOARD_PRESETS_HEX}
+                    uiTheme={uiTheme}
+                    ariaLabel="画板填充颜色"
+                    popoverTitle="Fill"
+                  />
                 </div>
 
                 <div className={`pt-3 border-t space-y-2 ${dividerCls}`}>
@@ -727,25 +654,14 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                   </div>
                   {hasAbStroke && (
                     <>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {SWATCHES.map((hex) => (
-                          <button
-                            key={`abs-${hex}`}
-                            type="button"
-                            onClick={() => onPatchNodeData(single.id, { stroke: hex })}
-                            className={`w-5 h-5 rounded-md border border-black/20 ${
-                              ab.stroke === hex ? 'ring-2 ring-[#0d99ff]' : ''
-                            }`}
-                            style={{ backgroundColor: hex }}
-                          />
-                        ))}
-                        <input
-                          type="color"
-                          value={normalizeHexColor(ab.stroke ?? '#e6e6e6') ?? '#e6e6e6'}
-                          onChange={(e) => onPatchNodeData(single.id, { stroke: e.target.value })}
-                          className="w-5 h-5 rounded border border-black/20 cursor-pointer p-0 bg-transparent"
-                        />
-                      </div>
+                      <FigmaColorField
+                        value={ab.stroke ?? '#e6e6e6'}
+                        onChange={(hex) => onPatchNodeData(single.id, { stroke: hex })}
+                        presets={FIGMA_PRESETS}
+                        uiTheme={uiTheme}
+                        ariaLabel="画板描边颜色"
+                        popoverTitle="Stroke"
+                      />
                       <div className="flex justify-between text-[11px]">
                         <span>粗细</span>
                         <span className="font-mono">{ab.strokeWidth ?? 2} px</span>
@@ -856,60 +772,30 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                 {isClosed && (
                   <div className={`pt-3 border-t space-y-2 ${dividerCls}`}>
                     <span className="block font-medium text-[11px]">填充 (Fill)</span>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        title="无填充"
-                        onClick={() => onPatchNodeData(single.id, { fill: 'transparent' })}
-                        className={`w-5 h-5 rounded-md border ${
-                          vec.fill === 'transparent' ? 'ring-2 ring-[#0d99ff]' : 'border-black/20'
-                        }`}
-                        style={{
-                          background: 'repeating-conic-gradient(#d4d4d4 0 25%, #fff 0 50%) 50% / 8px 8px',
-                        }}
-                      />
-                      {SWATCHES.map((hex) => (
-                        <button
-                          key={`vf-${hex}`}
-                          type="button"
-                          onClick={() => onPatchNodeData(single.id, { fill: hex })}
-                          className={`w-5 h-5 rounded-md border border-black/20 ${
-                            vec.fill === hex ? 'ring-2 ring-[#0d99ff]' : ''
-                          }`}
-                          style={{ backgroundColor: hex }}
-                        />
-                      ))}
-                      <input
-                        type="color"
-                        value={vec.fill === 'transparent' ? '#0d99ff' : vec.fill}
-                        onChange={(e) => onPatchNodeData(single.id, { fill: e.target.value })}
-                        className="w-5 h-5 rounded border border-black/20 cursor-pointer p-0 bg-transparent"
-                      />
-                    </div>
+                    <FigmaColorField
+                      value={vec.fill}
+                      onChange={(hex) => onPatchNodeData(single.id, { fill: hex })}
+                      opacity={vec.opacity}
+                      onOpacityChange={(op) => onPatchNodeData(single.id, { opacity: op })}
+                      allowTransparent
+                      presets={FIGMA_PRESETS}
+                      uiTheme={uiTheme}
+                      ariaLabel="矢量填充颜色"
+                      popoverTitle="Fill"
+                    />
                   </div>
                 )}
 
                 <div className={`pt-3 border-t space-y-2 ${dividerCls}`}>
                   <span className="block font-medium text-[11px]">描边 (Stroke)</span>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {SWATCHES.map((hex) => (
-                      <button
-                        key={`vs-${hex}`}
-                        type="button"
-                        onClick={() => onPatchNodeData(single.id, { stroke: hex })}
-                        className={`w-5 h-5 rounded-md border border-black/20 ${
-                          vec.stroke === hex ? 'ring-2 ring-[#0d99ff]' : ''
-                        }`}
-                        style={{ backgroundColor: hex }}
-                      />
-                    ))}
-                    <input
-                      type="color"
-                      value={vec.stroke === 'transparent' ? '#0d99ff' : vec.stroke}
-                      onChange={(e) => onPatchNodeData(single.id, { stroke: e.target.value })}
-                      className="w-5 h-5 rounded border border-black/20 cursor-pointer p-0 bg-transparent"
-                    />
-                  </div>
+                  <FigmaColorField
+                    value={vec.stroke}
+                    onChange={(hex) => onPatchNodeData(single.id, { stroke: hex })}
+                    presets={FIGMA_PRESETS}
+                    uiTheme={uiTheme}
+                    ariaLabel="矢量描边颜色"
+                    popoverTitle="Stroke"
+                  />
                   <div className="flex justify-between text-[11px] pt-1">
                     <span>描边粗细</span>
                     <span className="font-mono">{vec.strokeWidth ?? 3} px</span>
@@ -1063,44 +949,30 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                 </div>
 
                 <div className={`pt-3 border-t space-y-2 ${dividerCls}`}>
-                  <span className="block font-medium text-[11px]">文字颜色与底色</span>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {SWATCHES.map((hex) => (
-                      <button
-                        key={`tc-${hex}`}
-                        type="button"
-                        onClick={() => onPatchNodeData(single.id, { color: hex })}
-                        className={`w-5 h-5 rounded-md border border-black/20 ${
-                          txt.color === hex ? 'ring-2 ring-[#0d99ff]' : ''
-                        }`}
-                        style={{ backgroundColor: hex }}
-                      />
-                    ))}
-                    <input
-                      type="color"
-                      value={txt.color}
-                      onChange={(e) => onPatchNodeData(single.id, { color: e.target.value })}
-                      className="w-5 h-5 rounded border border-black/20 cursor-pointer p-0 bg-transparent"
-                    />
-                  </div>
-                  <div className="grid grid-cols-3 gap-1 pt-1">
-                    {[
-                      { label: '无底色', val: 'transparent' },
-                      { label: '白底', val: '#ffffff' },
-                      { label: '深底', val: '#1e1e1e' },
-                    ].map((bg) => (
-                      <button
-                        key={bg.val}
-                        type="button"
-                        onClick={() => onPatchNodeData(single.id, { backgroundColor: bg.val })}
-                        className={`py-1 rounded-md border text-[10px] ${
-                          txt.backgroundColor === bg.val ? 'bg-[#0d99ff] border-[#0d99ff] text-white font-semibold' : 'studio-option'
-                        }`}
-                      >
-                        {bg.label}
-                      </button>
-                    ))}
-                  </div>
+                  <span className="block font-medium text-[11px]">文字填充 (Fill)</span>
+                  <FigmaColorField
+                    value={txt.color}
+                    onChange={(hex) => onPatchNodeData(single.id, { color: hex })}
+                    presets={FIGMA_PRESETS}
+                    uiTheme={uiTheme}
+                    ariaLabel="文字颜色"
+                    popoverTitle="Fill"
+                  />
+                  <span className={`block text-[10px] font-medium pt-1 ${mutedCls}`}>文字底色 (Background)</span>
+                  <FigmaColorField
+                    value={txt.backgroundColor}
+                    onChange={(hex) => onPatchNodeData(single.id, { backgroundColor: hex })}
+                    allowTransparent
+                    presets={ARTBOARD_PRESETS_HEX}
+                    uiTheme={uiTheme}
+                    ariaLabel="文字背景色"
+                    popoverTitle="Background"
+                    onRemove={
+                      txt.backgroundColor !== 'transparent'
+                        ? () => onPatchNodeData(single.id, { backgroundColor: 'transparent' })
+                        : undefined
+                    }
+                  />
                 </div>
 
                 {renderLayerOrderRow(single.id, Boolean(txt.locked))}
@@ -1334,29 +1206,19 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                   </div>
 
                   {hasFill && (
-                    <div className="space-y-1.5">
-                      <span className={`block text-[11px] ${mutedCls}`}>图像底色填充</span>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {SWATCHES.map((hex) => (
-                          <button
-                            key={`imf-${hex}`}
-                            type="button"
-                            onClick={() => onPatchNodeData(single.id, { fill: hex, fillVisible: true })}
-                            className={`w-5 h-5 rounded-md border border-black/20 ${
-                              img.fill === hex ? 'ring-2 ring-[#0d99ff]' : ''
-                            }`}
-                            style={{ backgroundColor: hex }}
-                          />
-                        ))}
-                        <input
-                          type="color"
-                          aria-label="自定义图像底色填充"
-                          value={normalizeHexColor(img.fill ?? '#ffffff') ?? '#ffffff'}
-                          onChange={(e) => onPatchNodeData(single.id, { fill: e.target.value, fillVisible: true })}
-                          className="w-5 h-5 rounded border border-black/20 cursor-pointer p-0 bg-transparent"
-                        />
-                      </div>
-                    </div>
+                    <FigmaColorField
+                      value={img.fill ?? '#ffffff'}
+                      onChange={(hex) => onPatchNodeData(single.id, { fill: hex, fillVisible: true })}
+                      visible={img.fillVisible ?? false}
+                      onToggleVisible={() =>
+                        onPatchNodeData(single.id, { fillVisible: !(img.fillVisible ?? false) })
+                      }
+                      onRemove={() => onPatchNodeData(single.id, { fillVisible: false })}
+                      presets={FIGMA_PRESETS}
+                      uiTheme={uiTheme}
+                      ariaLabel="图像底色填充"
+                      popoverTitle="Fill"
+                    />
                   )}
                 </div>
 
@@ -1403,26 +1265,19 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
 
                   {hasStroke && (
                     <div className="space-y-2">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {SWATCHES.map((hex) => (
-                          <button
-                            key={`ims-${hex}`}
-                            type="button"
-                            onClick={() => onPatchNodeData(single.id, { stroke: hex, strokeVisible: true })}
-                            className={`w-5 h-5 rounded-md border border-black/20 ${
-                              img.stroke === hex ? 'ring-2 ring-[#0d99ff]' : ''
-                            }`}
-                            style={{ backgroundColor: hex }}
-                          />
-                        ))}
-                        <input
-                          type="color"
-                          aria-label="自定义描边颜色"
-                          value={normalizeHexColor(img.stroke ?? '#0d99ff') ?? '#0d99ff'}
-                          onChange={(e) => onPatchNodeData(single.id, { stroke: e.target.value, strokeVisible: true })}
-                          className="w-5 h-5 rounded border border-black/20 cursor-pointer p-0 bg-transparent"
-                        />
-                      </div>
+                      <FigmaColorField
+                        value={img.stroke ?? '#0d99ff'}
+                        onChange={(hex) => onPatchNodeData(single.id, { stroke: hex, strokeVisible: true })}
+                        visible={img.strokeVisible ?? false}
+                        onToggleVisible={() =>
+                          onPatchNodeData(single.id, { strokeVisible: !(img.strokeVisible ?? false) })
+                        }
+                        onRemove={() => onPatchNodeData(single.id, { strokeVisible: false })}
+                        presets={FIGMA_PRESETS}
+                        uiTheme={uiTheme}
+                        ariaLabel="图像描边颜色"
+                        popoverTitle="Stroke"
+                      />
 
                       <div className="space-y-1">
                         <div className="flex justify-between text-[11px]">
@@ -1524,32 +1379,18 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                         {renderNumberField('Y', img.shadowY ?? 10, (shadowY) => onPatchNodeData(single.id, { shadowY }), -32, 32)}
                         {renderNumberField('模糊', img.shadowBlur ?? 24, (shadowBlur) => onPatchNodeData(single.id, { shadowBlur }), 0, 64)}
                       </div>
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="color"
-                          aria-label="投影颜色"
-                          value={normalizeHexColor(img.shadowColor ?? '#000000') ?? '#000000'}
-                          onChange={(e) => onPatchNodeData(single.id, { shadowColor: e.target.value })}
-                          className="w-6 h-6 rounded border border-black/20 cursor-pointer p-0 bg-transparent shrink-0"
-                        />
-                        <div className="flex-1 space-y-0.5">
-                          <div className="flex justify-between text-[10px]">
-                            <span>投影浓度</span>
-                            <span className="font-mono">{Math.round((img.shadowOpacity ?? 0.25) * 100)}%</span>
-                          </div>
-                          <input
-                            type="range"
-                            min={0.05}
-                            max={1}
-                            step={0.05}
-                            value={img.shadowOpacity ?? 0.25}
-                            onChange={(e) =>
-                              onPatchNodeData(single.id, { shadowOpacity: Number(e.target.value) })
-                            }
-                            className="w-full"
-                          />
-                        </div>
-                      </div>
+                      <FigmaColorField
+                        value={img.shadowColor ?? '#000000'}
+                        onChange={(hex) => onPatchNodeData(single.id, { shadowColor: hex })}
+                        opacity={img.shadowOpacity ?? 0.25}
+                        onOpacityChange={(op) =>
+                          onPatchNodeData(single.id, { shadowOpacity: op })
+                        }
+                        presets={FIGMA_PRESETS}
+                        uiTheme={uiTheme}
+                        ariaLabel="投影颜色"
+                        popoverTitle="Drop Shadow"
+                      />
                     </div>
                   )}
 
