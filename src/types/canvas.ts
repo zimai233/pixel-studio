@@ -74,6 +74,11 @@ export interface CanvasApplyPayload {
 
 export type InlineToolKind = 'matting' | 'restore' | 'compress' | 'quick' | 'ai-img2img';
 
+export type BlendModeKind = 'normal' | 'multiply' | 'screen' | 'overlay' | 'darken' | 'lighten';
+export type ImageFitMode = 'contain' | 'cover' | 'fill';
+export type StrokeStyleKind = 'solid' | 'dashed' | 'dotted';
+export type StrokeAlignKind = 'inside' | 'center' | 'outside';
+
 export interface CanvasImageNodeData extends Record<string, unknown> {
   title: string;
   file: File;
@@ -88,6 +93,28 @@ export interface CanvasImageNodeData extends Record<string, unknown> {
   uiTheme?: CanvasUiTheme;
   activeInlineTool?: InlineToolKind | null;
   isCropping?: boolean;
+  // Figma UI3 Design Properties (all optional; transparent image by default)
+  opacity?: number;
+  rotation?: number;
+  flipH?: boolean;
+  flipV?: boolean;
+  cornerRadius?: number;
+  blendMode?: BlendModeKind;
+  fitMode?: ImageFitMode;
+  fill?: string;
+  fillVisible?: boolean;
+  stroke?: string;
+  strokeWidth?: number;
+  strokeStyle?: StrokeStyleKind;
+  strokeAlign?: StrokeAlignKind;
+  strokeVisible?: boolean;
+  shadowEnabled?: boolean;
+  shadowX?: number;
+  shadowY?: number;
+  shadowBlur?: number;
+  shadowColor?: string;
+  shadowOpacity?: number;
+  blur?: number;
   onAction?: (nodeId: string, action: CanvasActionKind) => void;
   onCropConfirm?: (nodeId: string, rect: NormalizedCropRect) => void;
   onCropCancel?: () => void;
@@ -97,6 +124,10 @@ export interface CanvasArtboardNodeData extends Record<string, unknown> {
   title: string;
   backgroundColor: string;
   cornerRadius: number;
+  opacity?: number;
+  stroke?: string;
+  strokeWidth?: number;
+  shadowEnabled?: boolean;
   locked?: boolean;
   uiTheme?: CanvasUiTheme;
   onChange?: (nodeId: string, patch: Partial<CanvasArtboardNodeData>) => void;

@@ -75,6 +75,14 @@ export const CanvasArtboardNode: React.FC<NodeProps> = memo(
           style={{
             backgroundColor: ab.backgroundColor === 'transparent' ? 'transparent' : ab.backgroundColor,
             borderRadius: `${ab.cornerRadius ?? 0}px`,
+            opacity: ab.opacity ?? 1,
+            border:
+              ab.stroke && ab.stroke !== 'transparent' && (ab.strokeWidth ?? 0) > 0
+                ? `${ab.strokeWidth}px solid ${ab.stroke}`
+                : undefined,
+            boxShadow: ab.shadowEnabled
+              ? '0 14px 36px -10px rgba(0, 0, 0, 0.28)'
+              : undefined,
           }}
           className={`w-full h-full transition-shadow ${
             selected

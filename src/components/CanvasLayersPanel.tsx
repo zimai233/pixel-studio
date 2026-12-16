@@ -41,6 +41,7 @@ export interface LayerItemInput {
 export interface CanvasLayersPanelProps {
   nodes: LayerItemInput[];
   uiTheme: CanvasUiTheme;
+  settingsMenu?: React.ReactNode;
   onSelect: (id: string) => void;
   onReorder: (id: string, move: LayerOrderMove) => void;
   onToggleVisibility: (id: string) => void;
@@ -56,6 +57,7 @@ export interface CanvasLayersPanelProps {
 export const CanvasLayersPanel: React.FC<CanvasLayersPanelProps> = ({
   nodes,
   uiTheme,
+  settingsMenu,
   onSelect,
   onReorder,
   onToggleVisibility,
@@ -145,14 +147,17 @@ export const CanvasLayersPanel: React.FC<CanvasLayersPanelProps> = ({
             <span className={`text-[10px] block truncate ${mutedCls}`}>Figma 无限画布</span>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          title="收起左侧图层栏 (Ctrl+\)"
-          className={`p-1 rounded-lg transition ${isDark ? 'hover:bg-[#383838] text-[#a3a3a3]' : 'hover:bg-[#f0f0f0] text-[#6e6e6e]'}`}
-        >
-          <PanelLeftClose className="w-4 h-4" />
-        </button>
+        <div className="flex items-center gap-0.5 shrink-0">
+          {settingsMenu}
+          <button
+            type="button"
+            onClick={onClose}
+            title="收起左侧图层栏 (Ctrl+\)"
+            className={`p-1 rounded-lg transition ${isDark ? 'hover:bg-[#383838] text-[#a3a3a3]' : 'hover:bg-[#f0f0f0] text-[#6e6e6e]'}`}
+          >
+            <PanelLeftClose className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
       {/* Layers Subheader + Quick Create */}

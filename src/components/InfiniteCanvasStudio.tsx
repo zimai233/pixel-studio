@@ -7,6 +7,7 @@ import {
   Panel,
   ReactFlow,
   ReactFlowProvider,
+  ViewportPortal,
   useEdgesState,
   useNodesState,
   useReactFlow,
@@ -22,7 +23,6 @@ import {
   Hand,
   ImagePlus,
   Layers,
-  Moon,
   MousePointer2,
   MoveUpRight,
   Palette,
@@ -31,7 +31,6 @@ import {
   Smartphone,
   Sparkles,
   Square,
-  Sun,
   Type,
   Upload,
 } from 'lucide-react';
@@ -40,6 +39,8 @@ import { CanvasImageNode } from './CanvasImageNode';
 import type { InlinePanelState, InlineTargetNode } from './CanvasInlineToolPanel';
 import { CanvasLayersPanel } from './CanvasLayersPanel';
 import { CanvasPropertiesPanel } from './CanvasPropertiesPanel';
+import { CanvasRulers } from './CanvasRulers';
+import { CanvasSettingsMenu } from './CanvasSettingsMenu';
 import { CanvasTextNode } from './CanvasTextNode';
 import { CanvasVectorNode } from './CanvasVectorNode';
 import { StudioModal } from './StudioModal';
@@ -86,6 +87,8 @@ import {
   saveCustomCanvasBg,
   type CanvasUiTheme,
 } from '../utils/canvasTheme';
+import { computeSmartSnap, type AlignmentGuide } from '../utils/canvasSnap';
+import { exportStyledImageNode } from '../utils/nodeExport';
 import { cropImageFileNormalized } from '../utils/quickImageOps';
 import { buildSmoothSvgPath, normalizeFreehandPoints } from '../utils/vectorPath';
 
@@ -217,7 +220,7 @@ function toInlineTarget(node: ImageCanvasNode): InlineTargetNode {
 const InfiniteCanvasWorkspace: React.FC = () => {
   const [nodes, setNodes, onNodesChange] = useNodesState<CanvasNode>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
-  const { screenToFlowPosition, fitView, zoomIn, zoomOut, setCenter, getZoom, getViewport, setViewport } =
+  const { screenToFlowPosition, fitView, zoomIn, zoomOut, zoomTo, setCenter, getZoom, getViewport, setViewport } =
     useReactFlow();
 
   const [leftSidebarOpen, setLeftSidebarOpen] = useState<boolean>(() =>
@@ -229,8 +232,14 @@ const InfiniteCanvasWorkspace: React.FC = () => {
 
   const [interactionMode, setInteractionMode] = useState<CanvasInteractionMode>('select');
   const [showArtboardMenu, setShowArtboardMenu] = useState(false);
+  const [showDotGrid, setShowDotGrid] = useState(true);
+  const [showRulers, setShowRulers] = useState(false);
+  const [snapEnabled, setSnapEnabled] = useState(true);
   const [showMinimap, setShowMinimap] = useState(true);
   const [showEdges, setShowEdges] = useState(true);
+  const [spacePanning, setSpacePanning] = useState(false);
+  const [snapGuides, setSnapGuides] = useState<AlignmentGuide[]>([]);
+  const [contextMenu, setContextMenu] = useState<{ nodeId: string; x: number; y: number } | null>(null);
   const [zoomPct, setZoomPct] = useState(100);
 
   const [uiTheme, setUiTheme] = useState<CanvasUiTheme>(() => loadCanvasTheme());
@@ -248,6 +257,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
 
   const nodesRef = useRef<CanvasNode[]>([]);
   nodesRef.current = nodes;
+  const clipboardNodesRef = useRef<CanvasNode[]>([]);
   const toastTimerRef = useRef<number | null>(null);
   const createdUrlsRef = useRef<Set<string>>(new Set());
   const overlayPanRef = useRef<{ pointerId: number; lastX: number; lastY: number } | null>(null);
@@ -261,7 +271,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
   const isDark = uiTheme === 'dark';
   const effectiveCanvasBg = customCanvasBg ?? DEFAULT_CANVAS_BG[uiTheme];
   const dotColor = useMemo(() => computeDotColorForBg(effectiveCanvasBg), [effectiveCanvasBg]);
-  const isDrawingMode = interactionMode !== 'select' && interactionMode !== 'pan';
+  const isDrawingMode = interactionMode !== 'select' && interactionMode !== 'pan' && !spacePanning;
 
   const notify = useCallback((msg: string) => {
     setToast(msg);
@@ -1232,31 +1242,143 @@ const InfiniteCanvasWorkspace: React.FC = () => {
     void setViewport({ x: vp.x - e.deltaX, y: vp.y - e.deltaY, zoom: vp.zoom });
   };
 
-  // Global clipboard paste & Figma keyboard shortcuts
+  // Global clipboard paste & full Figma keyboard shortcuts
+  const cloneNodeWithOffset = useCallback(
+    (src: CanvasNode, zBase: number, offset = 28): CanvasNode => {
+      const prefix =
+        src.type === 'imageNode'
+          ? 'img'
+          : src.type === 'artboardNode'
+            ? 'ab'
+            : src.type === 'textNode'
+              ? 'txt'
+              : 'vec';
+      return {
+        ...src,
+        id: `${prefix}-${crypto.randomUUID().slice(0, 8)}`,
+        position: { x: src.position.x + offset, y: src.position.y + offset },
+        zIndex: zBase,
+        selected: true,
+        data: {
+          ...src.data,
+          title: `${String(src.data.title || '图层')} 副本`,
+        },
+      } as CanvasNode;
+    },
+    []
+  );
+
+  const handleExportStyledImage = useCallback(
+    async (nodeId: string, options: { scale: 1 | 2 | 3; format: 'png' | 'jpeg' | 'webp' }) => {
+      const target = nodesRef.current.find((n) => n.id === nodeId);
+      if (!target || target.type !== 'imageNode') return;
+      try {
+        const file = await exportStyledImageNode(target, options);
+        const url = URL.createObjectURL(file);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = file.name;
+        a.click();
+        URL.revokeObjectURL(url);
+        notify(`已导出 ${file.name}`);
+      } catch (err) {
+        notify(err instanceof Error ? err.message : '导出图片失败');
+      }
+    },
+    [notify]
+  );
+
+  const handleNodeDrag = useCallback(
+    (_evt: unknown, dragged: Node) => {
+      if (!snapEnabled) {
+        if (snapGuides.length > 0) setSnapGuides([]);
+        return;
+      }
+      const selectedCount = nodesRef.current.filter((n) => n.selected).length;
+      if (selectedCount > 1) {
+        if (snapGuides.length > 0) setSnapGuides([]);
+        return;
+      }
+
+      const w = Number(dragged.style?.width ?? dragged.width ?? 200) || 200;
+      const h = Number(dragged.style?.height ?? dragged.height ?? 150) || 150;
+      const peers = nodesRef.current
+        .filter((n) => n.id !== dragged.id && !n.hidden)
+        .map((n) => ({
+          id: n.id,
+          x: n.position.x,
+          y: n.position.y,
+          width: Number(n.style?.width ?? n.width ?? 200) || 200,
+          height: Number(n.style?.height ?? n.height ?? 150) || 150,
+        }));
+
+      const threshold = 6 / Math.max(0.2, getZoom());
+      const snap = computeSmartSnap(
+        { id: dragged.id, x: dragged.position.x, y: dragged.position.y, width: w, height: h },
+        peers,
+        threshold
+      );
+      setSnapGuides(snap.guides);
+
+      if (snap.x !== dragged.position.x || snap.y !== dragged.position.y) {
+        setNodes((prev) =>
+          prev.map((n) =>
+            n.id === dragged.id ? ({ ...n, position: { x: snap.x, y: snap.y } } as CanvasNode) : n
+          )
+        );
+      }
+    },
+    [getZoom, setNodes, snapEnabled, snapGuides.length]
+  );
+
+  const handleNodeDragStop = useCallback(() => {
+    setSnapGuides([]);
+  }, []);
+
   useEffect(() => {
+    const isEditable = (target: EventTarget | null) => {
+      const el = target as HTMLElement | null;
+      return Boolean(el && (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || el.isContentEditable));
+    };
+
     const onPaste = (e: ClipboardEvent) => {
-      if (fullOverlay) return;
-      const target = e.target as HTMLElement | null;
-      if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
+      if (fullOverlay || isEditable(e.target)) return;
       const items = e.clipboardData?.items;
-      if (!items) return;
       const files: File[] = [];
-      for (const item of items) {
-        if (item.type.startsWith('image/')) {
-          const file = item.getAsFile();
-          if (file) files.push(file);
+      if (items) {
+        for (const item of items) {
+          if (item.type.startsWith('image/')) {
+            const file = item.getAsFile();
+            if (file) files.push(file);
+          }
         }
       }
       if (files.length > 0) {
         e.preventDefault();
         void addFilesToCanvas(files, { tag: '上传' });
+        return;
+      }
+      if (clipboardNodesRef.current.length > 0) {
+        e.preventDefault();
+        let nextZ = getNextLayerZIndex(nodesRef.current, false);
+        const clones = clipboardNodesRef.current.map((n) => cloneNodeWithOffset(n, nextZ++, 32));
+        clipboardNodesRef.current = clones;
+        setNodes((prev): CanvasNode[] => [
+          ...prev.map((n) => ({ ...n, selected: false })),
+          ...clones,
+        ]);
+        notify(`已粘贴 ${clones.length} 个图层`);
       }
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (fullOverlay) return;
-      const target = e.target as HTMLElement | null;
-      if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
+      if (fullOverlay || isEditable(e.target)) return;
+
+      if (e.code === 'Space' && !croppingNodeId) {
+        e.preventDefault();
+        if (!e.repeat) setSpacePanning(true);
+        return;
+      }
 
       const key = e.key.toLowerCase();
       if ((e.metaKey || e.ctrlKey) && key === '\\') {
@@ -1267,18 +1389,106 @@ const InfiniteCanvasWorkspace: React.FC = () => {
         return;
       }
       if (key === 'escape') {
+        setContextMenu(null);
         setCroppingNodeId(null);
         setShowArtboardMenu(false);
         setInteractionMode('select');
         return;
       }
+
       if (e.metaKey || e.ctrlKey) {
-        if (key === 'd' && selectedNodes.length === 1) {
+        if (key === 'a') {
           e.preventDefault();
-          handleDuplicateCommonNode(selectedNodes[0].id);
+          setNodes((prev) => prev.map((n) => (n.hidden ? n : { ...n, selected: true })));
+        } else if (key === 'c' && selectedNodes.length > 0) {
+          clipboardNodesRef.current = selectedNodes;
+          notify(`已复制 ${selectedNodes.length} 个图层（Ctrl+V 粘贴）`);
+        } else if (key === 'd' && selectedNodes.length > 0) {
+          e.preventDefault();
+          if (selectedNodes.length === 1) {
+            handleDuplicateCommonNode(selectedNodes[0].id);
+          } else {
+            let nextZ = getNextLayerZIndex(nodesRef.current, false);
+            const clones = selectedNodes.map((n) => cloneNodeWithOffset(n, nextZ++, 28));
+            setNodes((prev): CanvasNode[] => [
+              ...prev.map((n) => ({ ...n, selected: false })),
+              ...clones,
+            ]);
+          }
+        } else if (key === '0') {
+          e.preventDefault();
+          void zoomTo(1, { duration: 200 });
+        } else if (e.key === '=' || e.key === '+') {
+          e.preventDefault();
+          void zoomIn({ duration: 150 });
+        } else if (e.key === '-') {
+          e.preventDefault();
+          void zoomOut({ duration: 150 });
+        } else if (e.key === ']' || e.key === '[') {
+          e.preventDefault();
+          const move: LayerOrderMove = e.key === ']' ? 'top' : 'bottom';
+          selectedNodes.forEach((n) => handleReorderLayer(n.id, move));
+        } else if (e.shiftKey && key === 'l' && selectedNodes.length > 0) {
+          e.preventDefault();
+          selectedNodes.forEach((n) => handleToggleLockById(n.id));
+        } else if (e.shiftKey && key === 'h' && selectedNodes.length > 0) {
+          e.preventDefault();
+          const idSet = new Set(selectedNodes.map((n) => n.id));
+          setNodes((prev) => prev.map((n) => (idSet.has(n.id) ? { ...n, hidden: !n.hidden } : n)));
         }
         return;
       }
+
+      if (e.shiftKey && (key === '!' || e.key === '1' || e.code === 'Digit1')) {
+        e.preventDefault();
+        void fitView({ padding: 0.25, duration: 280 });
+        return;
+      }
+      if (e.shiftKey && (key === '@' || e.key === '2' || e.code === 'Digit2')) {
+        if (selectedNodes.length > 0) {
+          e.preventDefault();
+          void fitView({ nodes: selectedNodes, padding: 0.25, duration: 280 });
+        }
+        return;
+      }
+      if (e.shiftKey && key === 'r') {
+        e.preventDefault();
+        setShowRulers((v) => !v);
+        return;
+      }
+      if (e.shiftKey && key === 'g') {
+        e.preventDefault();
+        setShowDotGrid((v) => !v);
+        return;
+      }
+      if (e.key === ']' || e.key === '[') {
+        if (selectedNodes.length > 0) {
+          e.preventDefault();
+          const move: LayerOrderMove = e.key === ']' ? 'up' : 'down';
+          selectedNodes.forEach((n) => handleReorderLayer(n.id, move));
+        }
+        return;
+      }
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+        if (selectedNodes.length > 0 && !croppingNodeId) {
+          e.preventDefault();
+          const step = e.shiftKey ? 10 : 1;
+          const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
+          const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
+          const idSet = new Set(selectedNodes.filter((n) => !n.data.locked).map((n) => n.id));
+          if (idSet.size > 0) {
+            setNodes((prev) =>
+              prev.map((n) =>
+                idSet.has(n.id)
+                  ? ({ ...n, position: { x: n.position.x + dx, y: n.position.y + dy } } as CanvasNode)
+                  : n
+              )
+            );
+          }
+        }
+        return;
+      }
+
       if (key === 'v') toggleTool('select');
       else if (key === 'h') toggleTool('pan');
       else if (key === 'f') toggleTool('artboard');
@@ -1298,23 +1508,41 @@ const InfiniteCanvasWorkspace: React.FC = () => {
       }
     };
 
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'Space') setSpacePanning(false);
+    };
+    const onBlur = () => setSpacePanning(false);
+
     window.addEventListener('paste', onPaste);
     window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
     return () => {
       window.removeEventListener('paste', onPaste);
       window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
     };
   }, [
     fullOverlay,
     leftSidebarOpen,
     rightSidebarOpen,
     addFilesToCanvas,
+    cloneNodeWithOffset,
     selectedNodes,
     selectedImageNodes,
     croppingNodeId,
     handleDuplicateCommonNode,
+    handleReorderLayer,
+    handleToggleLockById,
     deleteNodesByIds,
     toggleTool,
+    setNodes,
+    zoomTo,
+    zoomIn,
+    zoomOut,
+    fitView,
+    notify,
   ]);
 
   const activeNodeForOverlay = useMemo(() => {
@@ -1326,6 +1554,33 @@ const InfiniteCanvasWorkspace: React.FC = () => {
     ? 'bg-[#2c2c2c]/98 border-[#3e3e3e] text-[#f5f5f5] shadow-[0_6px_24px_rgba(0,0,0,0.48),0_0_0_0.5px_rgba(255,255,255,0.08)] canvas-dark'
     : 'bg-[#ffffff]/98 border-[#e6e6e6] text-[#1e1e1e] shadow-[0_2px_12px_rgba(0,0,0,0.08),0_0_0_0.5px_rgba(0,0,0,0.06)]';
   const mutedTextCls = isDark ? 'text-[#a3a3a3]' : 'text-[#6e6e6e]';
+
+  const settingsMenuNode = (
+    <CanvasSettingsMenu
+      uiTheme={uiTheme}
+      showDotGrid={showDotGrid}
+      showRulers={showRulers}
+      snapEnabled={snapEnabled}
+      showMinimap={showMinimap}
+      showEdges={showEdges}
+      hasNodes={nodes.length > 0}
+      aiConfig={aiConfig}
+      onToggleTheme={handleToggleTheme}
+      onToggleDotGrid={() => setShowDotGrid((v) => !v)}
+      onToggleRulers={() => setShowRulers((v) => !v)}
+      onToggleSnap={() => setSnapEnabled((v) => !v)}
+      onToggleMinimap={() => setShowMinimap((v) => !v)}
+      onToggleEdges={() => setShowEdges((v) => !v)}
+      onArrangeGrid={() => handleArrangeGrid(false)}
+      onLoadSamples={async () => {
+        const samples = await createSampleImageFiles();
+        await addFilesToCanvas(samples, { tag: '示例' });
+      }}
+      onOpenAiSettings={() => openInlinePanel({ kind: 'ai-settings' })}
+    />
+  );
+
+  const contextNode = contextMenu ? nodes.find((n) => n.id === contextMenu.nodeId) ?? null : null;
 
   return (
     <div
@@ -1356,13 +1611,23 @@ const InfiniteCanvasWorkspace: React.FC = () => {
         }
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
+        onNodeDrag={handleNodeDrag}
+        onNodeDragStop={handleNodeDragStop}
+        onNodeContextMenu={(e, node) => {
+          e.preventDefault();
+          setNodes((prev) =>
+            prev.map((n) => (n.id === node.id ? { ...n, selected: true } : n))
+          );
+          setContextMenu({ nodeId: node.id, x: e.clientX, y: e.clientY });
+        }}
         onMoveEnd={(_evt, vp) => setZoomPct(Math.round(vp.zoom * 100))}
         onPaneClick={() => {
           setShowArtboardMenu(false);
           setCroppingNodeId(null);
+          setContextMenu(null);
         }}
-        panOnDrag={interactionMode === 'pan' ? true : [1, 2]}
-        selectionOnDrag={interactionMode === 'select'}
+        panOnDrag={interactionMode === 'pan' || spacePanning ? true : [1, 2]}
+        selectionOnDrag={interactionMode === 'select' && !spacePanning}
         panOnScroll
         zoomOnScroll
         minZoom={0.12}
@@ -1371,13 +1636,51 @@ const InfiniteCanvasWorkspace: React.FC = () => {
         proOptions={{ hideAttribution: true }}
         deleteKeyCode={null}
       >
-        <Background
-          variant={BackgroundVariant.Dots}
-          gap={22}
-          size={1.35}
-          color={dotColor}
-          bgColor={effectiveCanvasBg}
-        />
+        {showDotGrid && (
+          <Background
+            variant={BackgroundVariant.Dots}
+            gap={22}
+            size={1.35}
+            color={dotColor}
+            bgColor={effectiveCanvasBg}
+          />
+        )}
+
+        {/* Smart Alignment Guides */}
+        {snapGuides.length > 0 && (
+          <ViewportPortal>
+            <svg className="overflow-visible pointer-events-none">
+              {snapGuides.map((g, idx) =>
+                g.axis === 'x' ? (
+                  <line
+                    key={`gx-${idx}`}
+                    x1={g.pos}
+                    y1={g.start}
+                    x2={g.pos}
+                    y2={g.end}
+                    stroke="#f24822"
+                    strokeWidth={1 / Math.max(0.15, getZoom())}
+                    strokeDasharray={`${4 / Math.max(0.15, getZoom())} ${3 / Math.max(0.15, getZoom())}`}
+                  />
+                ) : (
+                  <line
+                    key={`gy-${idx}`}
+                    x1={g.start}
+                    y1={g.pos}
+                    x2={g.end}
+                    y2={g.pos}
+                    stroke="#f24822"
+                    strokeWidth={1 / Math.max(0.15, getZoom())}
+                    strokeDasharray={`${4 / Math.max(0.15, getZoom())} ${3 / Math.max(0.15, getZoom())}`}
+                  />
+                )
+              )}
+            </svg>
+          </ViewportPortal>
+        )}
+
+        {/* Figma Coordinate Rulers */}
+        {showRulers && <CanvasRulers uiTheme={uiTheme} />}
 
         {/* Drawing Capture Overlay inside ReactFlow (z-15 sits above nodes/edges z-4 and below Panels z-30) */}
         {isDrawingMode && (
@@ -1468,6 +1771,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
             <CanvasLayersPanel
               nodes={nodes}
               uiTheme={uiTheme}
+              settingsMenu={settingsMenuNode}
               onSelect={(id) => {
                 setDrawDraft(null);
                 setInteractionMode('select');
@@ -1519,43 +1823,43 @@ const InfiniteCanvasWorkspace: React.FC = () => {
           </Panel>
         ) : (
           <Panel position="top-left" className="!m-3">
-            <button
-              type="button"
-              onClick={() => setLeftSidebarOpen(true)}
-              className={`flex items-center gap-2 px-3 py-2 rounded-2xl border backdrop-blur text-xs font-semibold ${chromeCardCls}`}
-            >
-              <span
-                className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 ${
-                  isDark ? 'bg-[#383838] text-white' : 'bg-[#1e1e1e] text-white'
-                }`}
+            <div className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-2xl border backdrop-blur text-xs font-semibold ${chromeCardCls}`}>
+              <button
+                type="button"
+                onClick={() => setLeftSidebarOpen(true)}
+                className="flex items-center gap-2"
               >
-                <Boxes className="w-3.5 h-3.5" />
-              </span>
-              <span>Pixel Studio</span>
-              <span
-                className={`px-1.5 py-0.5 rounded text-[10px] flex items-center gap-1 ${
-                  isDark ? 'bg-[#1f3952] text-[#7cc4fa]' : 'bg-[#e5f4ff] text-[#007be5]'
-                }`}
-              >
-                <Layers className="w-3 h-3" />
-                图层 ({nodes.length})
-              </span>
-            </button>
+                <span
+                  className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 ${
+                    isDark ? 'bg-[#383838] text-white' : 'bg-[#1e1e1e] text-white'
+                  }`}
+                >
+                  <Boxes className="w-3.5 h-3.5" />
+                </span>
+                <span>Pixel Studio</span>
+                <span
+                  className={`px-1.5 py-0.5 rounded text-[10px] flex items-center gap-1 ${
+                    isDark ? 'bg-[#1f3952] text-[#7cc4fa]' : 'bg-[#e5f4ff] text-[#007be5]'
+                  }`}
+                >
+                  <Layers className="w-3 h-3" />
+                  图层 ({nodes.length})
+                </span>
+              </button>
+              {settingsMenuNode}
+            </div>
           </Panel>
         )}
 
-        {/* RIGHT SIDEBAR: Figma Properties Inspector + 3D Mockup + Theme */}
+        {/* RIGHT SIDEBAR: Figma UI3 Properties Inspector */}
         {rightSidebarOpen ? (
           <Panel position="top-right" className="!m-0 !top-3 !right-3 !bottom-3 flex">
             <CanvasPropertiesPanel
-              nodes={nodes}
               selectedNodes={selectedNodes}
               uiTheme={uiTheme}
               effectiveCanvasBg={effectiveCanvasBg}
               customCanvasBg={customCanvasBg}
               zoomPct={zoomPct}
-              showMinimap={showMinimap}
-              showEdges={showEdges}
               aiConfig={aiConfig}
               inlinePanel={inlinePanel}
               interactionMode={interactionMode}
@@ -1568,11 +1872,14 @@ const InfiniteCanvasWorkspace: React.FC = () => {
               onOpenMockup={handleOpenTopMockup}
               onZoomIn={() => void zoomIn({ duration: 200 })}
               onZoomOut={() => void zoomOut({ duration: 200 })}
+              onZoomTo={(z) => void zoomTo(z, { duration: 200 })}
               onFitView={() => void fitView({ padding: 0.25, duration: 300 })}
-              onToggleTheme={handleToggleTheme}
+              onFitSelection={() => {
+                if (selectedNodes.length > 0) {
+                  void fitView({ nodes: selectedNodes, padding: 0.25, duration: 300 });
+                }
+              }}
               onSetCustomBg={handleSetCustomBg}
-              onToggleMinimap={() => setShowMinimap((v) => !v)}
-              onToggleEdges={() => setShowEdges((v) => !v)}
               onArrangeGrid={handleArrangeGrid}
               onUpdateGeometry={handleUpdateGeometry}
               onPatchNodeData={patchNodeData}
@@ -1583,6 +1890,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
               onAlignSelected={handleAlignSelected}
               onArtboardAction={(nid, act) => void handleArtboardAction(nid, act)}
               onImageAction={handleImageAction}
+              onExportStyledImage={(nid, opts) => void handleExportStyledImage(nid, opts)}
               onOpenPsBatch={(files) =>
                 setFullOverlay({
                   kind: 'ps',
@@ -1614,14 +1922,6 @@ const InfiniteCanvasWorkspace: React.FC = () => {
               >
                 <Smartphone className="w-3.5 h-3.5" />
                 3D 样机
-              </button>
-              <button
-                type="button"
-                onClick={handleToggleTheme}
-                title={isDark ? '浅色主题' : '深色主题'}
-                className={`p-1.5 rounded-lg ${isDark ? 'hover:bg-[#383838]' : 'hover:bg-[#f0f0f0]'}`}
-              >
-                {isDark ? <Sun className="w-3.5 h-3.5 text-amber-400" /> : <Moon className="w-3.5 h-3.5 text-[#0d99ff]" />}
               </button>
               <button
                 type="button"
@@ -1892,6 +2192,60 @@ const InfiniteCanvasWorkspace: React.FC = () => {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Figma Right-Click Node Context Menu */}
+      {contextMenu && contextNode && (
+        <div
+          style={{
+            left: Math.min(contextMenu.x, (typeof window !== 'undefined' ? window.innerWidth : 1200) - 188),
+            top: Math.min(contextMenu.y, (typeof window !== 'undefined' ? window.innerHeight : 800) - 270),
+          }}
+          onPointerDown={(e) => e.stopPropagation()}
+          className={`fixed z-50 w-44 rounded-xl border p-1 space-y-0.5 text-[11px] backdrop-blur-md ${chromeCardCls}`}
+        >
+          {(
+            [
+              { label: '复制图层', hint: 'Ctrl+C', act: () => { clipboardNodesRef.current = [contextNode]; notify('已复制图层'); } },
+              { label: '创建副本', hint: 'Ctrl+D', act: () => handleDuplicateCommonNode(contextNode.id) },
+              { label: '置于顶层', hint: 'Ctrl+]', act: () => handleReorderLayer(contextNode.id, 'top') },
+              { label: '上移一层', hint: ']', act: () => handleReorderLayer(contextNode.id, 'up') },
+              { label: '下移一层', hint: '[', act: () => handleReorderLayer(contextNode.id, 'down') },
+              { label: '置于底层', hint: 'Ctrl+[', act: () => handleReorderLayer(contextNode.id, 'bottom') },
+              { label: contextNode.data.locked ? '解锁图层' : '锁定图层', hint: 'Ctrl+⇧L', act: () => handleToggleLockById(contextNode.id) },
+              { label: '隐藏图层', hint: 'Ctrl+⇧H', act: () => setNodes((prev) => prev.map((n) => (n.id === contextNode.id ? { ...n, hidden: true } : n))) },
+            ] as const
+          ).map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              onClick={() => {
+                item.act();
+                setContextMenu(null);
+              }}
+              className={`w-full px-2.5 py-1.5 rounded-lg flex items-center justify-between text-left transition ${
+                isDark ? 'hover:bg-[#383838]' : 'hover:bg-[#f0f0f0]'
+              }`}
+            >
+              <span>{item.label}</span>
+              <span className={`font-mono text-[10px] ${mutedTextCls}`}>{item.hint}</span>
+            </button>
+          ))}
+          <div className={`my-1 border-t ${isDark ? 'border-[#3c3c3c]' : 'border-[#ebebeb]'}`} />
+          <button
+            type="button"
+            onClick={() => {
+              deleteNodesByIds([contextNode.id]);
+              setContextMenu(null);
+            }}
+            className={`w-full px-2.5 py-1.5 rounded-lg flex items-center justify-between text-rose-500 transition ${
+              isDark ? 'hover:bg-[#383838]' : 'hover:bg-[#f0f0f0]'
+            }`}
+          >
+            <span>删除图层</span>
+            <span className="font-mono text-[10px]">Del</span>
+          </button>
         </div>
       )}
 

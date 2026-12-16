@@ -5,6 +5,7 @@ import type {
   CanvasVectorNodeData,
 } from '../types/canvas';
 import { getNodeZIndex } from './canvasLayers';
+import { drawStyledImageOnCanvas } from './nodeExport';
 import { decodeFileToImage } from './quickImageOps';
 import { drawSmoothFreehandOnCanvas } from './vectorPath';
 
@@ -93,6 +94,9 @@ export async function exportArtboardToPngFile(
 
   ctx.save();
   ctx.scale(safeScale, safeScale);
+  if (abData.opacity !== undefined) {
+    ctx.globalAlpha = Math.min(1, Math.max(0, abData.opacity));
+  }
 
   const radius = Math.max(0, Number(abData.cornerRadius) || 0);
   if (radius > 0) {
@@ -119,21 +123,7 @@ export async function exportArtboardToPngFile(
       const imgData = child.data as CanvasImageNodeData;
       try {
         const img = await decodeFileToImage(imgData.file);
-        // Match object-contain rendering inside node box
-        const imgAspect = img.width / Math.max(1, img.height);
-        const boxAspect = rel.width / Math.max(1, rel.height);
-        let dw = rel.width;
-        let dh = rel.height;
-        let dx = rel.x;
-        let dy = rel.y;
-        if (imgAspect > boxAspect) {
-          dh = rel.width / imgAspect;
-          dy += (rel.height - dh) / 2;
-        } else {
-          dw = rel.height * imgAspect;
-          dx += (rel.width - dw) / 2;
-        }
-        ctx.drawImage(img, dx, dy, dw, dh);
+        drawStyledImageOnCanvas(ctx, img, rel, imgData);
       } catch {
         // skip unreadable image
       }
@@ -205,7 +195,20 @@ export async function exportArtboardToPngFile(
         drawSmoothFreehandOnCanvas(ctx, vec.points, rel);
         ctx.stroke();
       }
-      ctx.restore();
+      if (abData.stroke && abData.stroke !== 'transparent' && (abData.strokeWidth ?? 0) > 0) {
+    const sw = abData.strokeWidth ?? 1;
+    ctx.strokeStyle = abData.stroke;
+    ctx.lineWidth = sw;
+    ctx.beginPath();
+    if (radius > 0) {
+      ctx.roundRect(sw / 2, sw / 2, abRect.width - sw, abRect.height - sw, Math.max(0, radius - sw / 2));
+    } else {
+      ctx.rect(sw / 2, sw / 2, abRect.width - sw, abRect.height - sw);
+    }
+    ctx.stroke();
+  }
+
+  ctx.restore();
     } else if (child.type === 'textNode') {
       const txt = child.data as CanvasTextNodeData;
       ctx.save();
@@ -231,8 +234,34 @@ export async function exportArtboardToPngFile(
       lines.forEach((line, i) => {
         ctx.fillText(line, anchorX, rel.y + pad + i * (fs * 1.35));
       });
-      ctx.restore();
+      if (abData.stroke && abData.stroke !== 'transparent' && (abData.strokeWidth ?? 0) > 0) {
+    const sw = abData.strokeWidth ?? 1;
+    ctx.strokeStyle = abData.stroke;
+    ctx.lineWidth = sw;
+    ctx.beginPath();
+    if (radius > 0) {
+      ctx.roundRect(sw / 2, sw / 2, abRect.width - sw, abRect.height - sw, Math.max(0, radius - sw / 2));
+    } else {
+      ctx.rect(sw / 2, sw / 2, abRect.width - sw, abRect.height - sw);
     }
+    ctx.stroke();
+  }
+
+  ctx.restore();
+    }
+  }
+
+  if (abData.stroke && abData.stroke !== 'transparent' && (abData.strokeWidth ?? 0) > 0) {
+    const sw = abData.strokeWidth ?? 1;
+    ctx.strokeStyle = abData.stroke;
+    ctx.lineWidth = sw;
+    ctx.beginPath();
+    if (radius > 0) {
+      ctx.roundRect(sw / 2, sw / 2, abRect.width - sw, abRect.height - sw, Math.max(0, radius - sw / 2));
+    } else {
+      ctx.rect(sw / 2, sw / 2, abRect.width - sw, abRect.height - sw);
+    }
+    ctx.stroke();
   }
 
   ctx.restore();

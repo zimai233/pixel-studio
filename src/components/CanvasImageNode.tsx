@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import type { CanvasActionKind, CanvasImageNodeData, NormalizedCropRect } from '../types/canvas';
+import { buildImageNodeCssStyles } from '../utils/nodeExport';
 import { clampNormalizedCropRect } from '../utils/quickImageOps';
 
 type DragHandleKind = 'move' | 'nw' | 'ne' | 'sw' | 'se' | 'n' | 's' | 'w' | 'e';
@@ -40,6 +41,7 @@ export const CanvasImageNode: React.FC<NodeProps> = memo(({ id, data, selected }
   const isCropping = Boolean(nodeData.isCropping);
   const selectedCount = useNodesStore((s) => s.nodes.filter((n) => n.selected).length);
   const showSingleToolbar = Boolean((selected && selectedCount === 1) || isCropping);
+  const styledCss = buildImageNodeCssStyles(nodeData);
 
   const frameRef = useRef<HTMLDivElement | null>(null);
   const [cropRect, setCropRect] = useState<NormalizedCropRect>({ x: 0.08, y: 0.08, width: 0.84, height: 0.84 });
@@ -331,27 +333,33 @@ export const CanvasImageNode: React.FC<NodeProps> = memo(({ id, data, selected }
         )}
       </div>
 
-      {/* Truly Transparent Image Frame (no checkerboard!) */}
+      {/* Truly Transparent Image Frame (no checkerboard!) + Figma Fill/Stroke/Effects */}
       <div
-        ref={frameRef}
-        onDoubleClick={() => {
-          if (!isCropping) trigger('ps');
-        }}
-        title="单击选中弹出工具栏，双击直接进入 PS 精修"
-        className={`relative w-full h-full rounded-lg overflow-hidden bg-transparent transition-shadow ${
-          selected || isCropping
-            ? 'ring-2 ring-[#0d99ff]'
-            : isDark
-              ? 'group-hover:ring-1 group-hover:ring-[#0d99ff]/70'
-              : 'group-hover:ring-1 group-hover:ring-[#0d99ff]/60'
-        }`}
+        style={isCropping ? undefined : styledCss.wrapperStyle}
+        className="w-full h-full"
       >
-        <img
-          src={nodeData.url}
-          alt={nodeData.title}
-          draggable={false}
-          className="w-full h-full object-contain pointer-events-none"
-        />
+        <div
+          ref={frameRef}
+          onDoubleClick={() => {
+            if (!isCropping) trigger('ps');
+          }}
+          style={isCropping ? undefined : styledCss.frameStyle}
+          title="单击选中弹出工具栏，双击直接进入 PS 精修"
+          className={`relative w-full h-full rounded-lg overflow-hidden bg-transparent transition-shadow ${
+            selected || isCropping
+              ? 'ring-2 ring-[#0d99ff]'
+              : isDark
+                ? 'group-hover:ring-1 group-hover:ring-[#0d99ff]/70'
+                : 'group-hover:ring-1 group-hover:ring-[#0d99ff]/60'
+          }`}
+        >
+          <img
+            src={nodeData.url}
+            alt={nodeData.title}
+            draggable={false}
+            style={isCropping ? undefined : styledCss.imgStyle}
+            className="w-full h-full object-contain pointer-events-none"
+          />
 
         {/* Interactive On-Canvas Crop Overlay */}
         {isCropping && (
@@ -414,6 +422,7 @@ export const CanvasImageNode: React.FC<NodeProps> = memo(({ id, data, selected }
             </div>
           </div>
         )}
+        </div>
       </div>
 
       {/* Bottom Dimension Pill */}
