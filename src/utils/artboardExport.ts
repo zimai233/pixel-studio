@@ -6,6 +6,7 @@ import type {
 } from '../types/canvas';
 import { getNodeZIndex } from './canvasLayers';
 import { decodeFileToImage } from './quickImageOps';
+import { drawSmoothFreehandOnCanvas } from './vectorPath';
 
 export interface RectBox {
   x: number;
@@ -201,13 +202,7 @@ export async function exportArtboardToPngFile(
         ctx.lineWidth = Math.max(1, sw);
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
-        ctx.beginPath();
-        vec.points.forEach((pt, idx) => {
-          const px = rel.x + (pt.x / 100) * rel.width;
-          const py = rel.y + (pt.y / 100) * rel.height;
-          if (idx === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        });
+        drawSmoothFreehandOnCanvas(ctx, vec.points, rel);
         ctx.stroke();
       }
       ctx.restore();

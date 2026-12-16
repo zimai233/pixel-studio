@@ -86,6 +86,7 @@ import {
   type CanvasUiTheme,
 } from '../utils/canvasTheme';
 import { cropImageFileNormalized } from '../utils/quickImageOps';
+import { buildSmoothSvgPath, normalizeFreehandPoints } from '../utils/vectorPath';
 
 const MockupStudio = lazy(() =>
   import('./MockupStudio').then((m) => ({ default: m.MockupStudio }))
@@ -110,6 +111,9 @@ interface DrawDraft {
   startScreen: { x: number; y: number };
   currentScreen: { x: number; y: number };
   screenPoints: Array<{ x: number; y: number }>;
+  startLocal: { x: number; y: number };
+  currentLocal: { x: number; y: number };
+  localPoints: Array<{ x: number; y: number }>;
 }
 
 const ARTBOARD_PRESETS = [
@@ -212,7 +216,8 @@ function toInlineTarget(node: ImageCanvasNode): InlineTargetNode {
 const InfiniteCanvasWorkspace: React.FC = () => {
   const [nodes, setNodes, onNodesChange] = useNodesState<CanvasNode>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
-  const { screenToFlowPosition, fitView, zoomIn, zoomOut, setCenter, getZoom } = useReactFlow();
+  const { screenToFlowPosition, fitView, zoomIn, zoomOut, setCenter, getZoom, getViewport, setViewport } =
+    useReactFlow();
 
   const [leftSidebarOpen, setLeftSidebarOpen] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
@@ -232,6 +237,9 @@ const InfiniteCanvasWorkspace: React.FC = () => {
 
   const [croppingNodeId, setCroppingNodeId] = useState<string | null>(null);
   const [drawDraft, setDrawDraft] = useState<DrawDraft | null>(null);
+  const [penStrokeColor, setPenStrokeColor] = useState('#5f56da');
+  const [penStrokeWidth, setPenStrokeWidth] = useState(4);
+  const [penOpacity, setPenOpacity] = useState(1);
   const [inlinePanel, setInlinePanel] = useState<InlinePanelState | null>(null);
   const [fullOverlay, setFullOverlay] = useState<FullOverlay>(initialFullOverlayFromUrl);
   const [aiConfig, setAiConfig] = useState<AiImageProviderConfig>(() => loadAiProviderConfig());
@@ -241,6 +249,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
   nodesRef.current = nodes;
   const toastTimerRef = useRef<number | null>(null);
   const createdUrlsRef = useRef<Set<string>>(new Set());
+  const overlayPanRef = useRef<{ pointerId: number; lastX: number; lastY: number } | null>(null);
 
   const imageActionRef = useRef<(nodeId: string, action: CanvasActionKind) => void>(() => {});
   const cropConfirmRef = useRef<(nodeId: string, rect: NormalizedCropRect) => void>(() => {});
@@ -970,82 +979,136 @@ const InfiniteCanvasWorkspace: React.FC = () => {
     });
   };
 
+  const toggleTool = useCallback(
+    (tool: CanvasInteractionMode) => {
+      setDrawDraft(null);
+      if (tool === 'select') {
+        setInteractionMode('select');
+        setShowArtboardMenu(false);
+        return;
+      }
+      if (tool === 'artboard') {
+        setInteractionMode((prev) => {
+          const next = prev === 'artboard' ? 'select' : 'artboard';
+          setShowArtboardMenu(next === 'artboard');
+          return next;
+        });
+        return;
+      }
+      setShowArtboardMenu(false);
+      setInteractionMode((prev) => (prev === tool ? 'select' : tool));
+    },
+    []
+  );
+
   // --- On-Canvas Drawing Capture Handlers ---
   const handleDrawPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0 || !isDrawingMode) return;
+    if (!isDrawingMode) return;
+
+    if (e.button === 1 || e.button === 2) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      overlayPanRef.current = { pointerId: e.pointerId, lastX: e.clientX, lastY: e.clientY };
+      return;
+    }
+
+    if (e.button !== 0) return;
     e.stopPropagation();
     if (interactionMode === 'text') {
       const flowPt = screenToFlowPosition({ x: e.clientX, y: e.clientY });
       createTextNode(flowPt);
       return;
     }
+    const rect = e.currentTarget.getBoundingClientRect();
+    const local = { x: e.clientX - rect.left, y: e.clientY - rect.top };
     e.currentTarget.setPointerCapture(e.pointerId);
     setDrawDraft({
       mode: interactionMode,
       startScreen: { x: e.clientX, y: e.clientY },
       currentScreen: { x: e.clientX, y: e.clientY },
       screenPoints: [{ x: e.clientX, y: e.clientY }],
+      startLocal: local,
+      currentLocal: local,
+      localPoints: [local],
     });
   };
 
   const handleDrawPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (overlayPanRef.current && overlayPanRef.current.pointerId === e.pointerId) {
+      const dx = e.clientX - overlayPanRef.current.lastX;
+      const dy = e.clientY - overlayPanRef.current.lastY;
+      overlayPanRef.current = { pointerId: e.pointerId, lastX: e.clientX, lastY: e.clientY };
+      const vp = getViewport();
+      void setViewport({ x: vp.x + dx, y: vp.y + dy, zoom: vp.zoom });
+      return;
+    }
     if (!drawDraft) return;
-    setDrawDraft((prev) =>
-      prev
-        ? {
-            ...prev,
-            currentScreen: { x: e.clientX, y: e.clientY },
-            screenPoints:
-              prev.mode === 'pen'
-                ? [...prev.screenPoints, { x: e.clientX, y: e.clientY }]
-                : prev.screenPoints,
-          }
-        : null
-    );
+    const rect = e.currentTarget.getBoundingClientRect();
+    const local = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    setDrawDraft((prev) => {
+      if (!prev) return null;
+      let nextScreenPts = prev.screenPoints;
+      let nextLocalPts = prev.localPoints;
+      if (prev.mode === 'pen') {
+        const lastScreen = prev.screenPoints[prev.screenPoints.length - 1];
+        if (!lastScreen || Math.hypot(e.clientX - lastScreen.x, e.clientY - lastScreen.y) >= 2) {
+          nextScreenPts = [...prev.screenPoints, { x: e.clientX, y: e.clientY }];
+          nextLocalPts = [...prev.localPoints, local];
+        }
+      }
+      return {
+        ...prev,
+        currentScreen: { x: e.clientX, y: e.clientY },
+        currentLocal: local,
+        screenPoints: nextScreenPts,
+        localPoints: nextLocalPts,
+      };
+    });
   };
 
-  const handleDrawPointerUp = () => {
+  const handleDrawPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (overlayPanRef.current && overlayPanRef.current.pointerId === e.pointerId) {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+      overlayPanRef.current = null;
+      return;
+    }
     if (!drawDraft) return;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+
     const p1 = screenToFlowPosition(drawDraft.startScreen);
     const p2 = screenToFlowPosition(drawDraft.currentScreen);
 
     if (drawDraft.mode === 'pen') {
-      const flowPts = drawDraft.screenPoints.map((pt) => screenToFlowPosition(pt));
-      const xs = flowPts.map((p) => p.x);
-      const ys = flowPts.map((p) => p.y);
-      const minX = Math.min(...xs);
-      const minY = Math.min(...ys);
-      const maxX = Math.max(...xs);
-      const maxY = Math.max(...ys);
-      const w = Math.max(24, maxX - minX);
-      const h = Math.max(24, maxY - minY);
-      const normPts =
-        flowPts.length >= 2
-          ? flowPts.map((p) => ({
-              x: ((p.x - minX) / w) * 100,
-              y: ((p.y - minY) / h) * 100,
-            }))
-          : [
-              { x: 0, y: 50 },
-              { x: 100, y: 50 },
-            ];
+      const lastScreen = drawDraft.screenPoints[drawDraft.screenPoints.length - 1];
+      const finalScreenPts =
+        lastScreen &&
+        Math.hypot(drawDraft.currentScreen.x - lastScreen.x, drawDraft.currentScreen.y - lastScreen.y) >= 1
+          ? [...drawDraft.screenPoints, drawDraft.currentScreen]
+          : drawDraft.screenPoints;
+      const flowPts = finalScreenPts.map((pt) => screenToFlowPosition(pt));
+      const norm = normalizeFreehandPoints(flowPts);
 
       const id = `vec-${crypto.randomUUID().slice(0, 8)}`;
       const node: VectorCanvasNode = {
         id,
         type: 'vectorNode',
-        position: { x: Math.round(minX), y: Math.round(minY) },
+        position: { x: norm.x, y: norm.y },
         zIndex: getNextLayerZIndex(nodesRef.current, false),
         selected: false,
-        style: { width: Math.round(w), height: Math.round(h) },
+        style: { width: norm.width, height: norm.height },
         data: {
           title: '画笔路径',
           shape: 'freehand',
           fill: 'transparent',
-          stroke: '#5f56da',
-          strokeWidth: 4,
-          opacity: 1,
-          points: normPts,
+          stroke: penStrokeColor,
+          strokeWidth: penStrokeWidth,
+          opacity: penOpacity,
+          points: norm.points,
           locked: false,
           uiTheme,
           onChange: (nid, patch) => nodeDataPatchRef.current(nid, patch),
@@ -1141,6 +1204,33 @@ const InfiniteCanvasWorkspace: React.FC = () => {
     setDrawDraft(null);
   };
 
+  const handleDrawPointerCancel = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    overlayPanRef.current = null;
+    setDrawDraft(null);
+  };
+
+  const handleDrawWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+    const vp = getViewport();
+    if (e.ctrlKey || e.metaKey) {
+      const factor = Math.exp(-e.deltaY * 0.002);
+      const nextZoom = Math.min(4, Math.max(0.12, vp.zoom * factor));
+      const rect = e.currentTarget.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      const scale = nextZoom / vp.zoom;
+      const nx = mx - (mx - vp.x) * scale;
+      const ny = my - (my - vp.y) * scale;
+      void setViewport({ x: nx, y: ny, zoom: nextZoom });
+      setZoomPct(Math.round(nextZoom * 100));
+      return;
+    }
+    void setViewport({ x: vp.x - e.deltaX, y: vp.y - e.deltaY, zoom: vp.zoom });
+  };
+
   // Global clipboard paste & Figma keyboard shortcuts
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
@@ -1188,14 +1278,14 @@ const InfiniteCanvasWorkspace: React.FC = () => {
         }
         return;
       }
-      if (key === 'v') setInteractionMode('select');
-      else if (key === 'h') setInteractionMode('pan');
-      else if (key === 'f') setInteractionMode('artboard');
-      else if (key === 'r') setInteractionMode('rect');
-      else if (key === 'o') setInteractionMode('ellipse');
-      else if (key === 'l') setInteractionMode('arrow');
-      else if (key === 'p') setInteractionMode('pen');
-      else if (key === 't') setInteractionMode('text');
+      if (key === 'v') toggleTool('select');
+      else if (key === 'h') toggleTool('pan');
+      else if (key === 'f') toggleTool('artboard');
+      else if (key === 'r') toggleTool('rect');
+      else if (key === 'o') toggleTool('ellipse');
+      else if (key === 'l') toggleTool('arrow');
+      else if (key === 'p') toggleTool('pen');
+      else if (key === 't') toggleTool('text');
       else if (key === 'c' && selectedImageNodes.length === 1) {
         setInlinePanel(null);
         setCroppingNodeId(selectedImageNodes[0].id);
@@ -1223,6 +1313,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
     croppingNodeId,
     handleDuplicateCommonNode,
     deleteNodesByIds,
+    toggleTool,
   ]);
 
   const activeNodeForOverlay = useMemo(() => {
@@ -1234,15 +1325,6 @@ const InfiniteCanvasWorkspace: React.FC = () => {
     ? 'bg-[#1b1d2b]/95 border-[#31354e] text-[#eef0ff] shadow-[0_8px_28px_-10px_rgba(0,0,0,0.55)] canvas-dark'
     : 'bg-[#ffffff]/95 border-[#e2e3ec] text-[#202132] shadow-[0_6px_24px_-12px_rgba(24,24,42,0.2)]';
   const mutedTextCls = isDark ? 'text-[#9aa0bc]' : 'text-[#676b82]';
-
-  const modeLabels: Partial<Record<CanvasInteractionMode, string>> = {
-    artboard: '画板绘制模式：拖拽创建画板，或从下方选预设尺寸',
-    rect: '矩形绘制模式：在画布上拖拽画矩形',
-    ellipse: '圆形绘制模式：在画布上拖拽画椭圆/圆形',
-    arrow: '箭头绘制模式：拖拽拉出带箭头连线',
-    pen: '自由画笔模式：直接手绘涂鸦（可连续画多笔）',
-    text: '文字工具：点击画布任意位置添加文字',
-  };
 
   return (
     <div
@@ -1296,6 +1378,73 @@ const InfiniteCanvasWorkspace: React.FC = () => {
           bgColor={effectiveCanvasBg}
         />
 
+        {/* Drawing Capture Overlay inside ReactFlow (z-15 sits above nodes/edges z-4 and below Panels z-30) */}
+        {isDrawingMode && (
+          <div
+            onPointerDown={handleDrawPointerDown}
+            onPointerMove={handleDrawPointerMove}
+            onPointerUp={handleDrawPointerUp}
+            onPointerCancel={handleDrawPointerCancel}
+            onWheel={handleDrawWheel}
+            onContextMenu={(e) => e.preventDefault()}
+            className="absolute inset-0 z-[15] cursor-crosshair touch-none"
+          >
+            {drawDraft && (
+              <svg className="w-full h-full pointer-events-none">
+                {drawDraft.mode === 'pen' && drawDraft.localPoints.length >= 2 && (
+                  <path
+                    d={buildSmoothSvgPath(drawDraft.localPoints)}
+                    fill="none"
+                    stroke={penStrokeColor}
+                    strokeWidth={Math.max(1, penStrokeWidth * getZoom())}
+                    strokeOpacity={penOpacity}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                )}
+                {(drawDraft.mode === 'rect' || drawDraft.mode === 'artboard') && (
+                  <rect
+                    x={Math.min(drawDraft.startLocal.x, drawDraft.currentLocal.x)}
+                    y={Math.min(drawDraft.startLocal.y, drawDraft.currentLocal.y)}
+                    width={Math.abs(drawDraft.currentLocal.x - drawDraft.startLocal.x)}
+                    height={Math.abs(drawDraft.currentLocal.y - drawDraft.startLocal.y)}
+                    fill={
+                      drawDraft.mode === 'artboard'
+                        ? 'rgba(255,255,255,0.45)'
+                        : 'rgba(95, 86, 218, 0.14)'
+                    }
+                    stroke="#5f56da"
+                    strokeWidth={2}
+                    strokeDasharray={drawDraft.mode === 'artboard' ? '6 4' : undefined}
+                  />
+                )}
+                {drawDraft.mode === 'ellipse' && (
+                  <ellipse
+                    cx={(drawDraft.startLocal.x + drawDraft.currentLocal.x) / 2}
+                    cy={(drawDraft.startLocal.y + drawDraft.currentLocal.y) / 2}
+                    rx={Math.abs(drawDraft.currentLocal.x - drawDraft.startLocal.x) / 2}
+                    ry={Math.abs(drawDraft.currentLocal.y - drawDraft.startLocal.y) / 2}
+                    fill="rgba(95, 86, 218, 0.14)"
+                    stroke="#5f56da"
+                    strokeWidth={2}
+                  />
+                )}
+                {drawDraft.mode === 'arrow' && (
+                  <line
+                    x1={drawDraft.startLocal.x}
+                    y1={drawDraft.startLocal.y}
+                    x2={drawDraft.currentLocal.x}
+                    y2={drawDraft.currentLocal.y}
+                    stroke="#5f56da"
+                    strokeWidth={3}
+                    strokeDasharray="6 4"
+                  />
+                )}
+              </svg>
+            )}
+          </div>
+        )}
+
         {/* MiniMap positioned cleanly away from Right Inspector & Bottom Toolbar */}
         {showMinimap && nodes.length > 0 && (
           <MiniMap
@@ -1319,6 +1468,8 @@ const InfiniteCanvasWorkspace: React.FC = () => {
               nodes={nodes}
               uiTheme={uiTheme}
               onSelect={(id) => {
+                setDrawDraft(null);
+                setInteractionMode('select');
                 const target = nodesRef.current.find((n) => n.id === id);
                 if (!target) return;
                 setNodes((prev) => prev.map((n) => ({ ...n, selected: n.id === id })));
@@ -1357,7 +1508,11 @@ const InfiniteCanvasWorkspace: React.FC = () => {
                 });
                 createTextNode({ x: center.x - 110, y: center.y - 32 });
               }}
-              onUploadFiles={(files) => void addFilesToCanvas(files, { tag: '上传' })}
+              onUploadFiles={(files) => {
+                setDrawDraft(null);
+                setInteractionMode('select');
+                void addFilesToCanvas(files, { tag: '上传' });
+              }}
               onClose={() => setLeftSidebarOpen(false)}
             />
           </Panel>
@@ -1392,6 +1547,13 @@ const InfiniteCanvasWorkspace: React.FC = () => {
               showEdges={showEdges}
               aiConfig={aiConfig}
               inlinePanel={inlinePanel}
+              interactionMode={interactionMode}
+              penStrokeColor={penStrokeColor}
+              penStrokeWidth={penStrokeWidth}
+              penOpacity={penOpacity}
+              onSetPenStrokeColor={setPenStrokeColor}
+              onSetPenStrokeWidth={setPenStrokeWidth}
+              onSetPenOpacity={setPenOpacity}
               onOpenMockup={handleOpenTopMockup}
               onZoomIn={() => void zoomIn({ duration: 200 })}
               onZoomOut={() => void zoomOut({ duration: 200 })}
@@ -1462,25 +1624,6 @@ const InfiniteCanvasWorkspace: React.FC = () => {
           </Panel>
         )}
 
-        {/* Active Drawing Mode Hint Pill */}
-        {isDrawingMode && (
-          <Panel position="top-center" className="!mt-3">
-            <div
-              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-full border backdrop-blur text-xs font-medium ${chromeCardCls}`}
-            >
-              <span className="w-2 h-2 rounded-full bg-[#635bdf] animate-pulse" />
-              <span>{modeLabels[interactionMode]}</span>
-              <button
-                type="button"
-                onClick={() => setInteractionMode('select')}
-                className="px-2 py-0.5 rounded-md bg-[#eeedff] text-[#554cca] font-semibold"
-              >
-                完成 (Esc)
-              </button>
-            </div>
-          </Panel>
-        )}
-
         {/* BOTTOM CENTER PERSISTENT FIGMA UI3 TOOLBAR */}
         <Panel position="bottom-center" className="!mb-3">
           <div className="relative flex flex-col items-center">
@@ -1534,10 +1677,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
                 type="button"
                 title="选择与框选 (V)"
                 aria-pressed={interactionMode === 'select'}
-                onClick={() => {
-                  setInteractionMode('select');
-                  setShowArtboardMenu(false);
-                }}
+                onClick={() => toggleTool('select')}
                 className="p-2 rounded-xl border border-transparent aria-pressed:bg-[#eeedff] aria-pressed:text-[#554cca] hover:bg-[#eeedff]/40"
               >
                 <MousePointer className="w-4 h-4" />
@@ -1546,10 +1686,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
                 type="button"
                 title="抓手平移画布 (H)"
                 aria-pressed={interactionMode === 'pan'}
-                onClick={() => {
-                  setInteractionMode('pan');
-                  setShowArtboardMenu(false);
-                }}
+                onClick={() => toggleTool('pan')}
                 className="p-2 rounded-xl border border-transparent aria-pressed:bg-[#eeedff] aria-pressed:text-[#554cca] hover:bg-[#eeedff]/40"
               >
                 <Hand className="w-4 h-4" />
@@ -1561,10 +1698,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
                 type="button"
                 title="画板 / Frame (F)"
                 aria-pressed={interactionMode === 'artboard'}
-                onClick={() => {
-                  setInteractionMode('artboard');
-                  setShowArtboardMenu((v) => !v);
-                }}
+                onClick={() => toggleTool('artboard')}
                 className="p-2 rounded-xl border border-transparent aria-pressed:bg-[#eeedff] aria-pressed:text-[#554cca] hover:bg-[#eeedff]/40"
               >
                 <Frame className="w-4 h-4" />
@@ -1573,10 +1707,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
                 type="button"
                 title="矩形矢量 (R)"
                 aria-pressed={interactionMode === 'rect'}
-                onClick={() => {
-                  setInteractionMode('rect');
-                  setShowArtboardMenu(false);
-                }}
+                onClick={() => toggleTool('rect')}
                 className="p-2 rounded-xl border border-transparent aria-pressed:bg-[#eeedff] aria-pressed:text-[#554cca] hover:bg-[#eeedff]/40"
               >
                 <Square className="w-4 h-4" />
@@ -1585,10 +1716,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
                 type="button"
                 title="圆形 / 椭圆矢量 (O)"
                 aria-pressed={interactionMode === 'ellipse'}
-                onClick={() => {
-                  setInteractionMode('ellipse');
-                  setShowArtboardMenu(false);
-                }}
+                onClick={() => toggleTool('ellipse')}
                 className="p-2 rounded-xl border border-transparent aria-pressed:bg-[#eeedff] aria-pressed:text-[#554cca] hover:bg-[#eeedff]/40"
               >
                 <Circle className="w-4 h-4" />
@@ -1597,22 +1725,16 @@ const InfiniteCanvasWorkspace: React.FC = () => {
                 type="button"
                 title="箭头 / 直线 (L)"
                 aria-pressed={interactionMode === 'arrow'}
-                onClick={() => {
-                  setInteractionMode('arrow');
-                  setShowArtboardMenu(false);
-                }}
+                onClick={() => toggleTool('arrow')}
                 className="p-2 rounded-xl border border-transparent aria-pressed:bg-[#eeedff] aria-pressed:text-[#554cca] hover:bg-[#eeedff]/40"
               >
                 <ArrowUpRight className="w-4 h-4" />
               </button>
               <button
                 type="button"
-                title="自由矢量画笔 (P)"
+                title="自由画笔 (P) — 直接画，再点切换"
                 aria-pressed={interactionMode === 'pen'}
-                onClick={() => {
-                  setInteractionMode('pen');
-                  setShowArtboardMenu(false);
-                }}
+                onClick={() => toggleTool('pen')}
                 className="p-2 rounded-xl border border-transparent aria-pressed:bg-[#eeedff] aria-pressed:text-[#554cca] hover:bg-[#eeedff]/40"
               >
                 <PenTool className="w-4 h-4" />
@@ -1621,10 +1743,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
                 type="button"
                 title="文字图层 (T)"
                 aria-pressed={interactionMode === 'text'}
-                onClick={() => {
-                  setInteractionMode('text');
-                  setShowArtboardMenu(false);
-                }}
+                onClick={() => toggleTool('text')}
                 className="p-2 rounded-xl border border-transparent aria-pressed:bg-[#eeedff] aria-pressed:text-[#554cca] hover:bg-[#eeedff]/40"
               >
                 <Type className="w-4 h-4" />
@@ -1645,6 +1764,8 @@ const InfiniteCanvasWorkspace: React.FC = () => {
                   className="hidden"
                   onChange={(e) => {
                     if (e.target.files?.length) {
+                      setDrawDraft(null);
+                      setInteractionMode('select');
                       void addFilesToCanvas(Array.from(e.target.files), { tag: '上传' });
                     }
                     e.currentTarget.value = '';
@@ -1656,6 +1777,8 @@ const InfiniteCanvasWorkspace: React.FC = () => {
                 type="button"
                 title="AI 文生图"
                 onClick={() => {
+                  setDrawDraft(null);
+                  setInteractionMode('select');
                   setShowArtboardMenu(false);
                   if (inlinePanel?.kind === 'ai' && inlinePanel.mode === 'txt2img') {
                     setInlinePanel(null);
@@ -1673,6 +1796,8 @@ const InfiniteCanvasWorkspace: React.FC = () => {
                 type="button"
                 title="打开空白 PS 专业编辑器"
                 onClick={() => {
+                  setDrawDraft(null);
+                  setInteractionMode('select');
                   setShowArtboardMenu(false);
                   setFullOverlay({ kind: 'ps', nodeId: null, nodeIds: [], files: [], token: Date.now() });
                 }}
@@ -1685,72 +1810,6 @@ const InfiniteCanvasWorkspace: React.FC = () => {
           </div>
         </Panel>
       </ReactFlow>
-
-      {/* Transparent Drawing Capture Overlay (stays below React Flow z-30 panels!) */}
-      {isDrawingMode && (
-        <div
-          onPointerDown={handleDrawPointerDown}
-          onPointerMove={handleDrawPointerMove}
-          onPointerUp={handleDrawPointerUp}
-          onPointerCancel={() => setDrawDraft(null)}
-          className="absolute inset-0 z-20 cursor-crosshair touch-none"
-        >
-          {drawDraft && (
-            <svg className="w-full h-full pointer-events-none">
-              {drawDraft.mode === 'pen' && drawDraft.screenPoints.length >= 2 && (
-                <path
-                  d={drawDraft.screenPoints
-                    .map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x} ${pt.y}`)
-                    .join(' ')}
-                  fill="none"
-                  stroke="#5f56da"
-                  strokeWidth={4}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              )}
-              {(drawDraft.mode === 'rect' || drawDraft.mode === 'artboard') && (
-                <rect
-                  x={Math.min(drawDraft.startScreen.x, drawDraft.currentScreen.x)}
-                  y={Math.min(drawDraft.startScreen.y, drawDraft.currentScreen.y)}
-                  width={Math.abs(drawDraft.currentScreen.x - drawDraft.startScreen.x)}
-                  height={Math.abs(drawDraft.currentScreen.y - drawDraft.startScreen.y)}
-                  fill={
-                    drawDraft.mode === 'artboard'
-                      ? 'rgba(255,255,255,0.45)'
-                      : 'rgba(95, 86, 218, 0.14)'
-                  }
-                  stroke="#5f56da"
-                  strokeWidth={2}
-                  strokeDasharray={drawDraft.mode === 'artboard' ? '6 4' : undefined}
-                />
-              )}
-              {drawDraft.mode === 'ellipse' && (
-                <ellipse
-                  cx={(drawDraft.startScreen.x + drawDraft.currentScreen.x) / 2}
-                  cy={(drawDraft.startScreen.y + drawDraft.currentScreen.y) / 2}
-                  rx={Math.abs(drawDraft.currentScreen.x - drawDraft.startScreen.x) / 2}
-                  ry={Math.abs(drawDraft.currentScreen.y - drawDraft.startScreen.y) / 2}
-                  fill="rgba(95, 86, 218, 0.14)"
-                  stroke="#5f56da"
-                  strokeWidth={2}
-                />
-              )}
-              {drawDraft.mode === 'arrow' && (
-                <line
-                  x1={drawDraft.startScreen.x}
-                  y1={drawDraft.startScreen.y}
-                  x2={drawDraft.currentScreen.x}
-                  y2={drawDraft.currentScreen.y}
-                  stroke="#5f56da"
-                  strokeWidth={3}
-                  strokeDasharray="6 4"
-                />
-              )}
-            </svg>
-          )}
-        </div>
-      )}
 
       {/* Empty Canvas Onboarding Card */}
       {nodes.length === 0 && !inlinePanel && !fullOverlay && !isDrawingMode && (

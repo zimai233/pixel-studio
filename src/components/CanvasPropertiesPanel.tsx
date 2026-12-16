@@ -31,6 +31,7 @@ import {
   Moon,
   Paintbrush,
   PanelRightClose,
+  PenTool,
   Plus,
   RotateCcw,
   Settings2,
@@ -51,6 +52,7 @@ import type {
   CanvasApplyPayload,
   CanvasArtboardNodeData,
   CanvasImageNodeData,
+  CanvasInteractionMode,
   CanvasTextNodeData,
   CanvasVectorNodeData,
 } from '../types/canvas';
@@ -90,6 +92,13 @@ export interface CanvasPropertiesPanelProps {
   showEdges: boolean;
   aiConfig: AiImageProviderConfig;
   inlinePanel: InlinePanelState | null;
+  interactionMode?: CanvasInteractionMode;
+  penStrokeColor?: string;
+  penStrokeWidth?: number;
+  penOpacity?: number;
+  onSetPenStrokeColor?: (hex: string) => void;
+  onSetPenStrokeWidth?: (width: number) => void;
+  onSetPenOpacity?: (opacity: number) => void;
   onOpenMockup: () => void;
   onZoomIn: () => void;
   onZoomOut: () => void;
@@ -139,6 +148,13 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
   showEdges,
   aiConfig,
   inlinePanel,
+  interactionMode,
+  penStrokeColor = '#5f56da',
+  penStrokeWidth = 4,
+  penOpacity = 1,
+  onSetPenStrokeColor,
+  onSetPenStrokeWidth,
+  onSetPenOpacity,
   onOpenMockup,
   onZoomIn,
   onZoomOut,
@@ -350,9 +366,81 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
       ) : (
         /* Mode B: Figma Context-Sensitive Properties Inspector */
         <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-4">
-          {/* 1. No Selection -> Canvas / Page Properties */}
+          {/* 1. No Selection -> Pen Properties (when active) + Canvas / Page Properties */}
           {selectedNodes.length === 0 && (
             <>
+              {interactionMode === 'pen' && (
+                <div className={`pb-3 border-b space-y-2.5 ${dividerCls}`}>
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-xs flex items-center gap-1.5">
+                      <PenTool className="w-3.5 h-3.5 text-[#6c65f2]" />
+                      画笔属性 (Pen)
+                    </span>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <span className="block font-medium text-[11px]">描边颜色 (Stroke)</span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {SWATCHES.map((hex) => (
+                        <button
+                          key={`pen-${hex}`}
+                          type="button"
+                          onClick={() => onSetPenStrokeColor?.(hex)}
+                          className={`w-5 h-5 rounded-md border border-black/20 ${
+                            penStrokeColor.toLowerCase() === hex.toLowerCase()
+                              ? 'ring-2 ring-[#5f56da]'
+                              : ''
+                          }`}
+                          style={{ backgroundColor: hex }}
+                        />
+                      ))}
+                      <input
+                        type="color"
+                        aria-label="自定义画笔颜色"
+                        value={normalizeHexColor(penStrokeColor) ?? '#5f56da'}
+                        onChange={(e) => onSetPenStrokeColor?.(e.target.value)}
+                        className="w-5 h-5 rounded border border-black/20 cursor-pointer p-0 bg-transparent"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-[11px]">
+                      <span>线条粗细</span>
+                      <span className="font-mono">{penStrokeWidth} px</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={1}
+                      max={18}
+                      value={penStrokeWidth}
+                      onChange={(e) => onSetPenStrokeWidth?.(Number(e.target.value))}
+                      className="w-full"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-[11px]">
+                      <span>不透明度</span>
+                      <span className="font-mono">{Math.round(penOpacity * 100)}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.2}
+                      max={1}
+                      step={0.05}
+                      value={penOpacity}
+                      onChange={(e) => onSetPenOpacity?.(Number(e.target.value))}
+                      className="w-full"
+                    />
+                  </div>
+
+                  <p className={`text-[10px] leading-relaxed ${mutedCls}`}>
+                    直接在画布绘制，再次点击底部画笔或任意工具即可切换
+                  </p>
+                </div>
+              )}
+
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="font-semibold text-xs flex items-center gap-1.5">

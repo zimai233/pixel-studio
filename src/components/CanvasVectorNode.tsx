@@ -1,6 +1,7 @@
 import React, { memo } from 'react';
 import { NodeResizer, type NodeProps } from '@xyflow/react';
 import type { CanvasVectorNodeData } from '../types/canvas';
+import { buildSmoothSvgPath } from '../utils/vectorPath';
 
 export const CanvasVectorNode: React.FC<NodeProps> = memo(({ id, data, selected }) => {
   const vec = data as CanvasVectorNodeData;
@@ -19,7 +20,7 @@ export const CanvasVectorNode: React.FC<NodeProps> = memo(({ id, data, selected 
 
   const pathD =
     vec.shape === 'freehand' && vec.points && vec.points.length >= 2
-      ? vec.points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ')
+      ? buildSmoothSvgPath(vec.points)
       : '';
 
   return (
