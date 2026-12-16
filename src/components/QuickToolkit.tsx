@@ -1,3 +1,4 @@
+import { StartPanel } from './StartPanel';
 import React, { useEffect, useRef, useState } from 'react';
 import JSZip from 'jszip';
 import {
@@ -468,11 +469,17 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
     }
   };
 
+  if (!imgEl && !collageImgs.length && !iconImg) return <StartPanel title="图片编辑工具" multiple={toolTab==='collage'}
+    steps={['选择工具',toolTab==='single'?'上传并裁剪、加水印或打码':toolTab==='collage'?'添加多张图片并排版':'上传原图并设置圆角','导出成品']}
+    onFiles={files=>toolTab==='single'?loadFile(files[0]):toolTab==='icons'?loadIconFile(files[0]):addCollageFiles(files)}>
+    {(['single','collage','icons'] as const).map((id,i)=><button key={id} aria-pressed={toolTab===id} onClick={()=>setToolTab(id)}>{['单图精修','多图拼接','图标生成'][i]}</button>)}
+  </StartPanel>;
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-full">
-      <div className="lg:col-span-4 bg-[#101826] border border-[#26364e] rounded-xl p-4 space-y-4 flex flex-col shadow-[0_1px_3px_rgba(0,0,0,0.06)]">
+      <div className="lg:col-span-4 bg-[#ffffff] border border-[#e2e3ec] rounded-xl p-4 space-y-4 flex flex-col shadow-[0_1px_3px_rgba(0,0,0,0.06)]">
         {/* Sub-mode Switcher */}
-        <div className="grid grid-cols-3 gap-1 bg-[#162237] p-1 rounded-xl border border-[#26364e]">
+        <div className="grid grid-cols-3 gap-1 bg-[#f8f8fc] p-1 rounded-xl border border-[#e2e3ec]">
           {(
             [
               { id: 'single', label: '单图精修' },
@@ -485,8 +492,8 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
               onClick={() => setToolTab(t.id)}
               className={`py-1.5 rounded-lg text-xs font-medium transition ${
                 toolTab === t.id
-                  ? 'bg-[#275ddd] text-[#f1f6ff] shadow-sm'
-                  : 'text-[#c4cee0] hover:text-[#f1f6ff]'
+                  ? 'bg-[#635bdf] text-white shadow-sm'
+                  : 'text-[#45485f] hover:text-[#202132]'
               }`}
             >
               {t.label}
@@ -497,38 +504,38 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
         {toolTab === 'single' && (
           <>
             <div>
-              <h3 className="text-xs font-semibold text-[#c4cee0] mb-2">旋转与翻转{imgEl && <span className="float-right font-normal tabular-nums">{outputSize}</span>}</h3>
+              <h3 className="text-xs font-semibold text-[#45485f] mb-2">旋转与翻转{imgEl && <span className="float-right font-normal tabular-nums">{outputSize}</span>}</h3>
               <div className="grid grid-cols-3 gap-2">
                 <button
                   disabled={!imgEl}
                   onClick={() => setRotation((r) => (r + 90) % 360)}
-                  className="py-2 rounded-lg bg-[#162237] hover:bg-[#1e3151] disabled:opacity-40 text-xs text-[#f1f6ff] border border-[#26364e] flex items-center justify-center gap-1"
+                  className="py-2 rounded-lg bg-[#f8f8fc] hover:bg-[#eeedff] disabled:opacity-40 text-xs text-[#202132] border border-[#e2e3ec] flex items-center justify-center gap-1"
                 >
-                  <RotateCw className="w-3.5 h-3.5 text-[#8fbbff]" />
+                  <RotateCw className="w-3.5 h-3.5 text-[#5952ce]" />
                   旋转90°
                 </button>
                 <button
                   disabled={!imgEl}
                   onClick={() => setFlipH((v) => !v)}
-                  className="py-2 rounded-lg bg-[#162237] hover:bg-[#1e3151] disabled:opacity-40 text-xs text-[#f1f6ff] border border-[#26364e] flex items-center justify-center gap-1"
+                  className="py-2 rounded-lg bg-[#f8f8fc] hover:bg-[#eeedff] disabled:opacity-40 text-xs text-[#202132] border border-[#e2e3ec] flex items-center justify-center gap-1"
                 >
-                  <FlipHorizontal className="w-3.5 h-3.5 text-[#8fbbff]" />
+                  <FlipHorizontal className="w-3.5 h-3.5 text-[#5952ce]" />
                   水平
                 </button>
                 <button
                   disabled={!imgEl}
                   onClick={() => setFlipV((v) => !v)}
-                  className="py-2 rounded-lg bg-[#162237] hover:bg-[#1e3151] disabled:opacity-40 text-xs text-[#f1f6ff] border border-[#26364e] flex items-center justify-center gap-1"
+                  className="py-2 rounded-lg bg-[#f8f8fc] hover:bg-[#eeedff] disabled:opacity-40 text-xs text-[#202132] border border-[#e2e3ec] flex items-center justify-center gap-1"
                 >
-                  <FlipVertical className="w-3.5 h-3.5 text-[#8fbbff]" />
+                  <FlipVertical className="w-3.5 h-3.5 text-[#5952ce]" />
                   垂直
                 </button>
               </div>
             </div>
 
-            <div className="border-t border-[#26364e] pt-3 space-y-2.5">
-              <h3 className="text-xs font-semibold text-[#c4cee0] flex items-center gap-1.5">
-                <Crop className="w-3.5 h-3.5 text-[#8fbbff]" />
+            <div className="border-t border-[#e2e3ec] pt-3 space-y-2.5">
+              <h3 className="text-xs font-semibold text-[#45485f] flex items-center gap-1.5">
+                <Crop className="w-3.5 h-3.5 text-[#5952ce]" />
                 比例裁剪 & 圆角
               </h3>
               <div className="grid grid-cols-5 gap-1">
@@ -539,8 +546,8 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
                     onClick={() => setCropRatio(r.id)}
                     className={`py-1 rounded-md text-[11px] border transition disabled:opacity-40 ${
                       cropRatio === r.id
-                        ? 'border-[#497dea] bg-[#275ddd] text-[#f1f6ff] font-medium'
-                        : 'border-[#26364e] bg-[#162237] text-[#c4cee0] hover:bg-[#1e3151]'
+                        ? 'border-[#8b86f7] bg-[#635bdf] text-white font-medium'
+                        : 'border-[#e2e3ec] bg-[#f8f8fc] text-[#45485f] hover:bg-[#eeedff]'
                     }`}
                   >
                     {r.label}
@@ -548,7 +555,7 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
                 ))}
               </div>
               <div>
-                <div className="flex justify-between text-[11px] text-[#c4cee0] mb-1">
+                <div className="flex justify-between text-[11px] text-[#45485f] mb-1">
                   <span>圆角裁切</span>
                   <span>{cornerRadiusPct}%</span>
                 </div>
@@ -559,14 +566,14 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
                   value={cornerRadiusPct}
                   disabled={!imgEl}
                   onChange={(e) => setCornerRadiusPct(Number(e.target.value))}
-                  className="w-full accent-[#568bff]"
+                  className="w-full accent-[#6a64ec]"
                 />
               </div>
             </div>
 
-            <div className="border-t border-[#26364e] pt-3 space-y-2">
-              <h3 className="text-xs font-semibold text-[#c4cee0] flex items-center gap-1.5">
-                <Stamp className="w-3.5 h-3.5 text-[#8fbbff]" />
+            <div className="border-t border-[#e2e3ec] pt-3 space-y-2">
+              <h3 className="text-xs font-semibold text-[#45485f] flex items-center gap-1.5">
+                <Stamp className="w-3.5 h-3.5 text-[#5952ce]" />
                 平铺水印
               </h3>
               <input
@@ -574,10 +581,10 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
                 value={watermarkText}
                 onChange={(e) => setWatermarkText(e.target.value)}
                 placeholder="输入水印文字..."
-                className="w-full px-3 py-1.5 rounded-lg bg-[#162237] border border-[#26364e] text-xs text-[#f1f6ff] outline-none focus:border-[#497dea]"
+                className="w-full px-3 py-1.5 rounded-lg bg-[#f8f8fc] border border-[#e2e3ec] text-xs text-[#202132] outline-none focus:border-[#8b86f7]"
               />
               <div>
-                <div className="flex justify-between text-[11px] text-[#c4cee0] mb-1">
+                <div className="flex justify-between text-[11px] text-[#45485f] mb-1">
                   <span>透明度</span>
                   <span>{Math.round(watermarkOpacity * 100)}%</span>
                 </div>
@@ -588,15 +595,15 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
                   step={0.05}
                   value={watermarkOpacity}
                   onChange={(e) => setWatermarkOpacity(Number(e.target.value))}
-                  className="w-full accent-[#568bff]"
+                  className="w-full accent-[#6a64ec]"
                 />
               </div>
             </div>
 
             {palette.length > 0 && (
-              <div className="border-t border-[#26364e] pt-3 space-y-2">
-                <h3 className="text-xs font-semibold text-[#c4cee0] flex items-center gap-1.5">
-                  <Palette className="w-3.5 h-3.5 text-[#8fbbff]" />
+              <div className="border-t border-[#e2e3ec] pt-3 space-y-2">
+                <h3 className="text-xs font-semibold text-[#45485f] flex items-center gap-1.5">
+                  <Palette className="w-3.5 h-3.5 text-[#5952ce]" />
                   主色调提取（点击复制 HEX）
                 </h3>
                 <div className="flex items-center gap-1.5">
@@ -609,7 +616,7 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
                         setTimeout(() => setCopiedHex(null), 1500);
                       }}
                       title={hex}
-                      className="flex-1 h-8 rounded-lg border border-[#26364e] flex items-center justify-center text-[10px] font-mono transition hover:scale-105"
+                      className="flex-1 h-8 rounded-lg border border-[#e2e3ec] flex items-center justify-center text-[10px] font-mono transition hover:scale-105"
                       style={{ backgroundColor: hex }}
                     >
                       {copiedHex === hex && (
@@ -621,14 +628,14 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
               </div>
             )}
 
-            <div className="border-t border-[#26364e] pt-3">
+            <div className="border-t border-[#e2e3ec] pt-3">
               <button
                 disabled={!imgEl}
                 onClick={() => setMosaicMode((m) => !m)}
                 className={`w-full py-2 rounded-xl border text-xs font-medium transition ${
                   mosaicMode
-                    ? 'bg-[#275ddd] border-[#497dea] text-white'
-                    : 'bg-[#162237] border-[#26364e] text-[#c4cee0] hover:bg-[#1e3151]'
+                    ? 'bg-[#635bdf] border-[#8b86f7] text-white'
+                    : 'bg-[#f8f8fc] border-[#e2e3ec] text-[#45485f] hover:bg-[#eeedff]'
                 }`}
               >
                 {mosaicMode ? '马赛克画笔已开启 (在图上涂抹)' : '开启马赛克画笔'}
@@ -643,8 +650,8 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
 
         {toolTab === 'collage' && (
           <div className="space-y-4">
-            <label className="cursor-pointer w-full py-2.5 px-3 rounded-xl bg-[#162237] hover:bg-[#1e3151] border border-[#26364e] text-xs font-medium text-[#f1f6ff] flex items-center justify-center gap-1.5 transition">
-              <Upload className="w-3.5 h-3.5 text-[#8fbbff]" />
+            <label className="cursor-pointer w-full py-2.5 px-3 rounded-xl bg-[#f8f8fc] hover:bg-[#eeedff] border border-[#e2e3ec] text-xs font-medium text-[#202132] flex items-center justify-center gap-1.5 transition">
+              <Upload className="w-3.5 h-3.5 text-[#5952ce]" />
               添加拼图图片（可多选）
               <input
                 type="file"
@@ -658,8 +665,8 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
             </label>
 
             <div>
-              <h3 className="text-xs font-semibold text-[#c4cee0] mb-2 flex items-center gap-1.5">
-                <Grid2x2 className="w-3.5 h-3.5 text-[#8fbbff]" />
+              <h3 className="text-xs font-semibold text-[#45485f] mb-2 flex items-center gap-1.5">
+                <Grid2x2 className="w-3.5 h-3.5 text-[#5952ce]" />
                 拼接布局
               </h3>
               <div className="grid grid-cols-2 gap-1.5">
@@ -676,8 +683,8 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
                     onClick={() => setCollageLayout(l.id)}
                     className={`py-1.5 rounded-lg text-xs border transition ${
                       collageLayout === l.id
-                        ? 'border-[#497dea] bg-[#275ddd] text-[#f1f6ff] font-medium'
-                        : 'border-[#26364e] bg-[#162237] text-[#c4cee0] hover:bg-[#1e3151]'
+                        ? 'border-[#8b86f7] bg-[#635bdf] text-white font-medium'
+                        : 'border-[#e2e3ec] bg-[#f8f8fc] text-[#45485f] hover:bg-[#eeedff]'
                     }`}
                   >
                     {l.label}
@@ -687,7 +694,7 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
             </div>
 
             <div>
-              <div className="flex justify-between text-[11px] text-[#c4cee0] mb-1">
+              <div className="flex justify-between text-[11px] text-[#45485f] mb-1">
                 <span>图片间距</span>
                 <span>{collageGap} px</span>
               </div>
@@ -697,12 +704,12 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
                 max={32}
                 value={collageGap}
                 onChange={(e) => setCollageGap(Number(e.target.value))}
-                className="w-full accent-[#568bff]"
+                className="w-full accent-[#6a64ec]"
               />
             </div>
 
             <div>
-              <h3 className="text-xs font-semibold text-[#c4cee0] mb-1.5">拼图底色</h3>
+              <h3 className="text-xs font-semibold text-[#45485f] mb-1.5">拼图底色</h3>
               <div className="grid grid-cols-4 gap-1.5">
                 {[
                   { label: '纯白', hex: '#ffffff' },
@@ -715,8 +722,8 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
                     onClick={() => setCollageBg(bg.hex)}
                     className={`py-1 rounded-md text-[11px] border ${
                       collageBg === bg.hex
-                        ? 'border-[#497dea] bg-[#162237] font-medium text-[#f1f6ff]'
-                        : 'border-[#26364e] bg-[#162237]/60 text-[#c4cee0]'
+                        ? 'border-[#8b86f7] bg-[#f8f8fc] font-medium text-[#202132]'
+                        : 'border-[#e2e3ec] bg-[#f8f8fc]/60 text-[#45485f]'
                     }`}
                   >
                     {bg.label}
@@ -726,13 +733,13 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
             </div>
 
             {collageImgs.length > 0 && (
-              <div className="space-y-1.5 max-h-40 overflow-y-auto border-t border-[#26364e] pt-3">
+              <div className="space-y-1.5 max-h-40 overflow-y-auto border-t border-[#e2e3ec] pt-3">
                 {collageImgs.map((it, idx) => (
                   <div
                     key={it.id}
-                    className="flex items-center justify-between px-2.5 py-1 rounded-lg bg-[#162237] border border-[#26364e] text-xs"
+                    className="flex items-center justify-between px-2.5 py-1 rounded-lg bg-[#f8f8fc] border border-[#e2e3ec] text-xs"
                   >
-                    <span className="truncate text-[#f1f6ff]">
+                    <span className="truncate text-[#202132]">
                       {idx + 1}. {it.name}
                     </span>
                     <button disabled={!idx} aria-label="向前移动" className="ml-auto mr-2 px-2 disabled:opacity-30"
@@ -746,7 +753,7 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
                         URL.revokeObjectURL(it.url);
                         setCollageImgs((prev) => prev.filter((p) => p.id !== it.id));
                       }}
-                      className="text-[#95a7c2] hover:text-rose-600"
+                      className="text-[#676b82] hover:text-rose-600"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -759,12 +766,12 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
 
         {toolTab === 'icons' && (
           <div className="space-y-4">
-            <p className="text-xs text-[#c4cee0] leading-relaxed">
+            <p className="text-xs text-[#45485f] leading-relaxed">
               上传一张正方形 Logo 或图标，一键打包网站与 App 所需的{' '}
-              <span className="font-mono text-[#8fbbff]">favicon.ico</span>（16/32/48）及多尺寸 PNG（16~512px）。
+              <span className="font-mono text-[#5952ce]">favicon.ico</span>（16/32/48）及多尺寸 PNG（16~512px）。
             </p>
-            <label className="cursor-pointer w-full py-2.5 px-3 rounded-xl bg-[#162237] hover:bg-[#1e3151] border border-[#26364e] text-xs font-medium text-[#f1f6ff] flex items-center justify-center gap-1.5 transition">
-              <Upload className="w-3.5 h-3.5 text-[#8fbbff]" />
+            <label className="cursor-pointer w-full py-2.5 px-3 rounded-xl bg-[#f8f8fc] hover:bg-[#eeedff] border border-[#e2e3ec] text-xs font-medium text-[#202132] flex items-center justify-center gap-1.5 transition">
+              <Upload className="w-3.5 h-3.5 text-[#5952ce]" />
               {iconImg ? '更换图标源图' : '上传图标源图'}
               <input
                 type="file"
@@ -777,7 +784,7 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
               />
             </label>
             <div>
-              <div className="flex justify-between text-[11px] text-[#c4cee0] mb-1">
+              <div className="flex justify-between text-[11px] text-[#45485f] mb-1">
                 <span>图标圆角</span>
                 <span>{iconRadiusPct}%</span>
               </div>
@@ -787,7 +794,7 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
                 max={50}
                 value={iconRadiusPct}
                 onChange={(e) => setIconRadiusPct(Number(e.target.value))}
-                className="w-full accent-[#568bff]"
+                className="w-full accent-[#6a64ec]"
               />
             </div>
             <button
@@ -810,7 +817,7 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
                   <button
                     disabled={toolTab === 'single' ? !imgEl : collageImgs.length === 0}
                     onClick={() => handleSendTo('mockup')}
-                    className="py-2 px-2.5 rounded-xl border border-[#26364e] bg-[#162237] hover:bg-[#1e3151] disabled:opacity-40 text-xs font-medium text-[#8fbbff] flex items-center justify-center gap-1 transition"
+                    className="py-2 px-2.5 rounded-xl border border-[#e2e3ec] bg-[#f8f8fc] hover:bg-[#eeedff] disabled:opacity-40 text-xs font-medium text-[#5952ce] flex items-center justify-center gap-1 transition"
                   >
                     <Smartphone className="w-3.5 h-3.5" />
                     发到样机
@@ -820,7 +827,7 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
                   <button
                     disabled={toolTab === 'single' ? !imgEl : collageImgs.length === 0}
                     onClick={() => handleSendTo('compress')}
-                    className="py-2 px-2.5 rounded-xl border border-[#26364e] bg-[#162237] hover:bg-[#1e3151] disabled:opacity-40 text-xs font-medium text-[#8fbbff] flex items-center justify-center gap-1 transition"
+                    className="py-2 px-2.5 rounded-xl border border-[#e2e3ec] bg-[#f8f8fc] hover:bg-[#eeedff] disabled:opacity-40 text-xs font-medium text-[#5952ce] flex items-center justify-center gap-1 transition"
                   >
                     <FileDown className="w-3.5 h-3.5" />
                     去压缩
@@ -844,13 +851,13 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
       </div>
 
       {/* Right Preview Area */}
-      <div className="lg:col-span-8 bg-[#101826] border border-[#26364e] rounded-xl p-4 flex items-center justify-center bg-checkerboard min-h-[460px] shadow-[0_1px_3px_rgba(0,0,0,0.06)]">
+      <div className="order-first lg:col-span-8 bg-[#ffffff] border border-[#e2e3ec] rounded-xl p-4 flex items-center justify-center bg-checkerboard min-h-[460px] shadow-[0_1px_3px_rgba(0,0,0,0.06)]">
         {toolTab === 'single' && (
           <>
             {!imgEl ? (
-              <label className="cursor-pointer flex flex-col items-center justify-center p-10 border border-dashed border-[#26364e] hover:border-[#497dea] rounded-xl bg-[#101826]/90 transition">
-                <Upload className="w-9 h-9 text-[#8fbbff] mb-3" />
-                <p className="text-sm text-[#f1f6ff] font-medium">
+              <label className="cursor-pointer flex flex-col items-center justify-center p-10 border border-dashed border-[#e2e3ec] hover:border-[#8b86f7] rounded-xl bg-[#ffffff]/90 transition">
+                <Upload className="w-9 h-9 text-[#5952ce] mb-3" />
+                <p className="text-sm text-[#202132] font-medium">
                   点击上传图片进行裁剪、圆角、水印、取色或打码
                 </p>
                 <input
@@ -886,7 +893,7 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
                     mosaicMode ? 'cursor-crosshair touch-none' : 'cursor-default'
                   }`}
                 />
-                <label className="cursor-pointer text-xs text-[#8fbbff] hover:underline">
+                <label className="cursor-pointer text-xs text-[#5952ce] hover:underline">
                   更换图片
                   <input
                     type="file"
@@ -912,10 +919,10 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
                   e.preventDefault();
                   if (e.dataTransfer.files?.length) addCollageFiles(e.dataTransfer.files);
                 }}
-                className="cursor-pointer flex flex-col items-center justify-center p-10 border border-dashed border-[#26364e] hover:border-[#497dea] rounded-xl bg-[#101826]/90 transition"
+                className="cursor-pointer flex flex-col items-center justify-center p-10 border border-dashed border-[#e2e3ec] hover:border-[#8b86f7] rounded-xl bg-[#ffffff]/90 transition"
               >
-                <Upload className="w-9 h-9 text-[#8fbbff] mb-3" />
-                <p className="text-sm text-[#f1f6ff] font-medium">拖入或点击选择多张图片进行拼图</p>
+                <Upload className="w-9 h-9 text-[#5952ce] mb-3" />
+                <p className="text-sm text-[#202132] font-medium">拖入或点击选择多张图片进行拼图</p>
                 <input
                   type="file"
                   accept="image/*"
@@ -938,9 +945,9 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
         {toolTab === 'icons' && (
           <>
             {!iconImg ? (
-              <label className="cursor-pointer flex flex-col items-center justify-center p-10 border border-dashed border-[#26364e] hover:border-[#497dea] rounded-xl bg-[#101826]/90 transition">
-                <Upload className="w-9 h-9 text-[#8fbbff] mb-3" />
-                <p className="text-sm text-[#f1f6ff] font-medium">
+              <label className="cursor-pointer flex flex-col items-center justify-center p-10 border border-dashed border-[#e2e3ec] hover:border-[#8b86f7] rounded-xl bg-[#ffffff]/90 transition">
+                <Upload className="w-9 h-9 text-[#5952ce] mb-3" />
+                <p className="text-sm text-[#202132] font-medium">
                   上传图标或 Logo，预览多尺寸并导出 ICO + PNG 包
                 </p>
                 <input
@@ -954,7 +961,7 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
                 />
               </label>
             ) : (
-              <div className="flex flex-wrap items-end justify-center gap-6 p-6 bg-[#101826]/90 rounded-xl border border-[#26364e]">
+              <div className="flex flex-wrap items-end justify-center gap-6 p-6 bg-[#ffffff]/90 rounded-xl border border-[#e2e3ec]">
                 {[128, 64, 32, 16].map((sz) => (
                   <div key={sz} className="flex flex-col items-center gap-2">
                     <div
@@ -963,7 +970,7 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
                         height: sz,
                         borderRadius: `${iconRadiusPct}%`,
                       }}
-                      className="overflow-hidden shadow border border-[#26364e] bg-white"
+                      className="overflow-hidden shadow border border-[#e2e3ec] bg-white"
                     >
                       <img
                         src={iconUrl ?? ''}
@@ -971,7 +978,7 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
                         className="w-full h-full object-cover"
                       />
                     </div>
-                    <span className="text-[11px] font-mono text-[#c4cee0]">
+                    <span className="text-[11px] font-mono text-[#45485f]">
                       {sz}×{sz}
                     </span>
                   </div>

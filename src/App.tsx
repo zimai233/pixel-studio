@@ -65,25 +65,25 @@ export const App: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#080e19] text-[#f1f6ff]">
-      <header className="border-b border-[#26364e] bg-[#0c1321]/95 backdrop-blur sticky top-0 z-20">
+    <div className="min-h-screen flex flex-col workspace text-[#202132]">
+      <header className="border-b border-[#e2e3ec] bg-[#ffffff]/95 backdrop-blur sticky top-0 z-20">
         <div className="max-w-[1520px] mx-auto px-2 md:px-5 h-14 flex items-center justify-between gap-4">
           <div className="hidden md:flex items-center gap-2.5">
             <img src="./pixel.svg" alt="" className="size-8"/>
-            <span className="text-[15px] font-semibold tracking-tight text-[#f1f6ff]">
+            <span className="text-[15px] font-semibold tracking-tight text-[#202132]">
               Pixel Studio
             </span>
           </div>
 
-          <nav className="grid grid-cols-5 gap-0.5 md:flex bg-[#101826] p-1 rounded-xl border border-[#26364e] max-md:w-full">
+          <nav className="grid grid-cols-5 gap-1 md:flex max-md:w-full">
             {tabs.map(([id, label, Icon]) => (
               <button key={id} onClick={() => switchTab(id)} aria-pressed={activeTab===id}
-                className="px-0.5 md:px-3 py-1 rounded-lg text-[10px] sm:text-xs font-medium flex max-md:flex-col items-center justify-center gap-1 whitespace-nowrap text-[#95a7c2] border border-transparent aria-pressed:bg-[#121e31] aria-pressed:border-[#26364e] aria-pressed:text-[#8fbbff]">
+                className="px-0.5 md:px-3 py-2 rounded-lg text-[10px] sm:text-[13px] font-medium flex max-md:flex-col items-center justify-center gap-1 whitespace-nowrap text-[#676b82] border border-transparent aria-pressed:bg-[#fafafe] aria-pressed:border-[#e2e3ec] aria-pressed:text-[#5952ce]">
                 <Icon className="w-4 h-4"/>{label}
               </button>
             ))}
           </nav>
-          <div className="studio-status hidden lg:flex"><i/>本地工作区</div>
+          <div className="studio-status hidden lg:flex"><i/>本地处理</div>
         </div>
       </header>
 
@@ -98,7 +98,7 @@ export const App: React.FC = () => {
           <div className={activeTab === 'mockup' ? 'block h-full' : 'hidden'}>
             <Suspense
               fallback={
-                <div className="h-[540px] flex items-center justify-center text-xs text-[#95a7c2]">
+                <div className="h-[540px] flex items-center justify-center text-xs text-[#676b82]">
                   正在加载 3D 样机引擎...
                 </div>
               }
@@ -111,7 +111,7 @@ export const App: React.FC = () => {
           <div className={activeTab === 'compress' ? 'block h-full' : 'hidden'}>
             <Suspense
               fallback={
-                <div className="h-[460px] flex items-center justify-center text-xs text-[#95a7c2]">
+                <div className="h-[460px] flex items-center justify-center text-xs text-[#676b82]">
                   正在加载压缩转换模块...
                 </div>
               }
@@ -132,7 +132,7 @@ export const App: React.FC = () => {
           <div className={activeTab === 'toolkit' ? 'block h-full' : 'hidden'}>
             <Suspense
               fallback={
-                <div className="h-[460px] flex items-center justify-center text-xs text-[#95a7c2]">
+                <div className="h-[460px] flex items-center justify-center text-xs text-[#676b82]">
                   正在加载编辑工具...
                 </div>
               }

@@ -1,3 +1,4 @@
+import { StartPanel } from './StartPanel';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ImageCompare } from './ImageCompare';
 import JSZip from 'jszip';
@@ -172,15 +173,17 @@ export const CompressAndConvert: React.FC<CompressAndConvertProps> = ({ external
   const totalOut = completed.reduce((s, it) => s + (it.compressedSize ?? it.originalSize), 0);
   const savedPct = totalOrig > 0 ? Math.round(((totalOrig - totalOut) / totalOrig) * 100) : 0;
 
+  if (!items.length) return <StartPanel title="压缩图片与转换格式" multiple steps={['添加图片','预览大小与画质','下载文件或 ZIP']} onFiles={addFiles}/>;
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-full">
-      <div className="lg:col-span-4 bg-[#101826] border border-[#26364e] rounded-xl p-5 flex flex-col gap-5 shadow-[0_1px_3px_rgba(0,0,0,0.06)]">
+      <div className="lg:col-span-4 bg-[#ffffff] border border-[#e2e3ec] rounded-xl p-5 flex flex-col gap-5 shadow-[0_1px_3px_rgba(0,0,0,0.06)]">
         <div>
-          <h2 className="text-base font-semibold text-[#f1f6ff]">批量压缩 & 转格式</h2>
+          <h2 className="text-base font-semibold text-[#202132]">批量压缩 & 转格式</h2>
         </div>
 
         <div>
-          <label className="block text-xs font-medium text-[#c4cee0] mb-2">目标输出格式</label>
+          <label className="block text-xs font-medium text-[#45485f] mb-2">目标输出格式</label>
           <div className="grid grid-cols-4 gap-2">
             {(
               [
@@ -195,8 +198,8 @@ export const CompressAndConvert: React.FC<CompressAndConvertProps> = ({ external
                 disabled={isRunning} onClick={() => { if (targetFormat !== fmt.id) { clearOutputs(); setTargetFormat(fmt.id); } }}
                 className={`py-2 rounded-xl border text-xs font-semibold transition ${
                   targetFormat === fmt.id
-                    ? 'bg-[#275ddd] border-[#497dea] text-[#f1f6ff]'
-                    : 'bg-[#162237] border-[#26364e] text-[#c4cee0] hover:bg-[#1e3151]'
+                    ? 'bg-[#635bdf] border-[#8b86f7] text-white'
+                    : 'bg-[#f8f8fc] border-[#e2e3ec] text-[#45485f] hover:bg-[#eeedff]'
                 }`}
               >
                 {fmt.label}
@@ -206,9 +209,9 @@ export const CompressAndConvert: React.FC<CompressAndConvertProps> = ({ external
         </div>
 
         <div>
-          <div className="flex justify-between text-xs text-[#c4cee0] mb-1">
+          <div className="flex justify-between text-xs text-[#45485f] mb-1">
             <span>{targetFormat === 'png' ? 'PNG 无损压缩 · 数值越低压缩越慢' : '压缩画质'}</span>
-            <span className="text-[#8fbbff] font-mono">{quality}%</span>
+            <span className="text-[#5952ce] font-mono">{quality}%</span>
           </div>
           <input
             type="range"
@@ -216,12 +219,12 @@ export const CompressAndConvert: React.FC<CompressAndConvertProps> = ({ external
             max={100}
             value={quality}
             disabled={isRunning} onChange={(e) => { clearOutputs(); setQuality(+e.target.value); }}
-            className="w-full accent-[#568bff]"
+            className="w-full accent-[#6a64ec]"
           />
         </div>
 
         <div>
-          <label className="block text-xs font-medium text-[#c4cee0] mb-1.5">
+          <label className="block text-xs font-medium text-[#45485f] mb-1.5">
             限制最大宽度
           </label>
           <div className="flex gap-2">
@@ -231,8 +234,8 @@ export const CompressAndConvert: React.FC<CompressAndConvertProps> = ({ external
                 disabled={isRunning} onClick={() => { if (maxWidth !== w) { clearOutputs(); setMaxWidth(w); } }}
                 className={`flex-1 py-1.5 rounded-lg text-xs border transition ${
                   maxWidth === w
-                    ? 'bg-[#162237] border-[#497dea] text-[#f1f6ff] font-medium'
-                    : 'bg-[#162237]/60 border-[#26364e] text-[#c4cee0] hover:bg-[#1e3151]'
+                    ? 'bg-[#f8f8fc] border-[#8b86f7] text-[#202132] font-medium'
+                    : 'bg-[#f8f8fc]/60 border-[#e2e3ec] text-[#45485f] hover:bg-[#eeedff]'
                 }`}
               >
                 {w === 0 ? '原图' : `${w}px`}
@@ -241,15 +244,15 @@ export const CompressAndConvert: React.FC<CompressAndConvertProps> = ({ external
           </div>
         </div>
 
-        <label className="text-xs text-[#c4cee0] flex items-center gap-2">
+        <label className="text-xs text-[#45485f] flex items-center gap-2">
           自定义宽度
-          <input type="number" className="min-w-0 flex-1 bg-[#121e31] border border-[#26364e] rounded-lg px-3 py-2"
+          <input type="number" className="min-w-0 flex-1 bg-[#fafafe] border border-[#e2e3ec] rounded-lg px-3 py-2"
             min={1} max={16384} placeholder="原图宽度" value={maxWidth || ''} disabled={isRunning}
             onChange={e => {clearOutputs(); setMaxWidth(Math.max(0, Math.min(16384, Math.floor(+e.target.value))));}}/>
           px
         </label>
-        {targetFormat === 'jpeg' && <p className="text-xs text-[#8fbbff]">JPG 不支持透明，透明区域将填充为白色。</p>}
-        <div className="space-y-2.5 pt-3 border-t border-[#26364e]">
+        {targetFormat === 'jpeg' && <p className="text-xs text-[#5952ce]">JPG 不支持透明，透明区域将填充为白色。</p>}
+        <div className="space-y-2.5 pt-3 border-t border-[#e2e3ec]">
           <button
             onClick={processAll}
             disabled={items.length === 0 || isRunning || items.every(it=>it.status==='done')}
@@ -271,17 +274,17 @@ export const CompressAndConvert: React.FC<CompressAndConvertProps> = ({ external
       </div>
 
       <div
-        className="lg:col-span-8 min-w-0 bg-[#101826] border border-[#26364e] rounded-xl p-5 flex flex-col shadow-[0_1px_3px_rgba(0,0,0,0.06)]"
+        className="order-first lg:col-span-8 min-w-0 bg-[#ffffff] border border-[#e2e3ec] rounded-xl p-5 flex flex-col shadow-[0_1px_3px_rgba(0,0,0,0.06)]"
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           e.preventDefault();
           if (e.dataTransfer.files?.length) addFiles(e.dataTransfer.files);
         }}
       >
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[#26364e]">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[#e2e3ec]">
           <div className="flex items-center gap-3">
-            <label className="cursor-pointer px-3.5 py-2 rounded-xl bg-[#162237] hover:bg-[#1e3151] border border-[#26364e] text-xs font-medium text-[#f1f6ff] flex items-center gap-2 transition">
-              <Upload className="w-4 h-4 text-[#8fbbff]" />
+            <label className="cursor-pointer px-3.5 py-2 rounded-xl bg-[#f8f8fc] hover:bg-[#eeedff] border border-[#e2e3ec] text-xs font-medium text-[#202132] flex items-center gap-2 transition">
+              <Upload className="w-4 h-4 text-[#5952ce]" />
               添加图片 (支持多选/拖拽)
               <input
                 type="file"
@@ -297,7 +300,7 @@ export const CompressAndConvert: React.FC<CompressAndConvertProps> = ({ external
             {items.length > 0 && (
               <button
                 disabled={isRunning} onClick={() => setItems([])}
-                className="px-3 py-2 rounded-xl border border-[#26364e] bg-[#162237] text-xs text-[#c4cee0] hover:text-rose-300 flex items-center gap-1 transition"
+                className="px-3 py-2 rounded-xl border border-[#e2e3ec] bg-[#f8f8fc] text-xs text-[#45485f] hover:text-rose-700 flex items-center gap-1 transition"
               >
                 <Trash2 className="w-3.5 h-3.5" /> 清空
               </button>
@@ -305,22 +308,22 @@ export const CompressAndConvert: React.FC<CompressAndConvertProps> = ({ external
           </div>
 
           {items.some((i) => i.status === 'done') && (
-            <div className="text-xs text-[#c4cee0]">
+            <div className="text-xs text-[#45485f]">
               已处理 {completed.length}/{items.length} 张 · {formatBytes(totalOrig)} →{' '}
-              <span className="text-emerald-300 font-semibold">{formatBytes(totalOut)}</span>{' '}
-              <span className="ml-1 px-1.5 py-0.5 rounded bg-emerald-700/10 text-emerald-300">
+              <span className="text-emerald-700 font-semibold">{formatBytes(totalOut)}</span>{' '}
+              <span className="ml-1 px-1.5 py-0.5 rounded bg-emerald-700/10 text-emerald-700">
                 {savedPct >= 0 ? `省 ${savedPct}%` : `+${Math.abs(savedPct)}%`}
               </span>
             </div>
           )}
         </div>
 
-        {active && <div className="mt-4 border-b border-[#26364e] pb-4">
+        {active && <div className="mt-4 border-b border-[#e2e3ec] pb-4">
           <div className="flex flex-wrap justify-between gap-2 text-xs items-center mb-3">
             <strong className="text-sm">压缩预览 · {targetFormat.toUpperCase()}</strong>
             {active.status === 'done' && <div className="flex flex-wrap gap-x-3 tabular-nums">
               <span>原图 {active.sourceWidth} × {active.sourceHeight} px · {formatBytes(active.originalSize)}</span>
-              <b className="text-[#8fbbff]">压缩后 {active.width} × {active.height} px · {formatBytes(active.compressedSize!)}</b>
+              <b className="text-[#5952ce]">压缩后 {active.width} × {active.height} px · {formatBytes(active.compressedSize!)}</b>
             </div>}
             {previewBusy && <span aria-live="polite">正在生成实际压缩预览…</span>}
           </div>
@@ -328,9 +331,9 @@ export const CompressAndConvert: React.FC<CompressAndConvertProps> = ({ external
             width={active.width} height={active.height} label="压缩后"/>}
         </div>}
         {items.length === 0 ? (
-          <div className="flex-1 flex flex-col items-center justify-center py-16 text-center text-[#95a7c2]">
-            <FileImage className="w-12 h-12 mb-3 text-[#8fbbff]" />
-            <p className="text-sm text-[#c4cee0]">把 PNG / JPG / WebP / SVG 图片拖到这里</p>
+          <div className="flex-1 flex flex-col items-center justify-center py-16 text-center text-[#676b82]">
+            <FileImage className="w-12 h-12 mb-3 text-[#5952ce]" />
+            <p className="text-sm text-[#45485f]">把 PNG / JPG / WebP / SVG 图片拖到这里</p>
           </div>
         ) : (
           <div className="mt-4 space-y-2.5 overflow-y-auto max-h-[62vh] pr-1">
@@ -345,34 +348,34 @@ export const CompressAndConvert: React.FC<CompressAndConvertProps> = ({ external
               return (
                 <div
                   key={item.id}
-                  className={'flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-[#162237] border ' +
-                    (item.id === active?.id ? 'border-[#26364e]' : 'border-[#26364e]')}
+                  className={'flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-[#f8f8fc] border ' +
+                    (item.id === active?.id ? 'border-[#9188f3] bg-[#f6f5ff]' : 'border-[#e2e3ec]')}
                 >
                   <div className="flex items-center gap-3 min-w-0 flex-1 basis-40">
                     <img
                       src={item.compressedUrl ?? item.originalUrl}
                       alt={item.file.name}
-                      className="w-12 h-12 rounded-lg object-cover bg-[#1e3151] border border-[#26364e] shrink-0"
+                      className="w-12 h-12 rounded-lg object-cover bg-[#eeedff] border border-[#e2e3ec] shrink-0"
                     />
                     <div className="min-w-0">
-                      <p className="text-sm font-medium text-[#f1f6ff] truncate">{item.file.name}</p>
-                      <p className="text-xs text-[#c4cee0]">
+                      <p className="text-sm font-medium text-[#202132] truncate">{item.file.name}</p>
+                      <p className="text-xs text-[#45485f]">
                         {formatBytes(item.originalSize)}
                         {item.compressedSize !== undefined && (
                           <>
                             {' → '}
-                            <span className="text-emerald-300 font-medium">
+                            <span className="text-emerald-700 font-medium">
                               {formatBytes(item.compressedSize)}
                             </span>
                             {pct !== null && (
-                              <span className="ml-1.5 text-[11px] text-emerald-300">
+                              <span className="ml-1.5 text-[11px] text-emerald-700">
                                 ({pct >= 0 ? `-${pct}%` : `+${Math.abs(pct)}%`})
                               </span>
                             )}
                           </>
                         )}
                       </p>
-                      {item.error && <p className="text-xs text-rose-300">{item.error}</p>}
+                      {item.error && <p className="text-xs text-rose-700">{item.error}</p>}
                     </div>
                   </div>
 
@@ -380,13 +383,13 @@ export const CompressAndConvert: React.FC<CompressAndConvertProps> = ({ external
                     <button className="studio-option" aria-pressed={item.id === active?.id}
                       onClick={()=>setSelected(item.id)}>预览</button>
                     {item.status === 'processing' && (
-                      <span className="text-xs text-[#8fbbff] animate-pulse">处理中...</span>
+                      <span className="text-xs text-[#5952ce] animate-pulse">处理中...</span>
                     )}
                     {item.status === 'done' && item.compressedUrl && (
                       <a
                         href={item.compressedUrl}
                         download={outName}
-                        className="px-3 py-1.5 rounded-lg bg-[#101826] hover:bg-[#1e3151] border border-[#26364e] text-xs text-[#f1f6ff] flex items-center gap-1 transition"
+                        className="px-3 py-1.5 rounded-lg bg-[#ffffff] hover:bg-[#eeedff] border border-[#e2e3ec] text-xs text-[#202132] flex items-center gap-1 transition"
                       >
                         <Download className="w-3.5 h-3.5" />
                         下载
@@ -394,7 +397,7 @@ export const CompressAndConvert: React.FC<CompressAndConvertProps> = ({ external
                     )}
                     <button
                       disabled={isRunning} aria-label="移除图片" onClick={() => setItems((prev) => prev.filter((x) => x.id !== item.id))}
-                      className="p-1.5 text-[#95a7c2] hover:text-rose-300"
+                      className="p-1.5 text-[#676b82] hover:text-rose-700"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>

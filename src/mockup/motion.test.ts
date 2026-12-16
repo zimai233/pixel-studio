@@ -24,3 +24,20 @@ test('orbit crosses the back along the shortest path and preserves pan depth', (
   expect(mid.yaw).toBe(180);
   expect(mid.z).toBe(1);
 });
+test('speed curves solve time independently of progress', async () => {
+  const {easeAt,curves}=await import('./motion');
+  for(const c of Object.values(curves)){
+    expect(easeAt(0,c)).toBe(0);
+    expect(easeAt(1,c)).toBe(1);
+  }
+  expect(easeAt(.25,curves.线性)).toBeCloseTo(.25,5);
+  expect(easeAt(.5,curves.缓入)).toBeLessThan(.4);
+  expect(easeAt(.5,curves.缓出)).toBeGreaterThan(.6);
+  expect(easeAt(.5,curves.快速起步)).toBeGreaterThan(.9);
+});
+test('only the outgoing segment follows a keyframe curve',()=>{
+  const keys=templates['轻柔环绕'];
+  const custom=keys.map((k,i)=>i?k:{...k,curve:[.16,1,.3,1] as const});
+  expect(sample(custom,.25).yaw).toBeGreaterThan(sample(keys,.25).yaw);
+  expect(sample(custom,.75).yaw).toBe(sample(keys,.75).yaw);
+});
