@@ -200,7 +200,7 @@ async function createSampleImageFiles(): Promise<File[]> {
 
   return Promise.all([
     makeCard('studio-hero.png', ['#0d99ff', '#007be5'], 'Pixel Studio', '左侧图层 · 右侧属性 · 底部常驻工具', 960, 720),
-    makeCard('product-card.png', ['#2c2c2c', '#1e1e1e'], 'Figma UI3 体验', '选中图片上方出现专属编辑栏', 760, 960),
+    makeCard('product-card.png', ['#2c2c2c', '#1e1e1e'], '示例卡片', '双击或选中后可直接编辑', 760, 960),
   ]);
 }
 
@@ -2367,10 +2367,10 @@ const InfiniteCanvasWorkspace: React.FC = () => {
             </div>
             <div className="space-y-1">
               <h1 className="text-lg sm:text-xl font-bold tracking-tight">
-                Figma 式无限视觉工坊
+                Pixel Studio
               </h1>
               <p className={`text-xs leading-relaxed ${mutedTextCls}`}>
-                左侧管理图层、右侧调整属性、底部常驻画图工具；点击图片后上方出现专属修图栏，透明图片直显无格子。
+                上传图片、新建画板或直接拖入素材开始创作
               </p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -2489,14 +2489,15 @@ const InfiniteCanvasWorkspace: React.FC = () => {
       {/* 3D Mockup Studio Modal */}
       <StudioModal
         open={fullOverlay?.kind === 'mockup'}
-        title="3D 样机展示与宣传片"
-        subtitle="将画布图片或画板内容贴合到 iPhone / Android / iPad / Watch 样机，生成渲染图放回画布"
+        title="3D 样机"
+        uiTheme={uiTheme}
         onClose={() => setFullOverlay(null)}
       >
         {fullOverlay?.kind === 'mockup' && (
-          <Suspense fallback={<div className="py-20 text-center text-xs text-[#6e6e6e]">正在加载 3D 样机引擎…</div>}>
+          <Suspense fallback={<div className="py-20 text-center text-xs text-[#6e6e6e]">正在加载 3D 样机…</div>}>
             <MockupStudio
               active
+              uiTheme={uiTheme}
               externalFile={fullOverlay.file ? { file: fullOverlay.file, token: fullOverlay.token } : null}
               onApplyToCanvas={(payload) => void handleApplyFromTool(fullOverlay.nodeId, payload)}
             />
@@ -2508,13 +2509,18 @@ const InfiniteCanvasWorkspace: React.FC = () => {
       {fullOverlay?.kind === 'ps' && (
         <Suspense
           fallback={
-            <div className="fixed inset-0 z-50 bg-[#f5f5f5] flex items-center justify-center text-xs text-[#6e6e6e]">
-              正在启动 PS 专业图像编辑器…
+            <div
+              className={`fixed inset-0 z-50 flex items-center justify-center text-xs ${
+                isDark ? 'bg-[#1e1e1e] text-[#a3a3a3]' : 'bg-[#f5f5f5] text-[#6e6e6e]'
+              }`}
+            >
+              正在加载 PS 编辑器…
             </div>
           }
         >
           <PsEditorStudio
             active
+            uiTheme={uiTheme}
             externalFiles={
               fullOverlay.files.length > 0
                 ? { files: fullOverlay.files, token: fullOverlay.token }

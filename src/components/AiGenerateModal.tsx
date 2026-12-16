@@ -264,7 +264,7 @@ export const AiGenerateModal: React.FC<AiGenerateModalProps> = ({
         className="btn-tactile-primary w-full py-3 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-50"
       >
         {mode === 'img2img' ? <Wand2 className="w-4 h-4" /> : <Sparkles className="w-4 h-4" />}
-        {loading ? '正在生成并放置到无限画布…' : `生成 ${count} 张图片并放入画布`}
+        {loading ? '正在生成…' : `生成 ${count} 张图片`}
       </button>
     </form>
   );

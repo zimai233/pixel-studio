@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Check,
   ChevronDown,
@@ -84,25 +85,43 @@ export const CanvasSettingsMenu: React.FC<CanvasSettingsMenuProps> = ({
   const isDark = uiTheme === 'dark';
   const [open, setOpen] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number }>({ top: 56, left: 12 });
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const buttonRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  const updateMenuPos = useCallback(() => {
+    const rect = buttonRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const menuWidth = 256;
+    const left = Math.max(8, Math.min(window.innerWidth - menuWidth - 8, rect.left));
+    const top = Math.min(window.innerHeight - 120, rect.bottom + 6);
+    setMenuPos({ top, left });
+  }, []);
 
   useEffect(() => {
     if (!open) return;
+    updateMenuPos();
     const onPointerDown = (e: PointerEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
-        setOpen(false);
+      const target = e.target as Node | null;
+      if (!target) return;
+      if (rootRef.current?.contains(target) || menuRef.current?.contains(target)) {
+        return;
       }
+      setOpen(false);
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false);
     };
+    window.addEventListener('resize', updateMenuPos);
     window.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('keydown', onKeyDown);
     return () => {
+      window.removeEventListener('resize', updateMenuPos);
       window.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [open]);
+  }, [open, updateMenuPos]);
 
   const menuCls = isDark
     ? 'bg-[#2c2c2c] border-[#3e3e3e] text-[#f5f5f5] shadow-[0_12px_36px_rgba(0,0,0,0.55),0_0_0_0.5px_rgba(255,255,255,0.08)]'
@@ -137,10 +156,11 @@ export const CanvasSettingsMenu: React.FC<CanvasSettingsMenuProps> = ({
   return (
     <div ref={rootRef} className="relative" onPointerDown={(e) => e.stopPropagation()}>
       <button
+        ref={buttonRef}
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        title="画布偏好设置（主题 / 视图 / AI 接口 / 快捷键）"
+        title="画布偏好设置"
         className={`flex items-center gap-1 rounded-lg transition ${
           compact ? 'px-1.5 py-1 text-[11px]' : 'px-2 py-1 text-[11px]'
         } ${
@@ -157,11 +177,16 @@ export const CanvasSettingsMenu: React.FC<CanvasSettingsMenuProps> = ({
         <ChevronDown className="w-3 h-3 opacity-75" />
       </button>
 
-      {open && (
-        <div
-          onWheel={(e) => e.stopPropagation()}
-          className={`fixed left-3 top-14 z-50 w-64 max-h-[80vh] overflow-y-auto rounded-xl border p-1.5 space-y-1.5 text-xs ${menuCls}`}
-        >
+      {open &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={menuRef}
+            style={{ top: menuPos.top, left: menuPos.left }}
+            onPointerDown={(e) => e.stopPropagation()}
+            onWheel={(e) => e.stopPropagation()}
+            className={`fixed z-[90] w-64 max-h-[80vh] overflow-y-auto rounded-xl border p-1.5 space-y-1.5 text-xs ${menuCls}`}
+          >
           {/* Theme */}
           <div className="p-1 space-y-1.5">
             <span className={`block px-1.5 text-[10px] font-semibold ${mutedCls}`}>界面主题</span>
@@ -263,7 +288,7 @@ export const CanvasSettingsMenu: React.FC<CanvasSettingsMenuProps> = ({
             >
               <span className="flex items-center gap-2">
                 <Keyboard className={`w-3.5 h-3.5 ${mutedCls}`} />
-                <span>Figma 快捷键速查</span>
+                <span>快捷键速查</span>
               </span>
               {showShortcuts ? (
                 <ChevronDown className={`w-3.5 h-3.5 ${mutedCls}`} />
@@ -282,8 +307,9 @@ export const CanvasSettingsMenu: React.FC<CanvasSettingsMenuProps> = ({
               </div>
             )}
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
     </div>
   );
 };

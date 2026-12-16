@@ -256,8 +256,8 @@ async function renderMockImage(
 
 const mockDemoAdapter: AiImageProviderAdapter = {
   id: 'mock-demo',
-  label: '本地演示占位（未接 API）',
-  description: '无需密钥即可体验无限画布 AI 生图/图生图流程，接入真实 API 后自动替换为真实模型出图。',
+  label: '演示模式（未配置 API）',
+  description: '配置 API 密钥后可调用真实模型出图。',
   async generate(request, _config, signal) {
     if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
     const { width, height } = ASPECT_RATIO_DIMENSIONS[request.aspectRatio];

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Eye, EyeOff, Minus, Pipette, X } from 'lucide-react';
 import {
   formatHexDisplay,
@@ -360,18 +361,20 @@ export const FigmaColorField: React.FC<FigmaColorFieldProps> = ({
       )}
 
       {/* Floating Figma HSV Color Picker Popover */}
-      {open && (
-        <div
-          ref={popoverRef}
-          onPointerDown={(e) => e.stopPropagation()}
-          onWheel={(e) => e.stopPropagation()}
-          style={{ top: popoverPos.top, left: popoverPos.left, width: 240 }}
-          className={`fixed z-[80] rounded-xl border shadow-2xl p-3 space-y-2.5 select-none ${
-            isDark
-              ? 'bg-[#2c2c2c] border-[#3e3e3e] text-[#ffffff]'
-              : 'bg-[#ffffff] border-[#e6e6e6] text-[#1e1e1e]'
-          }`}
-        >
+      {open &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={popoverRef}
+            onPointerDown={(e) => e.stopPropagation()}
+            onWheel={(e) => e.stopPropagation()}
+            style={{ top: popoverPos.top, left: popoverPos.left, width: 240 }}
+            className={`fixed z-[95] rounded-xl border shadow-2xl p-3 space-y-2.5 select-none ${
+              isDark
+                ? 'bg-[#2c2c2c] border-[#3e3e3e] text-[#ffffff]'
+                : 'bg-[#ffffff] border-[#e6e6e6] text-[#1e1e1e]'
+            }`}
+          >
           {/* Header */}
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-semibold">{popoverTitle}</span>
@@ -574,8 +577,9 @@ export const FigmaColorField: React.FC<FigmaColorFieldProps> = ({
               })}
             </div>
           )}
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
     </div>
   );
 };

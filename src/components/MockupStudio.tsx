@@ -7,6 +7,8 @@ import { buildModel } from '../mockup/model';
 import { BANDS } from '../mockup/watch';
 import { disposeModel } from '../mockup/geometry';
 import { Timeline } from './Timeline';
+import { FigmaColorField } from './FigmaColorField';
+import type { CanvasUiTheme } from '../utils/canvasTheme';
 import type { Shot } from '../mockup/motion';
 import { recordFold } from '../mockup/record';
 import { placeholder } from '../mockup/artwork';
@@ -183,11 +185,12 @@ function useScreenState(spec: DeviceSpec, invalidate: React.RefObject<() => void
 
 export interface MockupStudioProps {
   active?: boolean;
+  uiTheme?: CanvasUiTheme;
   externalFile?: { file: File; token: number } | null;
   onApplyToCanvas?: (payload: CanvasApplyPayload) => void;
 }
 
-export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active = true, onApplyToCanvas }) => {
+export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active = true, uiTheme = 'light', onApplyToCanvas }) => {
   const [deviceId, setDeviceId] = useState<DeviceId>(() => requestedDevice() ?? 'iphone-16-pro');
   const [bandColor, setBandColor] = useState<string>(BANDS[0][1]);
   const [activePose, setActivePose] = useState<string>('tilt-right');
@@ -720,7 +723,7 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
         };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-full">
+    <div className={`grid grid-cols-1 lg:grid-cols-12 gap-4 h-full ${uiTheme === 'dark' ? 'canvas-dark' : ''}`}>
       {recorded !== null && <div className="fixed inset-0 z-50 bg-black/5 flex items-end justify-center pb-12">
         <div role="status" className="flex gap-4 text-sm items-center bg-[#e5f4ff] shadow-lg rounded-xl px-5 py-3">
           正在导出视频 {recorded}% · 请保持页面可见
@@ -1033,26 +1036,36 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
                 {b.label}
               </button>
             ))}
-            <label
+            <button
+              type="button"
               onClick={() => setBgId('custom')}
-              className={`cursor-pointer py-1.5 px-2 rounded-lg text-xs border flex items-center justify-center gap-1 transition ${
+              className={`py-1.5 px-2 rounded-lg text-xs border flex items-center justify-center gap-1.5 transition ${
                 bgId === 'custom'
                   ? 'border-[#0d99ff] bg-[#f5f5f5] text-[#1e1e1e] font-medium'
                   : 'border-[#e6e6e6] bg-[#f5f5f5]/60 text-[#444444] hover:bg-[#e5f4ff]'
               }`}
             >
-              <input
-                type="color"
-                value={customBg}
-                onChange={(e) => {
-                  setCustomBg(e.target.value);
-                  setBgId('custom');
-                }}
-                className="w-3.5 h-3.5 bg-transparent border-0 p-0 cursor-pointer"
+              <span
+                className="w-3.5 h-3.5 rounded-full border border-black/15"
+                style={{ backgroundColor: customBg }}
               />
               自选
-            </label>
+            </button>
           </div>
+          {bgId === 'custom' && (
+            <div className="pt-2">
+              <FigmaColorField
+                value={customBg}
+                onChange={(hex) => {
+                  setCustomBg(hex);
+                  setBgId('custom');
+                }}
+                uiTheme={uiTheme}
+                ariaLabel="自定义样机背景"
+                popoverTitle="Background"
+              />
+            </div>
+          )}
         </div>
 
         <button

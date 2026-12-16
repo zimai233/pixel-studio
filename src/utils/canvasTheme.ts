@@ -11,12 +11,12 @@ export interface CanvasBgPreset {
 }
 
 export const CANVAS_BG_PRESETS: CanvasBgPreset[] = [
-  { label: 'Figma 浅灰', hex: '#f5f5f5' },
+  { label: '浅灰', hex: '#f5f5f5' },
   { label: '纯白', hex: '#ffffff' },
   { label: '经典灰', hex: '#e5e5e5' },
   { label: '暖纸白', hex: '#f6f4ef' },
   { label: '浅雾绿', hex: '#edf2ee' },
-  { label: 'Figma 深灰', hex: '#1e1e1e' },
+  { label: '深灰', hex: '#1e1e1e' },
   { label: '炭黑', hex: '#2c2c2c' },
   { label: '纯黑', hex: '#121212' },
 ];

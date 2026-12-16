@@ -28,9 +28,11 @@ import {
   type PsEditorTheme,
 } from '../utils/psEditorBridge';
 import type { CanvasApplyMode, CanvasApplyPayload } from '../types/canvas';
+import type { CanvasUiTheme } from '../utils/canvasTheme';
 
 export interface PsEditorStudioProps {
   active?: boolean;
+  uiTheme?: CanvasUiTheme;
   externalFile?: PsEditorIncoming | null;
   externalFiles?: { files: File[]; token: number } | null;
   canReplaceCanvasNode?: boolean;
@@ -44,6 +46,7 @@ export interface PsEditorStudioProps {
 
 export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
   active = true,
+  uiTheme = 'light',
   externalFile,
   externalFiles,
   canReplaceCanvasNode,
@@ -63,15 +66,24 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
 
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [theme, setTheme] = useState<PsEditorTheme>('light');
+  const [theme, setTheme] = useState<PsEditorTheme>(uiTheme);
   const [fullscreen, setFullscreen] = useState(false);
   const [canvasInfo, setCanvasInfo] = useState<PsEditorInfo | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   const editorUrl = useMemo(
-    () => buildPsEditorUrl('./ps-editor/index.html', { lang: 'zh', theme: 'light' }),
+    () => buildPsEditorUrl('./ps-editor/index.html', { lang: 'zh', theme: uiTheme }),
+    // Keep initial URL stable so theme sync uses bridge without reloading iframe
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     []
   );
+
+  useEffect(() => {
+    setTheme(uiTheme);
+    if (ready) {
+      getPsEditorBridge(iframeRef.current)?.setTheme(uiTheme);
+    }
+  }, [uiTheme, ready]);
 
   const showStatus = useCallback((msg: string) => {
     setStatusMessage(msg);
@@ -288,12 +300,20 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
     <div
       className={
         fullscreen || onClose
-          ? 'fixed inset-0 z-50 bg-[#f5f5f5] flex flex-col p-2.5 gap-2'
-          : 'flex flex-col bg-[#ffffff] border border-[#e6e6e6] rounded-xl shadow-[0_1px_3px_rgba(0,0,0,0.06)] overflow-hidden'
+          ? `fixed inset-0 z-50 flex flex-col p-2.5 gap-2 ${
+              theme === 'dark' ? 'canvas-dark bg-[#1e1e1e] text-[#f5f5f5]' : 'bg-[#f5f5f5] text-[#1e1e1e]'
+            }`
+          : `flex flex-col border rounded-xl shadow-[0_1px_3px_rgba(0,0,0,0.06)] overflow-hidden ${
+              theme === 'dark' ? 'canvas-dark bg-[#2c2c2c] border-[#3e3e3e] text-[#f5f5f5]' : 'bg-[#ffffff] border-[#e6e6e6] text-[#1e1e1e]'
+            }`
       }
     >
       {/* Top Integrated Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-[#e6e6e6] bg-[#ffffff] rounded-t-xl">
+      <div
+        className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b rounded-t-xl ${
+          theme === 'dark' ? 'border-[#3e3e3e] bg-[#2c2c2c]' : 'border-[#e6e6e6] bg-[#ffffff]'
+        }`}
+      >
         <div className="flex flex-wrap items-center gap-1.5">
           {onClose && (
             <button
@@ -488,14 +508,22 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
       <div
         className={
           fullscreen || onClose
-            ? 'relative flex-1 min-h-0 rounded-b-xl overflow-hidden border border-[#e6e6e6] bg-[#f5f5f5]'
-            : 'relative w-full h-[calc(100vh-185px)] min-h-[640px] bg-[#f5f5f5]'
+            ? `relative flex-1 min-h-0 rounded-b-xl overflow-hidden border ${
+                theme === 'dark' ? 'border-[#3e3e3e] bg-[#1e1e1e]' : 'border-[#e6e6e6] bg-[#f5f5f5]'
+              }`
+            : `relative w-full h-[calc(100vh-185px)] min-h-[640px] ${
+                theme === 'dark' ? 'bg-[#1e1e1e]' : 'bg-[#f5f5f5]'
+              }`
         }
       >
         {!ready && (
-          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-[#f5f5f5]/95 text-xs text-[#6e6e6e]">
-            <div className="w-6 h-6 rounded-full border-2 border-[#007be5] border-t-transparent animate-spin" />
-            <span>正在加载开源 PS 引擎（图层 · 画笔 · 滤镜 · 魔棒 · 克隆图章）…</span>
+          <div
+            className={`absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 text-xs ${
+              theme === 'dark' ? 'bg-[#1e1e1e]/95 text-[#a3a3a3]' : 'bg-[#f5f5f5]/95 text-[#6e6e6e]'
+            }`}
+          >
+            <div className="w-6 h-6 rounded-full border-2 border-[#0d99ff] border-t-transparent animate-spin" />
+            <span>正在加载 PS 编辑器…</span>
           </div>
         )}
         <iframe
