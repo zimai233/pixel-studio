@@ -137,3 +137,37 @@ export function computeRowAlignLayout(nodes: LayoutNodeInput[], gap = 48): Recor
   }
   return result;
 }
+
+export type AlignDirection = 'left' | 'center-x' | 'right' | 'top' | 'center-y' | 'bottom';
+
+/**
+ * Computes Figma-style 6-way alignment positions for multi-selected nodes.
+ */
+export function computeAlignedPositions(
+  nodes: LayoutNodeInput[],
+  direction: AlignDirection
+): Record<string, Point2D> {
+  if (nodes.length < 2) return {};
+
+  const minX = Math.min(...nodes.map((n) => n.position.x));
+  const maxX = Math.max(...nodes.map((n) => n.position.x + n.width));
+  const minY = Math.min(...nodes.map((n) => n.position.y));
+  const maxY = Math.max(...nodes.map((n) => n.position.y + n.height));
+  const centerX = (minX + maxX) / 2;
+  const centerY = (minY + maxY) / 2;
+
+  const result: Record<string, Point2D> = {};
+  for (const n of nodes) {
+    let x = n.position.x;
+    let y = n.position.y;
+    if (direction === 'left') x = minX;
+    else if (direction === 'center-x') x = centerX - n.width / 2;
+    else if (direction === 'right') x = maxX - n.width;
+    else if (direction === 'top') y = minY;
+    else if (direction === 'center-y') y = centerY - n.height / 2;
+    else if (direction === 'bottom') y = maxY - n.height;
+
+    result[n.id] = { x: Math.round(x), y: Math.round(y) };
+  }
+  return result;
+}

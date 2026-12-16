@@ -9,17 +9,13 @@ import {
 } from '@xyflow/react';
 import {
   Check,
-  Copy,
   Crop,
-  Download,
   FileDown,
   Lock,
   Palette,
   Scissors,
   Smartphone,
   Sparkles,
-  Trash2,
-  Unlock,
   Wand2,
   Wrench,
   X,
@@ -165,10 +161,6 @@ export const CanvasImageNode: React.FC<NodeProps> = memo(({ id, data, selected }
         ? 'px-2 py-1 rounded-lg hover:bg-[#2a2e45] text-[#e2e4fb] font-medium flex items-center gap-1 transition'
         : 'px-2 py-1 rounded-lg hover:bg-[#eeedff] hover:text-[#554cca] font-medium flex items-center gap-1 transition';
 
-  const iconBtnCls = isDark
-    ? 'p-1.5 rounded-lg hover:bg-[#2a2e45] text-[#aab0cc] transition'
-    : 'p-1.5 rounded-lg hover:bg-[#f3f4fa] text-[#585c74] transition';
-
   return (
     <div className="relative w-full h-full group select-none">
       <NodeResizer
@@ -307,49 +299,6 @@ export const CanvasImageNode: React.FC<NodeProps> = memo(({ id, data, selected }
             >
               <Smartphone className="w-3.5 h-3.5 text-[#6c65f2]" />
               3D 样机
-            </button>
-
-            <span className={`h-4 w-px mx-0.5 ${isDark ? 'bg-[#343952]' : 'bg-[#e2e3ec]'}`} />
-
-            <button
-              type="button"
-              title="复制副本 (Ctrl+D)"
-              onClick={() => trigger('duplicate')}
-              className={iconBtnCls}
-            >
-              <Copy className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              title="下载原图"
-              onClick={() => trigger('download')}
-              className={iconBtnCls}
-            >
-              <Download className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              title={nodeData.locked ? '解锁位置/大小' : '锁定位置/大小'}
-              onClick={() => trigger('toggle-lock')}
-              className={iconBtnCls}
-            >
-              {nodeData.locked ? (
-                <Lock className="w-3.5 h-3.5 text-amber-500" />
-              ) : (
-                <Unlock className="w-3.5 h-3.5" />
-              )}
-            </button>
-            <button
-              type="button"
-              title="删除图片 (Del)"
-              onClick={() => trigger('delete')}
-              className={
-                isDark
-                  ? 'p-1.5 rounded-lg hover:bg-rose-500/20 text-[#aab0cc] hover:text-rose-400 transition'
-                  : 'p-1.5 rounded-lg hover:bg-rose-50 text-[#585c74] hover:text-rose-600 transition'
-              }
-            >
-              <Trash2 className="w-3.5 h-3.5" />
             </button>
           </div>
         )}

@@ -18,25 +18,15 @@ import '@xyflow/react/dist/style.css';
 import {
   ArrowUpRight,
   Circle,
-  FileDown,
   Frame,
-  GitBranch,
-  Grid2x2,
   Hand,
   ImagePlus,
   Layers,
-  LayoutGrid,
-  Map as MapIcon,
-  Maximize2,
-  Minus,
   Moon,
   MousePointer,
-  Paintbrush,
   Palette,
+  PanelRightOpen,
   PenTool,
-  Plus,
-  RotateCcw,
-  Settings2,
   Smartphone,
   Sparkles,
   Square,
@@ -46,12 +36,9 @@ import {
 } from 'lucide-react';
 import { CanvasArtboardNode } from './CanvasArtboardNode';
 import { CanvasImageNode } from './CanvasImageNode';
-import {
-  CanvasInlineToolPanel,
-  type InlinePanelState,
-  type InlineTargetNode,
-} from './CanvasInlineToolPanel';
+import type { InlinePanelState, InlineTargetNode } from './CanvasInlineToolPanel';
 import { CanvasLayersPanel } from './CanvasLayersPanel';
+import { CanvasPropertiesPanel } from './CanvasPropertiesPanel';
 import { CanvasTextNode } from './CanvasTextNode';
 import { CanvasVectorNode } from './CanvasVectorNode';
 import { StudioModal } from './StudioModal';
@@ -83,17 +70,17 @@ import {
   type LayerOrderMove,
 } from '../utils/canvasLayers';
 import {
+  computeAlignedPositions,
   computeAutoGridLayout,
   computeDerivedNodePosition,
   computeDisplaySize,
+  type AlignDirection,
 } from '../utils/canvasLayout';
 import {
-  CANVAS_BG_PRESETS,
   DEFAULT_CANVAS_BG,
   computeDotColorForBg,
   loadCanvasTheme,
   loadCustomCanvasBg,
-  normalizeHexColor,
   saveCanvasTheme,
   saveCustomCanvasBg,
   type CanvasUiTheme,
@@ -195,8 +182,8 @@ async function createSampleImageFiles(): Promise<File[]> {
     });
 
   return Promise.all([
-    makeCard('studio-hero.png', ['#635bdf', '#ec4899'], 'Pixel Studio', '无限画布 · 画板 / 图层 / 裁切 / 矢量', 960, 720),
-    makeCard('product-card.png', ['#0ea5e9', '#6366f1'], 'PS + 3D 样机', '透明图直接显示 · 支持悬浮工具栏', 760, 960),
+    makeCard('studio-hero.png', ['#635bdf', '#ec4899'], 'Pixel Studio', '左侧图层 · 右侧属性 · 底部常驻工具', 960, 720),
+    makeCard('product-card.png', ['#0ea5e9', '#6366f1'], 'Figma UI3 体验', '选中图片上方出现专属编辑栏', 760, 960),
   ]);
 }
 
@@ -227,17 +214,21 @@ const InfiniteCanvasWorkspace: React.FC = () => {
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
   const { screenToFlowPosition, fitView, zoomIn, zoomOut, setCenter, getZoom } = useReactFlow();
 
+  const [leftSidebarOpen, setLeftSidebarOpen] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+  );
+  const [rightSidebarOpen, setRightSidebarOpen] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+  );
+
   const [interactionMode, setInteractionMode] = useState<CanvasInteractionMode>('select');
-  const [showLayersDrawer, setShowLayersDrawer] = useState(false);
   const [showArtboardMenu, setShowArtboardMenu] = useState(false);
-  const [showBgPopover, setShowBgPopover] = useState(false);
   const [showMinimap, setShowMinimap] = useState(true);
   const [showEdges, setShowEdges] = useState(true);
   const [zoomPct, setZoomPct] = useState(100);
 
   const [uiTheme, setUiTheme] = useState<CanvasUiTheme>(() => loadCanvasTheme());
   const [customCanvasBg, setCustomCanvasBg] = useState<string | null>(() => loadCustomCanvasBg());
-  const [hexDraft, setHexDraft] = useState<string>(() => loadCustomCanvasBg() ?? DEFAULT_CANVAS_BG.light);
 
   const [croppingNodeId, setCroppingNodeId] = useState<string | null>(null);
   const [drawDraft, setDrawDraft] = useState<DrawDraft | null>(null);
@@ -261,10 +252,6 @@ const InfiniteCanvasWorkspace: React.FC = () => {
   const effectiveCanvasBg = customCanvasBg ?? DEFAULT_CANVAS_BG[uiTheme];
   const dotColor = useMemo(() => computeDotColorForBg(effectiveCanvasBg), [effectiveCanvasBg]);
   const isDrawingMode = interactionMode !== 'select' && interactionMode !== 'pan';
-
-  useEffect(() => {
-    setHexDraft(effectiveCanvasBg);
-  }, [effectiveCanvasBg]);
 
   const notify = useCallback((msg: string) => {
     setToast(msg);
@@ -300,6 +287,11 @@ const InfiniteCanvasWorkspace: React.FC = () => {
     }
     return { nodeId: null, tool: null };
   }, [inlinePanel]);
+
+  const openInlinePanel = useCallback((next: InlinePanelState | null) => {
+    setInlinePanel(next);
+    if (next) setRightSidebarOpen(true);
+  }, []);
 
   // Sync UI theme, active inline tool, and cropping flag onto node data
   useEffect(() => {
@@ -356,7 +348,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
     const next: CanvasUiTheme = uiTheme === 'light' ? 'dark' : 'light';
     setUiTheme(next);
     saveCanvasTheme(next);
-    notify(next === 'dark' ? '已切换深色界面' : '已切换浅色界面');
+    notify(next === 'dark' ? '已切换深色主题' : '已切换浅色主题');
   };
 
   const handleSetCustomBg = (hex: string | null) => {
@@ -380,6 +372,31 @@ const InfiniteCanvasWorkspace: React.FC = () => {
     [setNodes]
   );
   nodeDataPatchRef.current = patchNodeData;
+
+  const handleUpdateGeometry = useCallback(
+    (nodeId: string, patch: { x?: number; y?: number; width?: number; height?: number }) => {
+      setNodes((prev) =>
+        prev.map((n) => {
+          if (n.id !== nodeId) return n;
+          const nextPos = {
+            x: patch.x !== undefined ? patch.x : n.position.x,
+            y: patch.y !== undefined ? patch.y : n.position.y,
+          };
+          const nextStyle = {
+            ...n.style,
+            width: patch.width !== undefined ? patch.width : n.style?.width,
+            height: patch.height !== undefined ? patch.height : n.style?.height,
+          };
+          return {
+            ...n,
+            position: nextPos,
+            style: nextStyle,
+          } as CanvasNode;
+        })
+      );
+    },
+    [setNodes]
+  );
 
   const addFilesToCanvas = useCallback(
     async (
@@ -786,37 +803,51 @@ const InfiniteCanvasWorkspace: React.FC = () => {
           return;
         case 'matting':
           setCroppingNodeId(null);
-          setInlinePanel((prev) =>
-            prev?.kind === 'matting' && prev.node.id === nodeId ? null : { kind: 'matting', node: info }
-          );
+          if (inlinePanel?.kind === 'matting' && inlinePanel.node.id === nodeId) {
+            setInlinePanel(null);
+          } else {
+            openInlinePanel({ kind: 'matting', node: info });
+          }
           return;
         case 'restore':
           setCroppingNodeId(null);
-          setInlinePanel((prev) =>
-            prev?.kind === 'restore' && prev.node.id === nodeId ? null : { kind: 'restore', node: info }
-          );
+          if (inlinePanel?.kind === 'restore' && inlinePanel.node.id === nodeId) {
+            setInlinePanel(null);
+          } else {
+            openInlinePanel({ kind: 'restore', node: info });
+          }
           return;
         case 'compress':
           setCroppingNodeId(null);
-          setInlinePanel((prev) =>
-            prev?.kind === 'compress' && prev.nodes.length === 1 && prev.nodes[0].id === nodeId
-              ? null
-              : { kind: 'compress', nodes: [info] }
-          );
+          if (
+            inlinePanel?.kind === 'compress' &&
+            inlinePanel.nodes.length === 1 &&
+            inlinePanel.nodes[0].id === nodeId
+          ) {
+            setInlinePanel(null);
+          } else {
+            openInlinePanel({ kind: 'compress', nodes: [info] });
+          }
           return;
         case 'quick':
           setCroppingNodeId(null);
-          setInlinePanel((prev) =>
-            prev?.kind === 'quick' && prev.node.id === nodeId ? null : { kind: 'quick', node: info }
-          );
+          if (inlinePanel?.kind === 'quick' && inlinePanel.node.id === nodeId) {
+            setInlinePanel(null);
+          } else {
+            openInlinePanel({ kind: 'quick', node: info });
+          }
           return;
         case 'ai-img2img':
           setCroppingNodeId(null);
-          setInlinePanel((prev) =>
-            prev?.kind === 'ai' && prev.mode === 'img2img' && prev.node?.id === nodeId
-              ? null
-              : { kind: 'ai', mode: 'img2img', node: info }
-          );
+          if (
+            inlinePanel?.kind === 'ai' &&
+            inlinePanel.mode === 'img2img' &&
+            inlinePanel.node?.id === nodeId
+          ) {
+            setInlinePanel(null);
+          } else {
+            openInlinePanel({ kind: 'ai', mode: 'img2img', node: info });
+          }
           return;
         case 'ps':
           setCroppingNodeId(null);
@@ -844,7 +875,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
           return;
       }
     },
-    [deleteNodesByIds, handleDuplicateCommonNode, handleToggleLockById]
+    [deleteNodesByIds, handleDuplicateCommonNode, handleToggleLockById, inlinePanel, openInlinePanel]
   );
   imageActionRef.current = handleImageAction;
 
@@ -910,6 +941,25 @@ const InfiniteCanvasWorkspace: React.FC = () => {
     [fitView, selectedNodes, setNodes]
   );
 
+  const handleAlignSelected = useCallback(
+    (direction: AlignDirection) => {
+      if (selectedNodes.length < 2) return;
+      const layout = computeAlignedPositions(
+        selectedNodes.map((n) => ({
+          id: n.id,
+          position: n.position,
+          width: Number(n.style?.width ?? n.width ?? 200),
+          height: Number(n.style?.height ?? n.height ?? 150),
+        })),
+        direction
+      );
+      setNodes((prev) =>
+        prev.map((n) => (layout[n.id] ? { ...n, position: layout[n.id] } : n))
+      );
+    },
+    [selectedNodes, setNodes]
+  );
+
   const handleOpenTopMockup = () => {
     const selected = selectedImageNodes.length === 1 ? selectedImageNodes[0] : null;
     setFullOverlay({
@@ -920,7 +970,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
     });
   };
 
-  // --- On-Canvas Drawing Capture Handlers (Artboard, Rect, Ellipse, Arrow, Pen, Text) ---
+  // --- On-Canvas Drawing Capture Handlers ---
   const handleDrawPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 || !isDrawingMode) return;
     e.stopPropagation();
@@ -975,7 +1025,10 @@ const InfiniteCanvasWorkspace: React.FC = () => {
               x: ((p.x - minX) / w) * 100,
               y: ((p.y - minY) / h) * 100,
             }))
-          : [{ x: 0, y: 50 }, { x: 100, y: 50 }];
+          : [
+              { x: 0, y: 50 },
+              { x: 100, y: 50 },
+            ];
 
       const id = `vec-${crypto.randomUUID().slice(0, 8)}`;
       const node: VectorCanvasNode = {
@@ -1057,7 +1110,6 @@ const InfiniteCanvasWorkspace: React.FC = () => {
       return;
     }
 
-    // rect or ellipse
     const bounds = isClick
       ? { x: p1.x - 90, y: p1.y - 60, width: 180, height: 120 }
       : { x: Math.min(p1.x, p2.x), y: Math.min(p1.y, p2.y), width: Math.max(28, dx), height: Math.max(28, dy) };
@@ -1089,7 +1141,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
     setDrawDraft(null);
   };
 
-  // Global clipboard paste & Figma keyboard shortcuts when no full overlay is open
+  // Global clipboard paste & Figma keyboard shortcuts
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
       if (fullOverlay) return;
@@ -1116,10 +1168,16 @@ const InfiniteCanvasWorkspace: React.FC = () => {
       if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
 
       const key = e.key.toLowerCase();
+      if ((e.metaKey || e.ctrlKey) && key === '\\') {
+        e.preventDefault();
+        const bothOpen = leftSidebarOpen && rightSidebarOpen;
+        setLeftSidebarOpen(!bothOpen);
+        setRightSidebarOpen(!bothOpen);
+        return;
+      }
       if (key === 'escape') {
         setCroppingNodeId(null);
         setShowArtboardMenu(false);
-        setShowBgPopover(false);
         setInteractionMode('select');
         return;
       }
@@ -1157,6 +1215,8 @@ const InfiniteCanvasWorkspace: React.FC = () => {
     };
   }, [
     fullOverlay,
+    leftSidebarOpen,
+    rightSidebarOpen,
     addFilesToCanvas,
     selectedNodes,
     selectedImageNodes,
@@ -1176,7 +1236,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
   const mutedTextCls = isDark ? 'text-[#9aa0bc]' : 'text-[#676b82]';
 
   const modeLabels: Partial<Record<CanvasInteractionMode, string>> = {
-    artboard: '画板绘制模式：拖拽创建画板，或从左侧选预设尺寸',
+    artboard: '画板绘制模式：拖拽创建画板，或从下方选预设尺寸',
     rect: '矩形绘制模式：在画布上拖拽画矩形',
     ellipse: '圆形绘制模式：在画布上拖拽画椭圆/圆形',
     arrow: '箭头绘制模式：拖拽拉出带箭头连线',
@@ -1215,7 +1275,6 @@ const InfiniteCanvasWorkspace: React.FC = () => {
         onEdgesChange={onEdgesChange}
         onMoveEnd={(_evt, vp) => setZoomPct(Math.round(vp.zoom * 100))}
         onPaneClick={() => {
-          setShowBgPopover(false);
           setShowArtboardMenu(false);
           setCroppingNodeId(null);
         }}
@@ -1237,12 +1296,15 @@ const InfiniteCanvasWorkspace: React.FC = () => {
           bgColor={effectiveCanvasBg}
         />
 
+        {/* MiniMap positioned cleanly away from Right Inspector & Bottom Toolbar */}
         {showMinimap && nodes.length > 0 && (
           <MiniMap
             position="bottom-right"
             pannable
             zoomable
-            className={`!rounded-xl !shadow-md !mb-14 !mr-3 !border ${
+            className={`!rounded-xl !shadow-md !mb-3 !border transition-all ${
+              rightSidebarOpen ? '!mr-[296px]' : '!mr-3'
+            } ${
               isDark ? '!bg-[#1b1d2b]/92 !border-[#31354e]' : '!bg-[#ffffff]/92 !border-[#e2e3ec]'
             }`}
             nodeColor={(n) => (n.type === 'artboardNode' ? '#94a3b8' : '#635bdf')}
@@ -1250,213 +1312,223 @@ const InfiniteCanvasWorkspace: React.FC = () => {
           />
         )}
 
-        {/* Top Floating Header */}
-        <Panel position="top-left" className="!m-3 !right-3 pointer-events-none">
-          <div className="flex flex-wrap items-center justify-between gap-2 w-full">
-            <div
-              className={`pointer-events-auto flex items-center gap-2.5 px-3.5 py-2 rounded-2xl backdrop-blur border ${chromeCardCls}`}
+        {/* LEFT SIDEBAR: Figma Layers Panel */}
+        {leftSidebarOpen ? (
+          <Panel position="top-left" className="!m-0 !top-3 !left-3 !bottom-3 flex">
+            <CanvasLayersPanel
+              nodes={nodes}
+              uiTheme={uiTheme}
+              onSelect={(id) => {
+                const target = nodesRef.current.find((n) => n.id === id);
+                if (!target) return;
+                setNodes((prev) => prev.map((n) => ({ ...n, selected: n.id === id })));
+                const w = Number(target.style?.width ?? target.width ?? 300);
+                const h = Number(target.style?.height ?? target.height ?? 220);
+                void setCenter(target.position.x + w / 2, target.position.y + h / 2, {
+                  zoom: Math.max(0.75, getZoom()),
+                  duration: 300,
+                });
+              }}
+              onReorder={handleReorderLayer}
+              onToggleVisibility={(id) =>
+                setNodes((prev) =>
+                  prev.map((n) => (n.id === id ? { ...n, hidden: !n.hidden } : n))
+                )
+              }
+              onToggleLock={handleToggleLockById}
+              onRename={(id, title) => patchNodeData(id, { title })}
+              onDelete={(id) => deleteNodesByIds([id])}
+              onAddArtboard={() => {
+                const center = screenToFlowPosition({
+                  x: window.innerWidth * 0.5,
+                  y: window.innerHeight * 0.5,
+                });
+                createArtboardNode({
+                  x: center.x - 400,
+                  y: center.y - 300,
+                  width: 800,
+                  height: 600,
+                });
+              }}
+              onAddText={() => {
+                const center = screenToFlowPosition({
+                  x: window.innerWidth * 0.5,
+                  y: window.innerHeight * 0.5,
+                });
+                createTextNode({ x: center.x - 110, y: center.y - 32 });
+              }}
+              onUploadFiles={(files) => void addFilesToCanvas(files, { tag: '上传' })}
+              onClose={() => setLeftSidebarOpen(false)}
+            />
+          </Panel>
+        ) : (
+          <Panel position="top-left" className="!m-3">
+            <button
+              type="button"
+              onClick={() => setLeftSidebarOpen(true)}
+              className={`flex items-center gap-2 px-3 py-2 rounded-2xl border backdrop-blur text-xs font-semibold ${chromeCardCls}`}
             >
-              <img src="./pixel.svg" alt="" className="size-7" />
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-semibold tracking-tight">Pixel Studio</span>
-                  <span
-                    className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold ${
-                      isDark ? 'bg-[#2b2954] text-[#c7c2ff]' : 'bg-[#eeedff] text-[#554cca]'
-                    }`}
-                  >
-                    无限画布
-                  </span>
-                </div>
-                <p className={`text-[10px] ${mutedTextCls}`}>
-                  {nodes.length === 0
-                    ? '画板 / 图层 / 裁切 / 矢量画图 · 拖入或粘贴图片即可编辑'
-                    : `共 ${nodes.length} 个图层 · 透明图无格子直显 · 选中即编辑`}
-                </p>
-              </div>
-            </div>
+              <img src="./pixel.svg" alt="" className="size-5" />
+              <span>Pixel Studio</span>
+              <span className="px-1.5 py-0.5 rounded bg-[#eeedff] text-[#554cca] text-[10px] flex items-center gap-1">
+                <Layers className="w-3 h-3" />
+                图层 ({nodes.length})
+              </span>
+            </button>
+          </Panel>
+        )}
 
-            <div
-              className={`pointer-events-auto relative flex flex-wrap items-center gap-1.5 px-2.5 py-1.5 rounded-2xl backdrop-blur border ${chromeCardCls}`}
-            >
-              <button
-                type="button"
-                onClick={() =>
-                  setInlinePanel((prev) =>
-                    prev?.kind === 'ai' && prev.mode === 'txt2img'
-                      ? null
-                      : { kind: 'ai', mode: 'txt2img', node: null }
-                  )
-                }
-                className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#665ef5] to-[#8758f6] text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm hover:brightness-105 transition"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                AI 生图
-              </button>
-
-              <label className="studio-option flex items-center gap-1.5 font-medium hover:bg-[#eeedff]">
-                <Upload className="w-3.5 h-3.5 text-[#5952ce]" />
-                <span>上传图片</span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  multiple
-                  className="hidden"
-                  onChange={(e) => {
-                    if (e.target.files?.length) {
-                      void addFilesToCanvas(Array.from(e.target.files), { tag: '上传' });
-                    }
-                    e.currentTarget.value = '';
-                  }}
-                />
-              </label>
-
+        {/* RIGHT SIDEBAR: Figma Properties Inspector + 3D Mockup + Theme */}
+        {rightSidebarOpen ? (
+          <Panel position="top-right" className="!m-0 !top-3 !right-3 !bottom-3 flex">
+            <CanvasPropertiesPanel
+              nodes={nodes}
+              selectedNodes={selectedNodes}
+              uiTheme={uiTheme}
+              effectiveCanvasBg={effectiveCanvasBg}
+              customCanvasBg={customCanvasBg}
+              zoomPct={zoomPct}
+              showMinimap={showMinimap}
+              showEdges={showEdges}
+              aiConfig={aiConfig}
+              inlinePanel={inlinePanel}
+              onOpenMockup={handleOpenTopMockup}
+              onZoomIn={() => void zoomIn({ duration: 200 })}
+              onZoomOut={() => void zoomOut({ duration: 200 })}
+              onFitView={() => void fitView({ padding: 0.25, duration: 300 })}
+              onToggleTheme={handleToggleTheme}
+              onSetCustomBg={handleSetCustomBg}
+              onToggleMinimap={() => setShowMinimap((v) => !v)}
+              onToggleEdges={() => setShowEdges((v) => !v)}
+              onArrangeGrid={handleArrangeGrid}
+              onUpdateGeometry={handleUpdateGeometry}
+              onPatchNodeData={patchNodeData}
+              onReorderLayer={handleReorderLayer}
+              onToggleLock={handleToggleLockById}
+              onDuplicate={handleDuplicateCommonNode}
+              onDelete={deleteNodesByIds}
+              onAlignSelected={handleAlignSelected}
+              onArtboardAction={(nid, act) => void handleArtboardAction(nid, act)}
+              onImageAction={handleImageAction}
+              onOpenPsBatch={(files) =>
+                setFullOverlay({
+                  kind: 'ps',
+                  nodeId: null,
+                  nodeIds: selectedImageNodes.map((n) => n.id),
+                  files,
+                  token: Date.now(),
+                })
+              }
+              onOpenCollage={(targets) => openInlinePanel({ kind: 'collage', nodes: targets })}
+              onOpenCompressBatch={(targets) => openInlinePanel({ kind: 'compress', nodes: targets })}
+              onSaveAiConfig={(next) => {
+                setAiConfig(next);
+                notify(`已切换生图接口：${next.provider}`);
+              }}
+              onSwitchInlinePanel={setInlinePanel}
+              onApplyToCanvas={(sourceId, payload) => void handleApplyFromTool(sourceId, payload)}
+              onAiGenerated={(res, meta, sourceId) => void handleAiGenerated(res, meta, sourceId)}
+              onCollapse={() => setRightSidebarOpen(false)}
+            />
+          </Panel>
+        ) : (
+          <Panel position="top-right" className="!m-3">
+            <div className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-2xl border backdrop-blur text-xs ${chromeCardCls}`}>
               <button
                 type="button"
                 onClick={handleOpenTopMockup}
-                title="打开 3D 样机工作室（选中图片时自动载入屏幕）"
-                className="studio-option flex items-center gap-1.5 font-medium text-[#5952ce] hover:bg-[#eeedff]"
+                className="px-2.5 py-1 rounded-lg bg-[#635bdf] text-white font-semibold flex items-center gap-1"
               >
                 <Smartphone className="w-3.5 h-3.5" />
-                <span>3D 样机</span>
+                3D 样机
               </button>
-
-              <button
-                type="button"
-                onClick={() =>
-                  setFullOverlay({ kind: 'ps', nodeId: null, nodeIds: [], files: [], token: Date.now() })
-                }
-                className="studio-option flex items-center gap-1.5 hover:bg-[#eeedff]"
-              >
-                <Palette className="w-3.5 h-3.5 text-[#5952ce]" />
-                <span>PS 空白画布</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() =>
-                  setInlinePanel((prev) => (prev?.kind === 'ai-settings' ? null : { kind: 'ai-settings' }))
-                }
-                title="配置 AI 生图 / 图生图接口"
-                className="studio-option flex items-center gap-1.5 hover:bg-[#eeedff]"
-              >
-                <span
-                  className={`w-2 h-2 rounded-full ${
-                    aiConfig.provider === 'mock-demo' ? 'bg-amber-500' : 'bg-emerald-500'
-                  }`}
-                />
-                <Settings2 className="w-3.5 h-3.5 text-[#5952ce]" />
-                <span className="hidden lg:inline">AI 接口</span>
-              </button>
-
-              <span className={`h-4 w-px mx-0.5 ${isDark ? 'bg-[#31354e]' : 'bg-[#e2e3ec]'}`} />
-
-              <button
-                type="button"
-                aria-expanded={showBgPopover}
-                onClick={() => setShowBgPopover((v) => !v)}
-                title="单独修改画布背景色"
-                className="studio-option flex items-center gap-1.5"
-              >
-                <span
-                  className="w-3.5 h-3.5 rounded-full border border-black/20 shrink-0"
-                  style={{ backgroundColor: effectiveCanvasBg }}
-                />
-                <Paintbrush className="w-3.5 h-3.5 text-[#5952ce]" />
-                <span className="hidden md:inline">画布底色</span>
-              </button>
-
               <button
                 type="button"
                 onClick={handleToggleTheme}
-                title={isDark ? '切换到浅色主题' : '切换到深色主题'}
+                title={isDark ? '浅色主题' : '深色主题'}
+                className="p-1.5 rounded-lg hover:bg-[#eeedff]/40"
+              >
+                {isDark ? <Sun className="w-3.5 h-3.5 text-amber-400" /> : <Moon className="w-3.5 h-3.5 text-[#5952ce]" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => setRightSidebarOpen(true)}
                 className="studio-option flex items-center gap-1"
               >
-                {isDark ? (
-                  <Sun className="w-3.5 h-3.5 text-amber-400" />
-                ) : (
-                  <Moon className="w-3.5 h-3.5 text-[#5952ce]" />
-                )}
-                <span className="hidden md:inline">{isDark ? '浅色' : '深色'}</span>
+                <PanelRightOpen className="w-3.5 h-3.5 text-[#5952ce]" />
+                属性
               </button>
-
-              {showBgPopover && (
-                <div
-                  onPointerDown={(e) => e.stopPropagation()}
-                  className={`absolute right-0 top-[calc(100%+8px)] w-64 p-3 rounded-2xl border backdrop-blur-md z-30 space-y-3 text-xs ${chromeCardCls}`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold">画布背景色（独立设置）</span>
-                    {customCanvasBg && (
-                      <button
-                        type="button"
-                        onClick={() => handleSetCustomBg(null)}
-                        className="text-[11px] text-[#6a64ec] flex items-center gap-0.5 hover:underline"
-                      >
-                        <RotateCcw className="w-3 h-3" />
-                        随主题默认
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-4 gap-1.5">
-                    {CANVAS_BG_PRESETS.map((preset) => {
-                      const active = effectiveCanvasBg.toLowerCase() === preset.hex;
-                      return (
-                        <button
-                          key={preset.hex}
-                          type="button"
-                          onClick={() => handleSetCustomBg(preset.hex)}
-                          title={`${preset.label} (${preset.hex})`}
-                          className={`flex flex-col items-center gap-1 p-1.5 rounded-lg border text-[10px] transition ${
-                            active
-                              ? 'border-[#635bdf] ring-1 ring-[#635bdf]'
-                              : isDark
-                                ? 'border-[#31354e] hover:border-[#5f56da]'
-                                : 'border-[#e2e3ec] hover:border-[#8b86f7]'
-                          }`}
-                        >
-                          <span
-                            className="w-5 h-5 rounded-full border border-black/15"
-                            style={{ backgroundColor: preset.hex }}
-                          />
-                          <span className="truncate w-full text-center">{preset.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div className="flex items-center gap-2 pt-1">
-                    <input
-                      type="color"
-                      aria-label="自定义画布颜色"
-                      value={normalizeHexColor(effectiveCanvasBg) ?? '#f5f6fb'}
-                      onChange={(e) => handleSetCustomBg(e.target.value)}
-                      className="w-8 h-8 rounded-lg border border-[#e2e3ec] cursor-pointer p-0 bg-transparent shrink-0"
-                    />
-                    <input
-                      type="text"
-                      value={hexDraft}
-                      onChange={(e) => {
-                        setHexDraft(e.target.value);
-                        const norm = normalizeHexColor(e.target.value);
-                        if (norm) handleSetCustomBg(norm);
-                      }}
-                      placeholder="#f5f6fb"
-                      className="flex-1 px-2.5 py-1.5 rounded-lg border font-mono text-xs outline-none focus:border-[#5f56da]"
-                    />
-                  </div>
-                </div>
-              )}
             </div>
-          </div>
-        </Panel>
+          </Panel>
+        )}
 
-        {/* Left Figma Tool Dock */}
-        <Panel position="center-left" className="!ml-3">
-          <div className="relative flex items-start gap-2">
+        {/* Active Drawing Mode Hint Pill */}
+        {isDrawingMode && (
+          <Panel position="top-center" className="!mt-3">
             <div
-              className={`flex flex-col gap-1 p-1.5 rounded-2xl backdrop-blur border ${chromeCardCls}`}
+              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-full border backdrop-blur text-xs font-medium ${chromeCardCls}`}
+            >
+              <span className="w-2 h-2 rounded-full bg-[#635bdf] animate-pulse" />
+              <span>{modeLabels[interactionMode]}</span>
+              <button
+                type="button"
+                onClick={() => setInteractionMode('select')}
+                className="px-2 py-0.5 rounded-md bg-[#eeedff] text-[#554cca] font-semibold"
+              >
+                完成 (Esc)
+              </button>
+            </div>
+          </Panel>
+        )}
+
+        {/* BOTTOM CENTER PERSISTENT FIGMA UI3 TOOLBAR */}
+        <Panel position="bottom-center" className="!mb-3">
+          <div className="relative flex flex-col items-center">
+            {showArtboardMenu && (
+              <div
+                onPointerDown={(e) => e.stopPropagation()}
+                className={`mb-2.5 w-60 p-2.5 rounded-2xl border backdrop-blur-md space-y-1.5 text-xs ${chromeCardCls}`}
+              >
+                <p className={`text-[11px] font-semibold px-1 ${mutedTextCls}`}>
+                  快捷插入画板（或直接画布拖拽）
+                </p>
+                {ARTBOARD_PRESETS.map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => {
+                      const center = screenToFlowPosition({
+                        x: window.innerWidth * 0.5,
+                        y: window.innerHeight * 0.5,
+                      });
+                      createArtboardNode(
+                        {
+                          x: center.x - preset.width / 2,
+                          y: center.y - preset.height / 2,
+                          width: preset.width,
+                          height: preset.height,
+                        },
+                        preset.label
+                      );
+                    }}
+                    className={`w-full px-2.5 py-1.5 rounded-lg flex items-center justify-between text-left border transition ${
+                      isDark
+                        ? 'border-[#31354e] hover:bg-[#2a2e45]'
+                        : 'border-[#e2e3ec] hover:bg-[#eeedff]'
+                    }`}
+                  >
+                    <span>{preset.label}</span>
+                    <span className={`text-[10px] font-mono ${mutedTextCls}`}>
+                      {preset.width}×{preset.height}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div
+              onPointerDown={(e) => e.stopPropagation()}
+              className={`nodrag nopan flex flex-wrap items-center justify-center gap-1 px-2.5 py-1.5 rounded-2xl backdrop-blur-md border text-xs ${chromeCardCls}`}
             >
               <button
                 type="button"
@@ -1472,7 +1544,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
               </button>
               <button
                 type="button"
-                title="抓手拖拽画布 (H)"
+                title="抓手平移画布 (H)"
                 aria-pressed={interactionMode === 'pan'}
                 onClick={() => {
                   setInteractionMode('pan');
@@ -1483,9 +1555,8 @@ const InfiniteCanvasWorkspace: React.FC = () => {
                 <Hand className="w-4 h-4" />
               </button>
 
-              <div className={`h-px my-0.5 ${isDark ? 'bg-[#31354e]' : 'bg-[#e2e3ec]'}`} />
+              <span className={`h-5 w-px mx-0.5 ${isDark ? 'bg-[#31354e]' : 'bg-[#e2e3ec]'}`} />
 
-              {/* Figma Frame / Artboard & Vector Drawing Tools */}
               <button
                 type="button"
                 title="画板 / Frame (F)"
@@ -1559,13 +1630,14 @@ const InfiniteCanvasWorkspace: React.FC = () => {
                 <Type className="w-4 h-4" />
               </button>
 
-              <div className={`h-px my-0.5 ${isDark ? 'bg-[#31354e]' : 'bg-[#e2e3ec]'}`} />
+              <span className={`h-5 w-px mx-0.5 ${isDark ? 'bg-[#31354e]' : 'bg-[#e2e3ec]'}`} />
 
               <label
-                title="添加图片到画布"
-                className="p-2 rounded-xl hover:bg-[#eeedff]/50 hover:text-[#554cca] flex items-center justify-center"
+                title="上传图片到画布"
+                className="px-2.5 py-1.5 rounded-xl hover:bg-[#eeedff]/60 flex items-center gap-1 font-medium cursor-pointer"
               >
-                <ImagePlus className="w-4 h-4" />
+                <ImagePlus className="w-4 h-4 text-[#6c65f2]" />
+                <span className="hidden sm:inline">传图</span>
                 <input
                   type="file"
                   accept="image/*"
@@ -1579,282 +1651,37 @@ const InfiniteCanvasWorkspace: React.FC = () => {
                   }}
                 />
               </label>
+
               <button
                 type="button"
-                title="图层管理器"
-                aria-pressed={showLayersDrawer}
-                onClick={() => setShowLayersDrawer((v) => !v)}
-                className="p-2 rounded-xl border border-transparent aria-pressed:bg-[#eeedff] aria-pressed:text-[#554cca] hover:bg-[#eeedff]/40"
+                title="AI 文生图"
+                onClick={() => {
+                  setShowArtboardMenu(false);
+                  if (inlinePanel?.kind === 'ai' && inlinePanel.mode === 'txt2img') {
+                    setInlinePanel(null);
+                  } else {
+                    openInlinePanel({ kind: 'ai', mode: 'txt2img', node: null });
+                  }
+                }}
+                className="px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-[#665ef5] to-[#8758f6] text-white font-semibold flex items-center gap-1 shadow-sm hover:brightness-105"
               >
-                <Layers className="w-4 h-4" />
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>AI 生图</span>
               </button>
+
               <button
                 type="button"
-                title="自动网格整理画布"
-                disabled={nodes.length === 0}
-                onClick={() => handleArrangeGrid(false)}
-                className="p-2 rounded-xl hover:bg-[#eeedff]/50 hover:text-[#554cca]"
+                title="打开空白 PS 专业编辑器"
+                onClick={() => {
+                  setShowArtboardMenu(false);
+                  setFullOverlay({ kind: 'ps', nodeId: null, nodeIds: [], files: [], token: Date.now() });
+                }}
+                className="px-2.5 py-1.5 rounded-xl hover:bg-[#eeedff]/60 flex items-center gap-1 font-medium"
               >
-                <LayoutGrid className="w-4 h-4" />
+                <Palette className="w-4 h-4 text-[#6c65f2]" />
+                <span className="hidden sm:inline">PS 空白画布</span>
               </button>
             </div>
-
-            {/* Artboard Quick Presets Popover */}
-            {showArtboardMenu && (
-              <div
-                onPointerDown={(e) => e.stopPropagation()}
-                className={`w-48 p-2.5 rounded-2xl border backdrop-blur-md space-y-1.5 text-xs ${chromeCardCls}`}
-              >
-                <p className={`text-[11px] font-semibold px-1 ${mutedTextCls}`}>
-                  快捷插入画板（或直接拖拽绘制）
-                </p>
-                {ARTBOARD_PRESETS.map((preset) => (
-                  <button
-                    key={preset.label}
-                    type="button"
-                    onClick={() => {
-                      const center = screenToFlowPosition({
-                        x: window.innerWidth * 0.5,
-                        y: window.innerHeight * 0.5,
-                      });
-                      createArtboardNode(
-                        {
-                          x: center.x - preset.width / 2,
-                          y: center.y - preset.height / 2,
-                          width: preset.width,
-                          height: preset.height,
-                        },
-                        preset.label
-                      );
-                    }}
-                    className={`w-full px-2.5 py-1.5 rounded-lg flex items-center justify-between text-left border transition ${
-                      isDark
-                        ? 'border-[#31354e] hover:bg-[#2a2e45]'
-                        : 'border-[#e2e3ec] hover:bg-[#eeedff]'
-                    }`}
-                  >
-                    <span>{preset.label}</span>
-                    <span className={`text-[10px] font-mono ${mutedTextCls}`}>
-                      {preset.width}×{preset.height}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        </Panel>
-
-        {/* Left Layers Inspector Drawer */}
-        {showLayersDrawer && (
-          <Panel position="top-left" className="!ml-16 !mt-20">
-            <CanvasLayersPanel
-              nodes={nodes}
-              uiTheme={uiTheme}
-              onSelect={(id) => {
-                const target = nodesRef.current.find((n) => n.id === id);
-                if (!target) return;
-                setNodes((prev) => prev.map((n) => ({ ...n, selected: n.id === id })));
-                const w = Number(target.style?.width ?? target.width ?? 300);
-                const h = Number(target.style?.height ?? target.height ?? 220);
-                void setCenter(target.position.x + w / 2, target.position.y + h / 2, {
-                  zoom: Math.max(0.75, getZoom()),
-                  duration: 300,
-                });
-              }}
-              onReorder={handleReorderLayer}
-              onToggleVisibility={(id) =>
-                setNodes((prev) =>
-                  prev.map((n) => (n.id === id ? { ...n, hidden: !n.hidden } : n))
-                )
-              }
-              onToggleLock={handleToggleLockById}
-              onRename={(id, title) => patchNodeData(id, { title })}
-              onDelete={(id) => deleteNodesByIds([id])}
-              onAddArtboard={() => {
-                const center = screenToFlowPosition({
-                  x: window.innerWidth * 0.5,
-                  y: window.innerHeight * 0.5,
-                });
-                createArtboardNode({
-                  x: center.x - 400,
-                  y: center.y - 300,
-                  width: 800,
-                  height: 600,
-                });
-              }}
-              onAddText={() => {
-                const center = screenToFlowPosition({
-                  x: window.innerWidth * 0.5,
-                  y: window.innerHeight * 0.5,
-                });
-                createTextNode({ x: center.x - 110, y: center.y - 32 });
-              }}
-              onClose={() => setShowLayersDrawer(false)}
-            />
-          </Panel>
-        )}
-
-        {/* Active Drawing Mode Hint Pill */}
-        {isDrawingMode && (
-          <Panel position="top-center" className="!mt-20">
-            <div
-              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-full border backdrop-blur text-xs font-medium ${chromeCardCls}`}
-            >
-              <span className="w-2 h-2 rounded-full bg-[#635bdf] animate-pulse" />
-              <span>{modeLabels[interactionMode]}</span>
-              <button
-                type="button"
-                onClick={() => setInteractionMode('select')}
-                className="px-2 py-0.5 rounded-md bg-[#eeedff] text-[#554cca] font-semibold"
-              >
-                完成 (Esc)
-              </button>
-            </div>
-          </Panel>
-        )}
-
-        {/* Multi-Selection Batch Bar */}
-        {!isDrawingMode && selectedImageNodes.length >= 2 && (
-          <Panel position="top-center" className="!mt-20">
-            <div
-              className={`flex flex-wrap items-center gap-1.5 px-3 py-2 rounded-2xl backdrop-blur border text-xs ${chromeCardCls}`}
-            >
-              <span
-                className={`px-2 py-0.5 rounded-md font-semibold ${
-                  isDark ? 'bg-[#2b2954] text-[#c7c2ff]' : 'bg-[#eeedff] text-[#554cca]'
-                }`}
-              >
-                已选 {selectedImageNodes.length} 张图
-              </span>
-              <button
-                type="button"
-                onClick={() =>
-                  setFullOverlay({
-                    kind: 'ps',
-                    nodeId: null,
-                    nodeIds: selectedImageNodes.map((n) => n.id),
-                    files: selectedImageNodes.map((n) => n.data.file),
-                    token: Date.now(),
-                  })
-                }
-                className="studio-option flex items-center gap-1 text-[#5952ce] font-medium"
-              >
-                <Layers className="w-3.5 h-3.5" />
-                PS 合并图层
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  setInlinePanel({ kind: 'collage', nodes: selectedImageNodes.map(toInlineTarget) })
-                }
-                className="studio-option flex items-center gap-1"
-              >
-                <Grid2x2 className="w-3.5 h-3.5 text-[#5952ce]" />
-                多图拼接
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  setInlinePanel({ kind: 'compress', nodes: selectedImageNodes.map(toInlineTarget) })
-                }
-                className="studio-option flex items-center gap-1"
-              >
-                <FileDown className="w-3.5 h-3.5 text-[#5952ce]" />
-                批量压缩
-              </button>
-              <button
-                type="button"
-                onClick={() => handleArrangeGrid(true)}
-                className="studio-option flex items-center gap-1"
-              >
-                <LayoutGrid className="w-3.5 h-3.5 text-[#5952ce]" />
-                整齐排列
-              </button>
-              <button
-                type="button"
-                onClick={() => deleteNodesByIds(selectedNodes.map((n) => n.id))}
-                className="studio-option text-rose-500"
-              >
-                批量删除
-              </button>
-            </div>
-          </Panel>
-        )}
-
-        {/* Non-Blocking Inline Floating Tool Panel */}
-        {inlinePanel && (
-          <Panel position="top-right" className="!mt-20 !mr-3">
-            <CanvasInlineToolPanel
-              panel={inlinePanel}
-              uiTheme={uiTheme}
-              aiConfig={aiConfig}
-              onSaveAiConfig={(next) => {
-                setAiConfig(next);
-                notify(`已切换生图接口：${next.provider}`);
-              }}
-              onSwitchPanel={setInlinePanel}
-              onApplyToCanvas={(sourceId, payload) => void handleApplyFromTool(sourceId, payload)}
-              onAiGenerated={(res, meta, sourceId) => void handleAiGenerated(res, meta, sourceId)}
-            />
-          </Panel>
-        )}
-
-        {/* Bottom Floating Viewport Controls */}
-        <Panel position="bottom-center" className="!mb-3">
-          <div
-            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-2xl backdrop-blur border text-xs ${chromeCardCls}`}
-          >
-            <button
-              type="button"
-              title="缩小"
-              onClick={() => void zoomOut({ duration: 200 })}
-              className="p-1.5 rounded-lg hover:bg-[#eeedff]/40"
-            >
-              <Minus className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              title="适应画布"
-              onClick={() => void fitView({ padding: 0.25, duration: 300 })}
-              className="px-2 py-1 rounded-lg hover:bg-[#eeedff]/40 font-mono text-[11px] min-w-[52px] text-center"
-            >
-              {zoomPct}%
-            </button>
-            <button
-              type="button"
-              title="放大"
-              onClick={() => void zoomIn({ duration: 200 })}
-              className="p-1.5 rounded-lg hover:bg-[#eeedff]/40"
-            >
-              <Plus className="w-3.5 h-3.5" />
-            </button>
-            <span className={`h-4 w-px mx-0.5 ${isDark ? 'bg-[#31354e]' : 'bg-[#e2e3ec]'}`} />
-            <button
-              type="button"
-              title="居中显示全部素材"
-              onClick={() => void fitView({ padding: 0.22, duration: 300 })}
-              className="p-1.5 rounded-lg hover:bg-[#eeedff]/40"
-            >
-              <Maximize2 className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              title={showEdges ? '隐藏衍生连线' : '显示衍生连线'}
-              aria-pressed={showEdges}
-              onClick={() => setShowEdges((v) => !v)}
-              className="p-1.5 rounded-lg aria-pressed:bg-[#eeedff] aria-pressed:text-[#554cca] hover:bg-[#eeedff]/30"
-            >
-              <GitBranch className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              title={showMinimap ? '隐藏小地图' : '显示小地图'}
-              aria-pressed={showMinimap}
-              onClick={() => setShowMinimap((v) => !v)}
-              className="p-1.5 rounded-lg aria-pressed:bg-[#eeedff] aria-pressed:text-[#554cca] hover:bg-[#eeedff]/30"
-            >
-              <MapIcon className="w-3.5 h-3.5" />
-            </button>
           </div>
         </Panel>
       </ReactFlow>
@@ -1929,25 +1756,25 @@ const InfiniteCanvasWorkspace: React.FC = () => {
       {nodes.length === 0 && !inlinePanel && !fullOverlay && !isDrawingMode && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-4">
           <div
-            className={`pointer-events-auto max-w-lg w-full backdrop-blur border rounded-3xl p-6 sm:p-8 text-center space-y-5 ${chromeCardCls}`}
+            className={`pointer-events-auto max-w-md w-full backdrop-blur border rounded-3xl p-6 text-center space-y-4 ${chromeCardCls}`}
           >
             <div
-              className={`mx-auto w-12 h-12 rounded-2xl flex items-center justify-center ${
+              className={`mx-auto w-11 h-11 rounded-2xl flex items-center justify-center ${
                 isDark ? 'bg-[#2b2954] text-[#c7c2ff]' : 'bg-[#eeedff] text-[#554cca]'
               }`}
             >
-              <Sparkles className="w-6 h-6" />
+              <Sparkles className="w-5 h-5" />
             </div>
-            <div className="space-y-1.5">
-              <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
+            <div className="space-y-1">
+              <h1 className="text-lg sm:text-xl font-bold tracking-tight">
                 Figma 式无限视觉工坊
               </h1>
-              <p className={`text-xs sm:text-sm leading-relaxed ${mutedTextCls}`}>
-                支持画板、图层管理、画布直接裁切、矢量图形/画笔与文字；透明图片直接呈现在画布上，选中即可用悬浮工具栏快速抠图、修复或压缩。
+              <p className={`text-xs leading-relaxed ${mutedTextCls}`}>
+                左侧管理图层、右侧调整属性、底部常驻画图工具；点击图片后上方出现专属修图栏，透明图片直显无格子。
               </p>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              <label className="btn-tactile-primary py-2.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <label className="btn-tactile-primary py-2 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer">
                 <Upload className="w-4 h-4" />
                 上传图片
                 <input
@@ -1977,7 +1804,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
                     height: 600,
                   });
                 }}
-                className="studio-option py-2.5 px-3 rounded-xl font-semibold text-[#5952ce] flex items-center justify-center gap-1.5"
+                className="studio-option py-2 px-3 rounded-xl font-semibold text-[#5952ce] flex items-center justify-center gap-1.5"
               >
                 <Frame className="w-4 h-4" />
                 新建画板
@@ -1988,22 +1815,19 @@ const InfiniteCanvasWorkspace: React.FC = () => {
                   const samples = await createSampleImageFiles();
                   await addFilesToCanvas(samples, { tag: '示例' });
                 }}
-                className="studio-option py-2.5 px-3 rounded-xl font-medium flex items-center justify-center gap-1.5"
+                className="studio-option py-2 px-3 rounded-xl font-medium flex items-center justify-center gap-1.5"
               >
                 <ImagePlus className="w-4 h-4 text-[#5952ce]" />
-                载入示例图片
+                示例图片
               </button>
             </div>
-            <p className={`text-[11px] ${mutedTextCls}`}>
-              快捷键：<kbd className="px-1 rounded border border-current/20">F</kbd> 画板 · <kbd className="px-1 rounded border border-current/20">R/O/L/P/T</kbd> 矢量/画笔/文字 · <kbd className="px-1 rounded border border-current/20">C</kbd> 裁切
-            </p>
           </div>
         </div>
       )}
 
       {/* Toast Notification */}
       {toast && (
-        <div className="fixed bottom-16 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-full bg-[#202132]/92 text-white text-xs font-medium shadow-lg pointer-events-none">
+        <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-full bg-[#202132]/92 text-white text-xs font-medium shadow-lg pointer-events-none">
           {toast}
         </div>
       )}

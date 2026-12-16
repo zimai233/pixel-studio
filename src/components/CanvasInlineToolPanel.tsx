@@ -66,6 +66,7 @@ export interface CanvasInlineToolPanelProps {
   panel: InlinePanelState;
   uiTheme: CanvasUiTheme;
   aiConfig: AiImageProviderConfig;
+  embedded?: boolean;
   onSaveAiConfig: (next: AiImageProviderConfig) => void;
   onSwitchPanel: (next: InlinePanelState | null) => void;
   onApplyToCanvas: (sourceNodeId: string | null, payload: CanvasApplyPayload) => void;
@@ -88,6 +89,7 @@ export const CanvasInlineToolPanel: React.FC<CanvasInlineToolPanelProps> = ({
   panel,
   uiTheme,
   aiConfig,
+  embedded = false,
   onSaveAiConfig,
   onSwitchPanel,
   onApplyToCanvas,
@@ -424,31 +426,37 @@ export const CanvasInlineToolPanel: React.FC<CanvasInlineToolPanelProps> = ({
     <div
       onPointerDown={(e) => e.stopPropagation()}
       onWheel={(e) => e.stopPropagation()}
-      className={`nodrag nopan w-[336px] sm:w-[356px] max-h-[calc(100vh-148px)] flex flex-col rounded-2xl border backdrop-blur-md overflow-hidden text-xs ${cardCls}`}
+      className={
+        embedded
+          ? `nodrag nopan w-full flex-1 min-h-0 flex flex-col overflow-hidden text-xs ${isDark ? 'text-[#eef0ff] canvas-dark' : 'text-[#202132]'}`
+          : `nodrag nopan w-[336px] sm:w-[356px] max-h-[calc(100vh-148px)] flex flex-col rounded-2xl border backdrop-blur-md overflow-hidden text-xs ${cardCls}`
+      }
     >
-      <div className={`px-3.5 py-2.5 border-b flex items-center justify-between gap-2 shrink-0 ${dividerCls}`}>
-        <div className="flex items-center gap-2 min-w-0">
-          {icon}
-          <span className="font-semibold text-[13px] truncate">{title}</span>
+      {!embedded && (
+        <div className={`px-3.5 py-2.5 border-b flex items-center justify-between gap-2 shrink-0 ${dividerCls}`}>
+          <div className="flex items-center gap-2 min-w-0">
+            {icon}
+            <span className="font-semibold text-[13px] truncate">{title}</span>
+          </div>
+          <button
+            type="button"
+            aria-label="关闭悬浮工具栏"
+            onClick={() => onSwitchPanel(null)}
+            className={`p-1 rounded-lg transition ${isDark ? 'hover:bg-[#2a2e45] text-[#a7adc9]' : 'hover:bg-[#eeedff] text-[#676b82]'}`}
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
-        <button
-          type="button"
-          aria-label="关闭悬浮工具栏"
-          onClick={() => onSwitchPanel(null)}
-          className={`p-1 rounded-lg transition ${isDark ? 'hover:bg-[#2a2e45] text-[#a7adc9]' : 'hover:bg-[#eeedff] text-[#676b82]'}`}
-        >
-          <X className="w-4 h-4" />
-        </button>
-      </div>
+      )}
 
-      <div className="p-3.5 space-y-3.5 overflow-y-auto">
+      <div className={embedded ? 'p-3 space-y-3 overflow-y-auto flex-1 min-h-0' : 'p-3.5 space-y-3.5 overflow-y-auto'}>
         {/* Target thumbnail */}
         {'node' in panel && panel.node && (
           <div className={`flex items-center gap-2.5 p-2 rounded-xl border ${surfaceCls}`}>
             <img
               src={panel.node.url}
               alt={panel.node.title}
-              className="w-10 h-10 rounded-lg object-cover bg-checkerboard border border-[#d6d8e6] shrink-0"
+              className="w-10 h-10 rounded-lg object-contain shrink-0"
             />
             <div className="min-w-0 flex-1">
               <p className="font-medium truncate">{panel.node.title}</p>

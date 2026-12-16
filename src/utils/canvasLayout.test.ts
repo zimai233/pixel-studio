@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  computeAlignedPositions,
   computeAutoGridLayout,
   computeDerivedNodePosition,
   computeDisplaySize,
@@ -48,5 +49,37 @@ describe('canvasLayout', () => {
 
     expect(layout.a).toEqual({ x: 100, y: 150 });
     expect(layout.b).toEqual({ x: 300, y: 150 });
+  });
+
+  it('aligns multi-selected nodes in all 6 Figma directions', () => {
+    const sample = [
+      { id: 'a', position: { x: 0, y: 20 }, width: 100, height: 40 },
+      { id: 'b', position: { x: 100, y: 80 }, width: 200, height: 80 },
+    ];
+    // Bounding box: x [0..300], y [20..160]
+    expect(computeAlignedPositions(sample, 'left')).toEqual({
+      a: { x: 0, y: 20 },
+      b: { x: 0, y: 80 },
+    });
+    expect(computeAlignedPositions(sample, 'center-x')).toEqual({
+      a: { x: 100, y: 20 },
+      b: { x: 50, y: 80 },
+    });
+    expect(computeAlignedPositions(sample, 'right')).toEqual({
+      a: { x: 200, y: 20 },
+      b: { x: 100, y: 80 },
+    });
+    expect(computeAlignedPositions(sample, 'top')).toEqual({
+      a: { x: 0, y: 20 },
+      b: { x: 100, y: 20 },
+    });
+    expect(computeAlignedPositions(sample, 'center-y')).toEqual({
+      a: { x: 0, y: 70 },
+      b: { x: 100, y: 50 },
+    });
+    expect(computeAlignedPositions(sample, 'bottom')).toEqual({
+      a: { x: 0, y: 120 },
+      b: { x: 100, y: 80 },
+    });
   });
 });
