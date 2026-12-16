@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeCroppedDimensions, formatBytesCompact } from './quickImageOps';
+import { clampNormalizedCropRect, computeCroppedDimensions, formatBytesCompact } from './quickImageOps';
 
 describe('quickImageOps', () => {
   it('computes centered aspect-ratio crops accurately', () => {
@@ -26,6 +26,15 @@ describe('quickImageOps', () => {
       sh: 600,
       outWidth: 800,
       outHeight: 600,
+    });
+  });
+
+  it('clamps normalized crop rects cleanly', () => {
+    expect(clampNormalizedCropRect({ x: -0.2, y: 0.98, width: 1.5, height: 0.01 })).toEqual({
+      x: 0,
+      y: 0.95,
+      width: 1,
+      height: 0.05,
     });
   });
 

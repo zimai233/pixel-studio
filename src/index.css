@@ -96,6 +96,7 @@ input[type=range]{accent-color:var(--purple);cursor:pointer}
   .curve-editor{right:5px;width:min(299px,calc(100% - 10px));padding:10px}
 }
 .react-flow__node{border-radius:10px}
+.react-flow__panel{z-index:30}
 .react-flow__selection{background:rgba(95,86,218,0.08)!important;border:1.5px solid #5f56da!important}
 .react-flow__edge-path{stroke-linecap:round}
 .react-flow__panel button[aria-pressed=true]{background:#eeedff;color:#554cca;border-color:#d5d1ff}

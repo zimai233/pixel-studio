@@ -1,4 +1,5 @@
 import JSZip from 'jszip';
+import type { NormalizedCropRect } from '../types/canvas';
 
 export type QuickCropRatioId = 'original' | '1:1' | '4:3' | '16:9' | '9:16';
 
@@ -314,6 +315,40 @@ async function buildIcoFromPngs(entries: Array<{ size: number; data: Uint8Array 
     offset += entry.data.byteLength;
   });
   return new Blob([buf], { type: 'image/x-icon' });
+}
+
+export function clampNormalizedCropRect(rect: NormalizedCropRect): NormalizedCropRect {
+  const minSpan = 0.05;
+  const x = Math.min(1 - minSpan, Math.max(0, Number.isFinite(rect.x) ? rect.x : 0));
+  const y = Math.min(1 - minSpan, Math.max(0, Number.isFinite(rect.y) ? rect.y : 0));
+  const width = Math.min(1 - x, Math.max(minSpan, Number.isFinite(rect.width) ? rect.width : 1));
+  const height = Math.min(1 - y, Math.max(minSpan, Number.isFinite(rect.height) ? rect.height : 1));
+  return { x, y, width, height };
+}
+
+export async function cropImageFileNormalized(
+  file: File,
+  rect: NormalizedCropRect
+): Promise<File> {
+  const img = await decodeFileToImage(file);
+  const clamped = clampNormalizedCropRect(rect);
+  const sx = Math.round(clamped.x * img.width);
+  const sy = Math.round(clamped.y * img.height);
+  const sw = Math.max(1, Math.round(clamped.width * img.width));
+  const sh = Math.max(1, Math.round(clamped.height * img.height));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = sw;
+  canvas.height = sh;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('无法创建裁切画布');
+  ctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('裁切导出失败'))), 'image/png');
+  });
+  const base = file.name.replace(/\.[^.]+$/, '') || 'cropped';
+  return new File([blob], `${base}-crop.png`, { type: 'image/png' });
 }
 
 export async function exportIconBundleZip(file: File, radiusPct: number): Promise<Blob> {

@@ -16,14 +16,16 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import {
+  ArrowUpRight,
+  Circle,
   FileDown,
+  Frame,
   GitBranch,
   Grid2x2,
   Hand,
   ImagePlus,
   Layers,
   LayoutGrid,
-  Lock,
   Map as MapIcon,
   Maximize2,
   Minus,
@@ -31,22 +33,27 @@ import {
   MousePointer,
   Paintbrush,
   Palette,
+  PenTool,
   Plus,
   RotateCcw,
   Settings2,
   Smartphone,
   Sparkles,
+  Square,
   Sun,
-  Trash2,
-  Unlock,
+  Type,
   Upload,
 } from 'lucide-react';
+import { CanvasArtboardNode } from './CanvasArtboardNode';
 import { CanvasImageNode } from './CanvasImageNode';
 import {
   CanvasInlineToolPanel,
   type InlinePanelState,
   type InlineTargetNode,
 } from './CanvasInlineToolPanel';
+import { CanvasLayersPanel } from './CanvasLayersPanel';
+import { CanvasTextNode } from './CanvasTextNode';
+import { CanvasVectorNode } from './CanvasVectorNode';
 import { StudioModal } from './StudioModal';
 import { requestedDevice } from '../mockup/devices';
 import {
@@ -56,13 +63,25 @@ import {
   type AiImageProviderConfig,
 } from '../services/aiImageGenerator';
 import type {
+  ArtboardActionKind,
   CanvasActionKind,
   CanvasApplyPayload,
+  CanvasArtboardNodeData,
   CanvasImageNodeData,
   CanvasInteractionMode,
   CanvasSourceTag,
+  CanvasTextNodeData,
+  CanvasVectorNodeData,
+  CommonLayerActionKind,
   InlineToolKind,
+  NormalizedCropRect,
 } from '../types/canvas';
+import { exportArtboardToPngFile } from '../utils/artboardExport';
+import {
+  getNextLayerZIndex,
+  reorderLayerZIndex,
+  type LayerOrderMove,
+} from '../utils/canvasLayers';
 import {
   computeAutoGridLayout,
   computeDerivedNodePosition,
@@ -79,6 +98,7 @@ import {
   saveCustomCanvasBg,
   type CanvasUiTheme,
 } from '../utils/canvasTheme';
+import { cropImageFileNormalized } from '../utils/quickImageOps';
 
 const MockupStudio = lazy(() =>
   import('./MockupStudio').then((m) => ({ default: m.MockupStudio }))
@@ -87,15 +107,36 @@ const PsEditorStudio = lazy(() =>
   import('./PsEditorStudio').then((m) => ({ default: m.PsEditorStudio }))
 );
 
-type CanvasNode = Node<CanvasImageNodeData, 'imageNode'>;
+type ImageCanvasNode = Node<CanvasImageNodeData, 'imageNode'>;
+type ArtboardCanvasNode = Node<CanvasArtboardNodeData, 'artboardNode'>;
+type VectorCanvasNode = Node<CanvasVectorNodeData, 'vectorNode'>;
+type TextCanvasNode = Node<CanvasTextNodeData, 'textNode'>;
+type CanvasNode = ImageCanvasNode | ArtboardCanvasNode | VectorCanvasNode | TextCanvasNode;
 
 type FullOverlay =
   | { kind: 'mockup'; nodeId: string | null; file: File | null; token: number }
   | { kind: 'ps'; nodeId: string | null; nodeIds: string[]; files: File[]; token: number }
   | null;
 
+interface DrawDraft {
+  mode: Exclude<CanvasInteractionMode, 'select' | 'pan' | 'text'>;
+  startScreen: { x: number; y: number };
+  currentScreen: { x: number; y: number };
+  screenPoints: Array<{ x: number; y: number }>;
+}
+
+const ARTBOARD_PRESETS = [
+  { label: '1:1 社交方图', width: 720, height: 720 },
+  { label: '16:9 宽屏海报', width: 960, height: 540 },
+  { label: '9:16 手机竖屏', width: 480, height: 854 },
+  { label: '4:3 标准画板', width: 800, height: 600 },
+];
+
 const nodeTypes: NodeTypes = {
   imageNode: CanvasImageNode,
+  artboardNode: CanvasArtboardNode,
+  vectorNode: CanvasVectorNode,
+  textNode: CanvasTextNode,
 };
 
 async function decodeImageDimensions(file: File): Promise<{ width: number; height: number; url: string }> {
@@ -154,8 +195,8 @@ async function createSampleImageFiles(): Promise<File[]> {
     });
 
   return Promise.all([
-    makeCard('studio-hero.png', ['#635bdf', '#ec4899'], 'Pixel Studio', '无限画布 · 悬浮工具栏即点即用', 960, 720),
-    makeCard('product-card.png', ['#0ea5e9', '#6366f1'], 'PS + 3D 样机', '支持悬浮精修与独立画布底色', 760, 960),
+    makeCard('studio-hero.png', ['#635bdf', '#ec4899'], 'Pixel Studio', '无限画布 · 画板 / 图层 / 裁切 / 矢量', 960, 720),
+    makeCard('product-card.png', ['#0ea5e9', '#6366f1'], 'PS + 3D 样机', '透明图直接显示 · 支持悬浮工具栏', 760, 960),
   ]);
 }
 
@@ -170,7 +211,7 @@ function initialFullOverlayFromUrl(): FullOverlay {
   return null;
 }
 
-function toInlineTarget(node: CanvasNode): InlineTargetNode {
+function toInlineTarget(node: ImageCanvasNode): InlineTargetNode {
   return {
     id: node.id,
     title: node.data.title,
@@ -188,6 +229,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
 
   const [interactionMode, setInteractionMode] = useState<CanvasInteractionMode>('select');
   const [showLayersDrawer, setShowLayersDrawer] = useState(false);
+  const [showArtboardMenu, setShowArtboardMenu] = useState(false);
   const [showBgPopover, setShowBgPopover] = useState(false);
   const [showMinimap, setShowMinimap] = useState(true);
   const [showEdges, setShowEdges] = useState(true);
@@ -197,6 +239,8 @@ const InfiniteCanvasWorkspace: React.FC = () => {
   const [customCanvasBg, setCustomCanvasBg] = useState<string | null>(() => loadCustomCanvasBg());
   const [hexDraft, setHexDraft] = useState<string>(() => loadCustomCanvasBg() ?? DEFAULT_CANVAS_BG.light);
 
+  const [croppingNodeId, setCroppingNodeId] = useState<string | null>(null);
+  const [drawDraft, setDrawDraft] = useState<DrawDraft | null>(null);
   const [inlinePanel, setInlinePanel] = useState<InlinePanelState | null>(null);
   const [fullOverlay, setFullOverlay] = useState<FullOverlay>(initialFullOverlayFromUrl);
   const [aiConfig, setAiConfig] = useState<AiImageProviderConfig>(() => loadAiProviderConfig());
@@ -205,12 +249,18 @@ const InfiniteCanvasWorkspace: React.FC = () => {
   const nodesRef = useRef<CanvasNode[]>([]);
   nodesRef.current = nodes;
   const toastTimerRef = useRef<number | null>(null);
-  const actionHandlerRef = useRef<(nodeId: string, action: CanvasActionKind) => void>(() => {});
   const createdUrlsRef = useRef<Set<string>>(new Set());
+
+  const imageActionRef = useRef<(nodeId: string, action: CanvasActionKind) => void>(() => {});
+  const cropConfirmRef = useRef<(nodeId: string, rect: NormalizedCropRect) => void>(() => {});
+  const artboardActionRef = useRef<(nodeId: string, action: ArtboardActionKind) => void>(() => {});
+  const commonLayerActionRef = useRef<(nodeId: string, action: CommonLayerActionKind) => void>(() => {});
+  const nodeDataPatchRef = useRef<(nodeId: string, patch: Record<string, unknown>) => void>(() => {});
 
   const isDark = uiTheme === 'dark';
   const effectiveCanvasBg = customCanvasBg ?? DEFAULT_CANVAS_BG[uiTheme];
   const dotColor = useMemo(() => computeDotColorForBg(effectiveCanvasBg), [effectiveCanvasBg]);
+  const isDrawingMode = interactionMode !== 'select' && interactionMode !== 'pan';
 
   useEffect(() => {
     setHexDraft(effectiveCanvasBg);
@@ -232,6 +282,10 @@ const InfiniteCanvasWorkspace: React.FC = () => {
   }, []);
 
   const selectedNodes = useMemo(() => nodes.filter((n) => n.selected), [nodes]);
+  const selectedImageNodes = useMemo(
+    () => selectedNodes.filter((n): n is ImageCanvasNode => n.type === 'imageNode'),
+    [selectedNodes]
+  );
 
   const activeNodeToolInfo = useMemo<{ nodeId: string | null; tool: InlineToolKind | null }>(() => {
     if (!inlinePanel) return { nodeId: null, tool: null };
@@ -247,37 +301,56 @@ const InfiniteCanvasWorkspace: React.FC = () => {
     return { nodeId: null, tool: null };
   }, [inlinePanel]);
 
-  // Sync UI theme & active tool highlight onto CanvasImageNode data
+  // Sync UI theme, active inline tool, and cropping flag onto node data
   useEffect(() => {
     setNodes((prev) => {
       let changed = false;
       const next = prev.map((n) => {
-        const expectedTool = activeNodeToolInfo.nodeId === n.id ? activeNodeToolInfo.tool : null;
-        if (n.data.uiTheme === uiTheme && (n.data.activeInlineTool ?? null) === expectedTool) {
-          return n;
+        if (n.type === 'imageNode') {
+          const expectedTool = activeNodeToolInfo.nodeId === n.id ? activeNodeToolInfo.tool : null;
+          const expectedCrop = croppingNodeId === n.id;
+          if (
+            n.data.uiTheme === uiTheme &&
+            (n.data.activeInlineTool ?? null) === expectedTool &&
+            Boolean(n.data.isCropping) === expectedCrop
+          ) {
+            return n;
+          }
+          changed = true;
+          return {
+            ...n,
+            draggable: expectedCrop ? false : !n.data.locked,
+            data: {
+              ...n.data,
+              uiTheme,
+              activeInlineTool: expectedTool,
+              isCropping: expectedCrop,
+            },
+          } as ImageCanvasNode;
         }
+        if (n.data.uiTheme === uiTheme) return n;
         changed = true;
         return {
           ...n,
-          data: {
-            ...n.data,
-            uiTheme,
-            activeInlineTool: expectedTool,
-          },
-        };
+          data: { ...n.data, uiTheme },
+        } as CanvasNode;
       });
       return changed ? next : prev;
     });
-  }, [uiTheme, activeNodeToolInfo, setNodes]);
+  }, [uiTheme, activeNodeToolInfo, croppingNodeId, setNodes]);
 
-  // Close node-bound inline panel if its target node is deselected or deleted
+  // Close node-bound inline panel or crop mode when selection leaves that node
   useEffect(() => {
+    if (croppingNodeId && !selectedNodes.some((n) => n.id === croppingNodeId)) {
+      setCroppingNodeId(null);
+    }
     if (!inlinePanel) return;
     if (inlinePanel.kind === 'matting' || inlinePanel.kind === 'restore' || inlinePanel.kind === 'quick') {
-      const stillSelected = selectedNodes.some((n) => n.id === inlinePanel.node.id);
-      if (!stillSelected) setInlinePanel(null);
+      if (!selectedNodes.some((n) => n.id === inlinePanel.node.id)) {
+        setInlinePanel(null);
+      }
     }
-  }, [selectedNodes, inlinePanel]);
+  }, [selectedNodes, inlinePanel, croppingNodeId]);
 
   const handleToggleTheme = () => {
     const next: CanvasUiTheme = uiTheme === 'light' ? 'dark' : 'light';
@@ -290,6 +363,23 @@ const InfiniteCanvasWorkspace: React.FC = () => {
     setCustomCanvasBg(hex);
     saveCustomCanvasBg(hex);
   };
+
+  const patchNodeData = useCallback(
+    (nodeId: string, patch: Record<string, unknown>) => {
+      setNodes((prev) =>
+        prev.map((n) =>
+          n.id === nodeId
+            ? ({
+                ...n,
+                data: { ...n.data, ...patch },
+              } as CanvasNode)
+            : n
+        )
+      );
+    },
+    [setNodes]
+  );
+  nodeDataPatchRef.current = patchNodeData;
 
   const addFilesToCanvas = useCallback(
     async (
@@ -323,9 +413,10 @@ const InfiniteCanvasWorkspace: React.FC = () => {
           y: window.innerHeight * 0.5,
         });
 
-      const newNodes: CanvasNode[] = [];
+      const newNodes: ImageCanvasNode[] = [];
       const newEdges: Edge[] = [];
       const createdAtBase = Date.now();
+      let nextZ = getNextLayerZIndex(currentNodes, false);
 
       for (let i = 0; i < imageFiles.length; i++) {
         const file = imageFiles[i];
@@ -366,7 +457,8 @@ const InfiniteCanvasWorkspace: React.FC = () => {
             id,
             type: 'imageNode',
             position,
-            selected: i === 0 && newNodes.length === 0,
+            zIndex: nextZ++,
+            selected: i === 0,
             style: { width: display.width, height: display.height },
             data: {
               title,
@@ -381,11 +473,14 @@ const InfiniteCanvasWorkspace: React.FC = () => {
               createdAt: createdAtBase + i,
               uiTheme,
               activeInlineTool: null,
-              onAction: (nodeId, action) => actionHandlerRef.current(nodeId, action),
+              isCropping: false,
+              onAction: (nid, act) => imageActionRef.current(nid, act),
+              onCropConfirm: (nid, rect) => cropConfirmRef.current(nid, rect),
+              onCropCancel: () => setCroppingNodeId(null),
             },
           });
 
-          if (sourceNode) {
+          if (sourceNode && sourceNode.type === 'imageNode') {
             newEdges.push({
               id: `edge-${sourceNode.id}-${id}`,
               source: sourceNode.id,
@@ -407,7 +502,9 @@ const InfiniteCanvasWorkspace: React.FC = () => {
 
       const newIds = new Set(newNodes.map((n) => n.id));
       setNodes((prev) =>
-        prev.map((n) => ({ ...n, selected: false })).concat(newNodes.map((n) => ({ ...n, selected: newIds.has(n.id) })))
+        prev
+          .map((n) => ({ ...n, selected: false }))
+          .concat(newNodes.map((n) => ({ ...n, selected: newIds.has(n.id) })))
       );
       if (newEdges.length > 0) {
         setEdges((prev) => prev.concat(newEdges));
@@ -422,6 +519,64 @@ const InfiniteCanvasWorkspace: React.FC = () => {
     [notify, screenToFlowPosition, setEdges, setNodes, fitView, uiTheme]
   );
 
+  const createArtboardNode = useCallback(
+    (bounds: { x: number; y: number; width: number; height: number }, title?: string) => {
+      const id = `ab-${crypto.randomUUID().slice(0, 8)}`;
+      const count = nodesRef.current.filter((n) => n.type === 'artboardNode').length + 1;
+      const node: ArtboardCanvasNode = {
+        id,
+        type: 'artboardNode',
+        position: { x: Math.round(bounds.x), y: Math.round(bounds.y) },
+        zIndex: getNextLayerZIndex(nodesRef.current, true),
+        selected: true,
+        style: { width: Math.round(bounds.width), height: Math.round(bounds.height) },
+        data: {
+          title: title || `画板 ${count}`,
+          backgroundColor: '#ffffff',
+          cornerRadius: 0,
+          locked: false,
+          uiTheme,
+          onChange: (nid, patch) => nodeDataPatchRef.current(nid, patch),
+          onAction: (nid, act) => artboardActionRef.current(nid, act),
+        },
+      };
+      setNodes((prev): CanvasNode[] => [...prev.map((n) => ({ ...n, selected: false })), node]);
+      setInteractionMode('select');
+      setShowArtboardMenu(false);
+    },
+    [setNodes, uiTheme]
+  );
+
+  const createTextNode = useCallback(
+    (pos: { x: number; y: number }) => {
+      const id = `txt-${crypto.randomUUID().slice(0, 8)}`;
+      const node: TextCanvasNode = {
+        id,
+        type: 'textNode',
+        position: { x: Math.round(pos.x), y: Math.round(pos.y) },
+        zIndex: getNextLayerZIndex(nodesRef.current, false),
+        selected: true,
+        style: { width: 220, height: 64 },
+        data: {
+          title: '文字图层',
+          text: '双击编辑文字',
+          fontSize: 24,
+          fontWeight: 'normal',
+          color: isDark ? '#eef0ff' : '#202132',
+          backgroundColor: 'transparent',
+          align: 'left',
+          locked: false,
+          uiTheme,
+          onChange: (nid, patch) => nodeDataPatchRef.current(nid, patch),
+          onAction: (nid, act) => commonLayerActionRef.current(nid, act),
+        },
+      };
+      setNodes((prev): CanvasNode[] => [...prev.map((n) => ({ ...n, selected: false })), node]);
+      setInteractionMode('select');
+    },
+    [isDark, setNodes, uiTheme]
+  );
+
   const replaceNodeImage = useCallback(
     async (nodeId: string, payload: CanvasApplyPayload) => {
       try {
@@ -431,7 +586,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
 
         setNodes((prev) =>
           prev.map((n) => {
-            if (n.id !== nodeId) return n;
+            if (n.id !== nodeId || n.type !== 'imageNode') return n;
             return {
               ...n,
               style: { width: display.width, height: display.height },
@@ -445,6 +600,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
                 title: payload.title ?? n.data.title,
                 prompt: payload.prompt ?? n.data.prompt,
                 model: payload.model ?? n.data.model,
+                isCropping: false,
               },
             };
           })
@@ -463,30 +619,185 @@ const InfiniteCanvasWorkspace: React.FC = () => {
       const idSet = new Set(ids);
       setNodes((prev) => prev.filter((n) => !idSet.has(n.id)));
       setEdges((prev) => prev.filter((e) => !idSet.has(e.source) && !idSet.has(e.target)));
-      notify(`已移除 ${ids.length} 个画布节点`);
+      if (croppingNodeId && idSet.has(croppingNodeId)) setCroppingNodeId(null);
+      notify(`已移除 ${ids.length} 个图层`);
     },
-    [notify, setEdges, setNodes]
+    [croppingNodeId, notify, setEdges, setNodes]
   );
 
-  const handleNodeAction = useCallback(
-    (nodeId: string, action: CanvasActionKind) => {
+  const handleCropConfirm = useCallback(
+    async (nodeId: string, rect: NormalizedCropRect) => {
+      const target = nodesRef.current.find((n) => n.id === nodeId);
+      if (!target || target.type !== 'imageNode') return;
+      try {
+        const croppedFile = await cropImageFileNormalized(target.data.file, rect);
+        await replaceNodeImage(nodeId, {
+          file: croppedFile,
+          mode: 'replace',
+          tag: '裁切',
+          title: target.data.title,
+        });
+      } catch (err) {
+        notify(err instanceof Error ? err.message : '裁切失败');
+      } finally {
+        setCroppingNodeId(null);
+      }
+    },
+    [notify, replaceNodeImage]
+  );
+  cropConfirmRef.current = handleCropConfirm;
+
+  const handleToggleLockById = useCallback(
+    (nodeId: string) => {
+      setNodes((prev) =>
+        prev.map((n) => {
+          if (n.id !== nodeId) return n;
+          const nextLocked = !Boolean(n.data.locked);
+          return {
+            ...n,
+            draggable: !nextLocked,
+            data: { ...n.data, locked: nextLocked },
+          } as CanvasNode;
+        })
+      );
+    },
+    [setNodes]
+  );
+
+  const handleReorderLayer = useCallback(
+    (nodeId: string, move: LayerOrderMove) => {
+      setNodes((prev) => reorderLayerZIndex(prev, nodeId, move));
+    },
+    [setNodes]
+  );
+
+  const handleDuplicateCommonNode = useCallback(
+    (nodeId: string) => {
       const target = nodesRef.current.find((n) => n.id === nodeId);
       if (!target) return;
+      if (target.type === 'imageNode') {
+        void addFilesToCanvas([target.data.file], {
+          tag: target.data.sourceTag,
+          titlePrefix: `${target.data.title} 副本`,
+          sourceNodeId: target.id,
+          edgeLabel: '副本',
+        });
+        return;
+      }
+      const id = `${target.type === 'artboardNode' ? 'ab' : target.type === 'textNode' ? 'txt' : 'vec'}-${crypto.randomUUID().slice(0, 8)}`;
+      const copy: CanvasNode = {
+        ...target,
+        id,
+        position: { x: target.position.x + 36, y: target.position.y + 36 },
+        zIndex: getNextLayerZIndex(nodesRef.current, target.type === 'artboardNode'),
+        selected: true,
+        data: {
+          ...target.data,
+          title: `${target.data.title} 副本`,
+        },
+      } as CanvasNode;
+      setNodes((prev): CanvasNode[] => [...prev.map((n) => ({ ...n, selected: false })), copy]);
+    },
+    [addFilesToCanvas, setNodes]
+  );
+
+  const handleCommonLayerAction = useCallback(
+    (nodeId: string, action: CommonLayerActionKind) => {
+      switch (action) {
+        case 'duplicate':
+          handleDuplicateCommonNode(nodeId);
+          return;
+        case 'toggle-lock':
+          handleToggleLockById(nodeId);
+          return;
+        case 'delete':
+          deleteNodesByIds([nodeId]);
+          return;
+        case 'bring-front':
+          handleReorderLayer(nodeId, 'top');
+          return;
+        case 'send-back':
+          handleReorderLayer(nodeId, 'bottom');
+          return;
+      }
+    },
+    [deleteNodesByIds, handleDuplicateCommonNode, handleReorderLayer, handleToggleLockById]
+  );
+  commonLayerActionRef.current = handleCommonLayerAction;
+
+  const handleArtboardAction = useCallback(
+    async (nodeId: string, action: ArtboardActionKind) => {
+      const ab = nodesRef.current.find((n) => n.id === nodeId);
+      if (!ab || ab.type !== 'artboardNode') return;
+
+      if (action === 'duplicate') {
+        handleDuplicateCommonNode(nodeId);
+        return;
+      }
+      if (action === 'toggle-lock') {
+        handleToggleLockById(nodeId);
+        return;
+      }
+      if (action === 'delete') {
+        deleteNodesByIds([nodeId]);
+        return;
+      }
+
+      try {
+        const file = await exportArtboardToPngFile(ab, nodesRef.current, 2);
+        if (action === 'export-png') {
+          const url = URL.createObjectURL(file);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = file.name;
+          a.click();
+          URL.revokeObjectURL(url);
+          notify('已导出画板高清 PNG');
+        } else if (action === 'flatten-to-canvas') {
+          await addFilesToCanvas([file], {
+            tag: '画板导出',
+            titlePrefix: ab.data.title,
+            sourceNodeId: ab.id,
+          });
+        } else if (action === 'send-to-mockup') {
+          setFullOverlay({ kind: 'mockup', nodeId: null, file, token: Date.now() });
+        }
+      } catch (err) {
+        notify(err instanceof Error ? err.message : '画板导出失败');
+      }
+    },
+    [addFilesToCanvas, deleteNodesByIds, handleDuplicateCommonNode, handleToggleLockById, notify]
+  );
+  artboardActionRef.current = (nid, act) => {
+    void handleArtboardAction(nid, act);
+  };
+
+  const handleImageAction = useCallback(
+    (nodeId: string, action: CanvasActionKind) => {
+      const target = nodesRef.current.find((n) => n.id === nodeId);
+      if (!target || target.type !== 'imageNode') return;
       const info = toInlineTarget(target);
       const now = Date.now();
 
       switch (action) {
+        case 'crop':
+          setInlinePanel(null);
+          setCroppingNodeId((prev) => (prev === nodeId ? null : nodeId));
+          return;
         case 'matting':
+          setCroppingNodeId(null);
           setInlinePanel((prev) =>
             prev?.kind === 'matting' && prev.node.id === nodeId ? null : { kind: 'matting', node: info }
           );
           return;
         case 'restore':
+          setCroppingNodeId(null);
           setInlinePanel((prev) =>
             prev?.kind === 'restore' && prev.node.id === nodeId ? null : { kind: 'restore', node: info }
           );
           return;
         case 'compress':
+          setCroppingNodeId(null);
           setInlinePanel((prev) =>
             prev?.kind === 'compress' && prev.nodes.length === 1 && prev.nodes[0].id === nodeId
               ? null
@@ -494,11 +805,13 @@ const InfiniteCanvasWorkspace: React.FC = () => {
           );
           return;
         case 'quick':
+          setCroppingNodeId(null);
           setInlinePanel((prev) =>
             prev?.kind === 'quick' && prev.node.id === nodeId ? null : { kind: 'quick', node: info }
           );
           return;
         case 'ai-img2img':
+          setCroppingNodeId(null);
           setInlinePanel((prev) =>
             prev?.kind === 'ai' && prev.mode === 'img2img' && prev.node?.id === nodeId
               ? null
@@ -506,18 +819,15 @@ const InfiniteCanvasWorkspace: React.FC = () => {
           );
           return;
         case 'ps':
+          setCroppingNodeId(null);
           setFullOverlay({ kind: 'ps', nodeId, nodeIds: [nodeId], files: [target.data.file], token: now });
           return;
         case 'mockup':
+          setCroppingNodeId(null);
           setFullOverlay({ kind: 'mockup', nodeId, file: target.data.file, token: now });
           return;
         case 'duplicate':
-          void addFilesToCanvas([target.data.file], {
-            tag: target.data.sourceTag,
-            titlePrefix: `${target.data.title} 副本`,
-            sourceNodeId: target.id,
-            edgeLabel: '副本',
-          });
+          handleDuplicateCommonNode(nodeId);
           return;
         case 'download': {
           const a = document.createElement('a');
@@ -527,27 +837,16 @@ const InfiniteCanvasWorkspace: React.FC = () => {
           return;
         }
         case 'toggle-lock':
-          setNodes((prev) =>
-            prev.map((n) =>
-              n.id === nodeId
-                ? {
-                    ...n,
-                    draggable: Boolean(n.data.locked),
-                    data: { ...n.data, locked: !n.data.locked },
-                  }
-                : n
-            )
-          );
+          handleToggleLockById(nodeId);
           return;
         case 'delete':
           deleteNodesByIds([nodeId]);
           return;
       }
     },
-    [addFilesToCanvas, deleteNodesByIds, setNodes]
+    [deleteNodesByIds, handleDuplicateCommonNode, handleToggleLockById]
   );
-
-  actionHandlerRef.current = handleNodeAction;
+  imageActionRef.current = handleImageAction;
 
   const handleApplyFromTool = useCallback(
     async (sourceNodeId: string | null, payload: CanvasApplyPayload) => {
@@ -612,13 +911,182 @@ const InfiniteCanvasWorkspace: React.FC = () => {
   );
 
   const handleOpenTopMockup = () => {
-    const selected = selectedNodes.length === 1 ? selectedNodes[0] : null;
+    const selected = selectedImageNodes.length === 1 ? selectedImageNodes[0] : null;
     setFullOverlay({
       kind: 'mockup',
       nodeId: selected?.id ?? null,
       file: selected?.data.file ?? null,
       token: Date.now(),
     });
+  };
+
+  // --- On-Canvas Drawing Capture Handlers (Artboard, Rect, Ellipse, Arrow, Pen, Text) ---
+  const handleDrawPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || !isDrawingMode) return;
+    e.stopPropagation();
+    if (interactionMode === 'text') {
+      const flowPt = screenToFlowPosition({ x: e.clientX, y: e.clientY });
+      createTextNode(flowPt);
+      return;
+    }
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setDrawDraft({
+      mode: interactionMode,
+      startScreen: { x: e.clientX, y: e.clientY },
+      currentScreen: { x: e.clientX, y: e.clientY },
+      screenPoints: [{ x: e.clientX, y: e.clientY }],
+    });
+  };
+
+  const handleDrawPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!drawDraft) return;
+    setDrawDraft((prev) =>
+      prev
+        ? {
+            ...prev,
+            currentScreen: { x: e.clientX, y: e.clientY },
+            screenPoints:
+              prev.mode === 'pen'
+                ? [...prev.screenPoints, { x: e.clientX, y: e.clientY }]
+                : prev.screenPoints,
+          }
+        : null
+    );
+  };
+
+  const handleDrawPointerUp = () => {
+    if (!drawDraft) return;
+    const p1 = screenToFlowPosition(drawDraft.startScreen);
+    const p2 = screenToFlowPosition(drawDraft.currentScreen);
+
+    if (drawDraft.mode === 'pen') {
+      const flowPts = drawDraft.screenPoints.map((pt) => screenToFlowPosition(pt));
+      const xs = flowPts.map((p) => p.x);
+      const ys = flowPts.map((p) => p.y);
+      const minX = Math.min(...xs);
+      const minY = Math.min(...ys);
+      const maxX = Math.max(...xs);
+      const maxY = Math.max(...ys);
+      const w = Math.max(24, maxX - minX);
+      const h = Math.max(24, maxY - minY);
+      const normPts =
+        flowPts.length >= 2
+          ? flowPts.map((p) => ({
+              x: ((p.x - minX) / w) * 100,
+              y: ((p.y - minY) / h) * 100,
+            }))
+          : [{ x: 0, y: 50 }, { x: 100, y: 50 }];
+
+      const id = `vec-${crypto.randomUUID().slice(0, 8)}`;
+      const node: VectorCanvasNode = {
+        id,
+        type: 'vectorNode',
+        position: { x: Math.round(minX), y: Math.round(minY) },
+        zIndex: getNextLayerZIndex(nodesRef.current, false),
+        selected: false,
+        style: { width: Math.round(w), height: Math.round(h) },
+        data: {
+          title: '画笔路径',
+          shape: 'freehand',
+          fill: 'transparent',
+          stroke: '#5f56da',
+          strokeWidth: 4,
+          opacity: 1,
+          points: normPts,
+          locked: false,
+          uiTheme,
+          onChange: (nid, patch) => nodeDataPatchRef.current(nid, patch),
+          onAction: (nid, act) => commonLayerActionRef.current(nid, act),
+        },
+      };
+      setNodes((prev): CanvasNode[] => [...prev, node]);
+      setDrawDraft(null);
+      return;
+    }
+
+    const dx = Math.abs(p2.x - p1.x);
+    const dy = Math.abs(p2.y - p1.y);
+    const isClick = dx < 12 && dy < 12;
+
+    if (drawDraft.mode === 'artboard') {
+      const bounds = isClick
+        ? { x: p1.x - 400, y: p1.y - 300, width: 800, height: 600 }
+        : { x: Math.min(p1.x, p2.x), y: Math.min(p1.y, p2.y), width: Math.max(160, dx), height: Math.max(120, dy) };
+      createArtboardNode(bounds);
+      setDrawDraft(null);
+      return;
+    }
+
+    if (drawDraft.mode === 'arrow') {
+      const minX = isClick ? p1.x : Math.min(p1.x, p2.x);
+      const minY = isClick ? p1.y : Math.min(p1.y, p2.y);
+      const w = isClick ? 180 : Math.max(32, dx);
+      const h = isClick ? 60 : Math.max(32, dy);
+      const endPt = isClick ? { x: p1.x + 180, y: p1.y } : p2;
+      const startPt = p1;
+      const normPts = [
+        { x: ((startPt.x - minX) / w) * 100, y: ((startPt.y - minY) / h) * 100 },
+        { x: ((endPt.x - minX) / w) * 100, y: ((endPt.y - minY) / h) * 100 },
+      ];
+      const id = `vec-${crypto.randomUUID().slice(0, 8)}`;
+      const node: VectorCanvasNode = {
+        id,
+        type: 'vectorNode',
+        position: { x: Math.round(minX), y: Math.round(minY) },
+        zIndex: getNextLayerZIndex(nodesRef.current, false),
+        selected: true,
+        style: { width: Math.round(w), height: Math.round(h) },
+        data: {
+          title: '箭头连线',
+          shape: 'arrow',
+          fill: 'transparent',
+          stroke: '#5f56da',
+          strokeWidth: 4,
+          opacity: 1,
+          points: normPts,
+          arrowEnd: true,
+          locked: false,
+          uiTheme,
+          onChange: (nid, patch) => nodeDataPatchRef.current(nid, patch),
+          onAction: (nid, act) => commonLayerActionRef.current(nid, act),
+        },
+      };
+      setNodes((prev): CanvasNode[] => [...prev.map((n) => ({ ...n, selected: false })), node]);
+      setInteractionMode('select');
+      setDrawDraft(null);
+      return;
+    }
+
+    // rect or ellipse
+    const bounds = isClick
+      ? { x: p1.x - 90, y: p1.y - 60, width: 180, height: 120 }
+      : { x: Math.min(p1.x, p2.x), y: Math.min(p1.y, p2.y), width: Math.max(28, dx), height: Math.max(28, dy) };
+    const id = `vec-${crypto.randomUUID().slice(0, 8)}`;
+    const isEllipse = drawDraft.mode === 'ellipse';
+    const node: VectorCanvasNode = {
+      id,
+      type: 'vectorNode',
+      position: { x: Math.round(bounds.x), y: Math.round(bounds.y) },
+      zIndex: getNextLayerZIndex(nodesRef.current, false),
+      selected: true,
+      style: { width: Math.round(bounds.width), height: Math.round(bounds.height) },
+      data: {
+        title: isEllipse ? '圆形 / 椭圆' : '矩形矢量',
+        shape: isEllipse ? 'ellipse' : 'rect',
+        fill: 'rgba(95, 86, 218, 0.14)',
+        stroke: '#5f56da',
+        strokeWidth: 3,
+        cornerRadius: isEllipse ? 0 : 8,
+        opacity: 1,
+        locked: false,
+        uiTheme,
+        onChange: (nid, patch) => nodeDataPatchRef.current(nid, patch),
+        onAction: (nid, act) => commonLayerActionRef.current(nid, act),
+      },
+    };
+    setNodes((prev): CanvasNode[] => [...prev.map((n) => ({ ...n, selected: false })), node]);
+    setInteractionMode('select');
+    setDrawDraft(null);
   };
 
   // Global clipboard paste & Figma keyboard shortcuts when no full overlay is open
@@ -648,16 +1116,32 @@ const InfiniteCanvasWorkspace: React.FC = () => {
       if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
 
       const key = e.key.toLowerCase();
-      if (key === 'v' && !e.metaKey && !e.ctrlKey) {
+      if (key === 'escape') {
+        setCroppingNodeId(null);
+        setShowArtboardMenu(false);
+        setShowBgPopover(false);
         setInteractionMode('select');
-      } else if (key === 'h' && !e.metaKey && !e.ctrlKey) {
-        setInteractionMode('pan');
-      } else if ((e.metaKey || e.ctrlKey) && key === 'd') {
-        if (selectedNodes.length === 1) {
+        return;
+      }
+      if (e.metaKey || e.ctrlKey) {
+        if (key === 'd' && selectedNodes.length === 1) {
           e.preventDefault();
-          handleNodeAction(selectedNodes[0].id, 'duplicate');
+          handleDuplicateCommonNode(selectedNodes[0].id);
         }
-      } else if (e.key === 'Delete' || e.key === 'Backspace') {
+        return;
+      }
+      if (key === 'v') setInteractionMode('select');
+      else if (key === 'h') setInteractionMode('pan');
+      else if (key === 'f') setInteractionMode('artboard');
+      else if (key === 'r') setInteractionMode('rect');
+      else if (key === 'o') setInteractionMode('ellipse');
+      else if (key === 'l') setInteractionMode('arrow');
+      else if (key === 'p') setInteractionMode('pen');
+      else if (key === 't') setInteractionMode('text');
+      else if (key === 'c' && selectedImageNodes.length === 1) {
+        setInlinePanel(null);
+        setCroppingNodeId(selectedImageNodes[0].id);
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && !croppingNodeId) {
         if (selectedNodes.length > 0) {
           e.preventDefault();
           deleteNodesByIds(selectedNodes.map((n) => n.id));
@@ -671,7 +1155,15 @@ const InfiniteCanvasWorkspace: React.FC = () => {
       window.removeEventListener('paste', onPaste);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [fullOverlay, addFilesToCanvas, selectedNodes, handleNodeAction, deleteNodesByIds]);
+  }, [
+    fullOverlay,
+    addFilesToCanvas,
+    selectedNodes,
+    selectedImageNodes,
+    croppingNodeId,
+    handleDuplicateCommonNode,
+    deleteNodesByIds,
+  ]);
 
   const activeNodeForOverlay = useMemo(() => {
     if (!fullOverlay || !fullOverlay.nodeId) return null;
@@ -683,15 +1175,22 @@ const InfiniteCanvasWorkspace: React.FC = () => {
     : 'bg-[#ffffff]/95 border-[#e2e3ec] text-[#202132] shadow-[0_6px_24px_-12px_rgba(24,24,42,0.2)]';
   const mutedTextCls = isDark ? 'text-[#9aa0bc]' : 'text-[#676b82]';
 
+  const modeLabels: Partial<Record<CanvasInteractionMode, string>> = {
+    artboard: '画板绘制模式：拖拽创建画板，或从左侧选预设尺寸',
+    rect: '矩形绘制模式：在画布上拖拽画矩形',
+    ellipse: '圆形绘制模式：在画布上拖拽画椭圆/圆形',
+    arrow: '箭头绘制模式：拖拽拉出带箭头连线',
+    pen: '自由画笔模式：直接手绘涂鸦（可连续画多笔）',
+    text: '文字工具：点击画布任意位置添加文字',
+  };
+
   return (
     <div
       style={{ backgroundColor: effectiveCanvasBg }}
       className={`relative w-screen h-screen overflow-hidden transition-colors duration-200 ${
         isDark ? 'text-[#eef0ff]' : 'text-[#202132]'
       }`}
-      onDragOver={(e) => {
-        e.preventDefault();
-      }}
+      onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         e.preventDefault();
         if (fullOverlay) return;
@@ -708,7 +1207,11 @@ const InfiniteCanvasWorkspace: React.FC = () => {
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onMoveEnd={(_evt, vp) => setZoomPct(Math.round(vp.zoom * 100))}
-        onPaneClick={() => setShowBgPopover(false)}
+        onPaneClick={() => {
+          setShowBgPopover(false);
+          setShowArtboardMenu(false);
+          setCroppingNodeId(null);
+        }}
         panOnDrag={interactionMode === 'pan' ? true : [1, 2]}
         selectionOnDrag={interactionMode === 'select'}
         panOnScroll
@@ -719,12 +1222,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
         proOptions={{ hideAttribution: true }}
         deleteKeyCode={null}
       >
-        <Background
-          variant={BackgroundVariant.Dots}
-          gap={22}
-          size={1.35}
-          color={dotColor}
-        />
+        <Background variant={BackgroundVariant.Dots} gap={22} size={1.35} color={dotColor} />
 
         {showMinimap && nodes.length > 0 && (
           <MiniMap
@@ -734,7 +1232,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
             className={`!rounded-xl !shadow-md !mb-14 !mr-3 !border ${
               isDark ? '!bg-[#1b1d2b]/92 !border-[#31354e]' : '!bg-[#ffffff]/92 !border-[#e2e3ec]'
             }`}
-            nodeColor={() => '#635bdf'}
+            nodeColor={(n) => (n.type === 'artboardNode' ? '#94a3b8' : '#635bdf')}
             maskColor={isDark ? 'rgba(14, 16, 26, 0.72)' : 'rgba(240, 241, 250, 0.72)'}
           />
         )}
@@ -759,8 +1257,8 @@ const InfiniteCanvasWorkspace: React.FC = () => {
                 </div>
                 <p className={`text-[10px] ${mutedTextCls}`}>
                   {nodes.length === 0
-                    ? '拖入图片、Ctrl+V 粘贴或使用 AI 生图开始创作'
-                    : `共 ${nodes.length} 张素材 · 选中弹出悬浮栏 · 双击进 PS`}
+                    ? '画板 / 图层 / 裁切 / 矢量画图 · 拖入或粘贴图片即可编辑'
+                    : `共 ${nodes.length} 个图层 · 透明图无格子直显 · 选中即编辑`}
                 </p>
               </div>
             </div>
@@ -840,7 +1338,6 @@ const InfiniteCanvasWorkspace: React.FC = () => {
 
               <span className={`h-4 w-px mx-0.5 ${isDark ? 'bg-[#31354e]' : 'bg-[#e2e3ec]'}`} />
 
-              {/* Independent Canvas Background Color Picker */}
               <button
                 type="button"
                 aria-expanded={showBgPopover}
@@ -856,7 +1353,6 @@ const InfiniteCanvasWorkspace: React.FC = () => {
                 <span className="hidden md:inline">画布底色</span>
               </button>
 
-              {/* Light / Dark UI Theme Toggle */}
               <button
                 type="button"
                 onClick={handleToggleTheme}
@@ -871,7 +1367,6 @@ const InfiniteCanvasWorkspace: React.FC = () => {
                 <span className="hidden md:inline">{isDark ? '浅色' : '深色'}</span>
               </button>
 
-              {/* Canvas Background Color Popover */}
               {showBgPopover && (
                 <div
                   onPointerDown={(e) => e.stopPropagation()}
@@ -924,7 +1419,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
                       aria-label="自定义画布颜色"
                       value={normalizeHexColor(effectiveCanvasBg) ?? '#f5f6fb'}
                       onChange={(e) => handleSetCustomBg(e.target.value)}
-                      className="w-8 h-8 rounded-lg border border-[#e2e3ec] cursor-pointer p-0.5 bg-transparent shrink-0"
+                      className="w-8 h-8 rounded-lg border border-[#e2e3ec] cursor-pointer p-0 bg-transparent shrink-0"
                     />
                     <input
                       type="text"
@@ -946,189 +1441,267 @@ const InfiniteCanvasWorkspace: React.FC = () => {
 
         {/* Left Figma Tool Dock */}
         <Panel position="center-left" className="!ml-3">
-          <div
-            className={`flex flex-col gap-1.5 p-1.5 rounded-2xl backdrop-blur border ${chromeCardCls}`}
-          >
-            <button
-              type="button"
-              title="选择与框选工具 (V)"
-              aria-pressed={interactionMode === 'select'}
-              onClick={() => setInteractionMode('select')}
-              className="p-2.5 rounded-xl border border-transparent aria-pressed:bg-[#eeedff] aria-pressed:text-[#554cca] aria-pressed:border-[#d5d1ff] hover:bg-[#eeedff]/40"
+          <div className="relative flex items-start gap-2">
+            <div
+              className={`flex flex-col gap-1 p-1.5 rounded-2xl backdrop-blur border ${chromeCardCls}`}
             >
-              <MousePointer className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              title="抓手拖拽画布 (H)"
-              aria-pressed={interactionMode === 'pan'}
-              onClick={() => setInteractionMode('pan')}
-              className="p-2.5 rounded-xl border border-transparent aria-pressed:bg-[#eeedff] aria-pressed:text-[#554cca] aria-pressed:border-[#d5d1ff] hover:bg-[#eeedff]/40"
-            >
-              <Hand className="w-4 h-4" />
-            </button>
-            <div className={`h-px my-0.5 ${isDark ? 'bg-[#31354e]' : 'bg-[#e2e3ec]'}`} />
-            <label
-              title="添加图片到画布"
-              className="p-2.5 rounded-xl hover:bg-[#eeedff]/50 hover:text-[#554cca] flex items-center justify-center"
-            >
-              <ImagePlus className="w-4 h-4" />
-              <input
-                type="file"
-                accept="image/*"
-                multiple
-                className="hidden"
-                onChange={(e) => {
-                  if (e.target.files?.length) {
-                    void addFilesToCanvas(Array.from(e.target.files), { tag: '上传' });
-                  }
-                  e.currentTarget.value = '';
+              <button
+                type="button"
+                title="选择与框选 (V)"
+                aria-pressed={interactionMode === 'select'}
+                onClick={() => {
+                  setInteractionMode('select');
+                  setShowArtboardMenu(false);
                 }}
-              />
-            </label>
-            <button
-              type="button"
-              title="AI 文生图"
-              onClick={() =>
-                setInlinePanel((prev) =>
-                  prev?.kind === 'ai' && prev.mode === 'txt2img'
-                    ? null
-                    : { kind: 'ai', mode: 'txt2img', node: null }
-                )
-              }
-              className="p-2.5 rounded-xl hover:bg-[#eeedff]/50 hover:text-[#554cca]"
-            >
-              <Sparkles className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              title="打开 PS 专业编辑器"
-              onClick={() =>
-                setFullOverlay({ kind: 'ps', nodeId: null, nodeIds: [], files: [], token: Date.now() })
-              }
-              className="p-2.5 rounded-xl hover:bg-[#eeedff]/50 hover:text-[#554cca]"
-            >
-              <Palette className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              title="打开 3D 样机工作室"
-              onClick={handleOpenTopMockup}
-              className="p-2.5 rounded-xl hover:bg-[#eeedff]/50 hover:text-[#554cca]"
-            >
-              <Smartphone className="w-4 h-4" />
-            </button>
-            <div className={`h-px my-0.5 ${isDark ? 'bg-[#31354e]' : 'bg-[#e2e3ec]'}`} />
-            <button
-              type="button"
-              title="画布图层列表"
-              aria-pressed={showLayersDrawer}
-              onClick={() => setShowLayersDrawer((v) => !v)}
-              className="p-2.5 rounded-xl border border-transparent aria-pressed:bg-[#eeedff] aria-pressed:text-[#554cca] hover:bg-[#eeedff]/40"
-            >
-              <Layers className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              title="自动网格整理画布"
-              disabled={nodes.length === 0}
-              onClick={() => handleArrangeGrid(false)}
-              className="p-2.5 rounded-xl hover:bg-[#eeedff]/50 hover:text-[#554cca]"
-            >
-              <LayoutGrid className="w-4 h-4" />
-            </button>
+                className="p-2 rounded-xl border border-transparent aria-pressed:bg-[#eeedff] aria-pressed:text-[#554cca] hover:bg-[#eeedff]/40"
+              >
+                <MousePointer className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                title="抓手拖拽画布 (H)"
+                aria-pressed={interactionMode === 'pan'}
+                onClick={() => {
+                  setInteractionMode('pan');
+                  setShowArtboardMenu(false);
+                }}
+                className="p-2 rounded-xl border border-transparent aria-pressed:bg-[#eeedff] aria-pressed:text-[#554cca] hover:bg-[#eeedff]/40"
+              >
+                <Hand className="w-4 h-4" />
+              </button>
+
+              <div className={`h-px my-0.5 ${isDark ? 'bg-[#31354e]' : 'bg-[#e2e3ec]'}`} />
+
+              {/* Figma Frame / Artboard & Vector Drawing Tools */}
+              <button
+                type="button"
+                title="画板 / Frame (F)"
+                aria-pressed={interactionMode === 'artboard'}
+                onClick={() => {
+                  setInteractionMode('artboard');
+                  setShowArtboardMenu((v) => !v);
+                }}
+                className="p-2 rounded-xl border border-transparent aria-pressed:bg-[#eeedff] aria-pressed:text-[#554cca] hover:bg-[#eeedff]/40"
+              >
+                <Frame className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                title="矩形矢量 (R)"
+                aria-pressed={interactionMode === 'rect'}
+                onClick={() => {
+                  setInteractionMode('rect');
+                  setShowArtboardMenu(false);
+                }}
+                className="p-2 rounded-xl border border-transparent aria-pressed:bg-[#eeedff] aria-pressed:text-[#554cca] hover:bg-[#eeedff]/40"
+              >
+                <Square className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                title="圆形 / 椭圆矢量 (O)"
+                aria-pressed={interactionMode === 'ellipse'}
+                onClick={() => {
+                  setInteractionMode('ellipse');
+                  setShowArtboardMenu(false);
+                }}
+                className="p-2 rounded-xl border border-transparent aria-pressed:bg-[#eeedff] aria-pressed:text-[#554cca] hover:bg-[#eeedff]/40"
+              >
+                <Circle className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                title="箭头 / 直线 (L)"
+                aria-pressed={interactionMode === 'arrow'}
+                onClick={() => {
+                  setInteractionMode('arrow');
+                  setShowArtboardMenu(false);
+                }}
+                className="p-2 rounded-xl border border-transparent aria-pressed:bg-[#eeedff] aria-pressed:text-[#554cca] hover:bg-[#eeedff]/40"
+              >
+                <ArrowUpRight className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                title="自由矢量画笔 (P)"
+                aria-pressed={interactionMode === 'pen'}
+                onClick={() => {
+                  setInteractionMode('pen');
+                  setShowArtboardMenu(false);
+                }}
+                className="p-2 rounded-xl border border-transparent aria-pressed:bg-[#eeedff] aria-pressed:text-[#554cca] hover:bg-[#eeedff]/40"
+              >
+                <PenTool className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                title="文字图层 (T)"
+                aria-pressed={interactionMode === 'text'}
+                onClick={() => {
+                  setInteractionMode('text');
+                  setShowArtboardMenu(false);
+                }}
+                className="p-2 rounded-xl border border-transparent aria-pressed:bg-[#eeedff] aria-pressed:text-[#554cca] hover:bg-[#eeedff]/40"
+              >
+                <Type className="w-4 h-4" />
+              </button>
+
+              <div className={`h-px my-0.5 ${isDark ? 'bg-[#31354e]' : 'bg-[#e2e3ec]'}`} />
+
+              <label
+                title="添加图片到画布"
+                className="p-2 rounded-xl hover:bg-[#eeedff]/50 hover:text-[#554cca] flex items-center justify-center"
+              >
+                <ImagePlus className="w-4 h-4" />
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  className="hidden"
+                  onChange={(e) => {
+                    if (e.target.files?.length) {
+                      void addFilesToCanvas(Array.from(e.target.files), { tag: '上传' });
+                    }
+                    e.currentTarget.value = '';
+                  }}
+                />
+              </label>
+              <button
+                type="button"
+                title="图层管理器"
+                aria-pressed={showLayersDrawer}
+                onClick={() => setShowLayersDrawer((v) => !v)}
+                className="p-2 rounded-xl border border-transparent aria-pressed:bg-[#eeedff] aria-pressed:text-[#554cca] hover:bg-[#eeedff]/40"
+              >
+                <Layers className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                title="自动网格整理画布"
+                disabled={nodes.length === 0}
+                onClick={() => handleArrangeGrid(false)}
+                className="p-2 rounded-xl hover:bg-[#eeedff]/50 hover:text-[#554cca]"
+              >
+                <LayoutGrid className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Artboard Quick Presets Popover */}
+            {showArtboardMenu && (
+              <div
+                onPointerDown={(e) => e.stopPropagation()}
+                className={`w-48 p-2.5 rounded-2xl border backdrop-blur-md space-y-1.5 text-xs ${chromeCardCls}`}
+              >
+                <p className={`text-[11px] font-semibold px-1 ${mutedTextCls}`}>
+                  快捷插入画板（或直接拖拽绘制）
+                </p>
+                {ARTBOARD_PRESETS.map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => {
+                      const center = screenToFlowPosition({
+                        x: window.innerWidth * 0.5,
+                        y: window.innerHeight * 0.5,
+                      });
+                      createArtboardNode(
+                        {
+                          x: center.x - preset.width / 2,
+                          y: center.y - preset.height / 2,
+                          width: preset.width,
+                          height: preset.height,
+                        },
+                        preset.label
+                      );
+                    }}
+                    className={`w-full px-2.5 py-1.5 rounded-lg flex items-center justify-between text-left border transition ${
+                      isDark
+                        ? 'border-[#31354e] hover:bg-[#2a2e45]'
+                        : 'border-[#e2e3ec] hover:bg-[#eeedff]'
+                    }`}
+                  >
+                    <span>{preset.label}</span>
+                    <span className={`text-[10px] font-mono ${mutedTextCls}`}>
+                      {preset.width}×{preset.height}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </Panel>
 
-        {/* Left Layers Drawer */}
+        {/* Left Layers Inspector Drawer */}
         {showLayersDrawer && (
           <Panel position="top-left" className="!ml-16 !mt-20">
+            <CanvasLayersPanel
+              nodes={nodes}
+              uiTheme={uiTheme}
+              onSelect={(id) => {
+                const target = nodesRef.current.find((n) => n.id === id);
+                if (!target) return;
+                setNodes((prev) => prev.map((n) => ({ ...n, selected: n.id === id })));
+                const w = Number(target.style?.width ?? target.width ?? 300);
+                const h = Number(target.style?.height ?? target.height ?? 220);
+                void setCenter(target.position.x + w / 2, target.position.y + h / 2, {
+                  zoom: Math.max(0.75, getZoom()),
+                  duration: 300,
+                });
+              }}
+              onReorder={handleReorderLayer}
+              onToggleVisibility={(id) =>
+                setNodes((prev) =>
+                  prev.map((n) => (n.id === id ? { ...n, hidden: !n.hidden } : n))
+                )
+              }
+              onToggleLock={handleToggleLockById}
+              onRename={(id, title) => patchNodeData(id, { title })}
+              onDelete={(id) => deleteNodesByIds([id])}
+              onAddArtboard={() => {
+                const center = screenToFlowPosition({
+                  x: window.innerWidth * 0.5,
+                  y: window.innerHeight * 0.5,
+                });
+                createArtboardNode({
+                  x: center.x - 400,
+                  y: center.y - 300,
+                  width: 800,
+                  height: 600,
+                });
+              }}
+              onAddText={() => {
+                const center = screenToFlowPosition({
+                  x: window.innerWidth * 0.5,
+                  y: window.innerHeight * 0.5,
+                });
+                createTextNode({ x: center.x - 110, y: center.y - 32 });
+              }}
+              onClose={() => setShowLayersDrawer(false)}
+            />
+          </Panel>
+        )}
+
+        {/* Active Drawing Mode Hint Pill */}
+        {isDrawingMode && (
+          <Panel position="top-center" className="!mt-20">
             <div
-              className={`w-64 max-h-[65vh] flex flex-col backdrop-blur border rounded-2xl overflow-hidden ${chromeCardCls}`}
+              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-full border backdrop-blur text-xs font-medium ${chromeCardCls}`}
             >
-              <div
-                className={`px-3.5 py-2.5 border-b flex items-center justify-between text-xs font-semibold ${
-                  isDark ? 'border-[#31354e]' : 'border-[#e2e3ec]'
-                }`}
+              <span className="w-2 h-2 rounded-full bg-[#635bdf] animate-pulse" />
+              <span>{modeLabels[interactionMode]}</span>
+              <button
+                type="button"
+                onClick={() => setInteractionMode('select')}
+                className="px-2 py-0.5 rounded-md bg-[#eeedff] text-[#554cca] font-semibold"
               >
-                <span>画布素材 ({nodes.length})</span>
-                <button
-                  type="button"
-                  onClick={() => setShowLayersDrawer(false)}
-                  className={`text-[11px] ${mutedTextCls}`}
-                >
-                  收起
-                </button>
-              </div>
-              {nodes.length === 0 ? (
-                <p className={`p-4 text-[11px] text-center ${mutedTextCls}`}>暂无画布图片</p>
-              ) : (
-                <div className="p-2 space-y-1.5 overflow-y-auto">
-                  {nodes.map((node) => (
-                    <div
-                      key={node.id}
-                      onClick={() => {
-                        setNodes((prev) =>
-                          prev.map((n) => ({ ...n, selected: n.id === node.id }))
-                        );
-                        const w = Number(node.style?.width ?? 300);
-                        const h = Number(node.style?.height ?? 220);
-                        void setCenter(node.position.x + w / 2, node.position.y + h / 2, {
-                          zoom: Math.max(0.85, getZoom()),
-                          duration: 300,
-                        });
-                      }}
-                      className={`flex items-center gap-2 p-1.5 rounded-xl cursor-pointer border text-xs transition ${
-                        node.selected
-                          ? isDark
-                            ? 'bg-[#2b2954] border-[#5f56da]'
-                            : 'bg-[#eeedff] border-[#cbc6ff]'
-                          : isDark
-                            ? 'bg-[#222536] border-transparent hover:border-[#3c4160]'
-                            : 'bg-[#fafafe] border-transparent hover:border-[#e2e3ec]'
-                      }`}
-                    >
-                      <img
-                        src={node.data.url}
-                        alt={node.data.title}
-                        className="w-9 h-9 rounded-lg object-cover bg-checkerboard border border-[#e2e3ec] shrink-0"
-                      />
-                      <div className="flex-1 min-w-0">
-                        <p className="font-medium truncate text-[11px]">{node.data.title}</p>
-                        <p className={`text-[10px] ${mutedTextCls}`}>
-                          {node.data.sourceTag} · {node.data.naturalWidth}×{node.data.naturalHeight}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleNodeAction(node.id, 'toggle-lock');
-                        }}
-                        className={`p-1 ${mutedTextCls}`}
-                      >
-                        {node.data.locked ? <Lock className="w-3 h-3 text-amber-500" /> : <Unlock className="w-3 h-3" />}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          deleteNodesByIds([node.id]);
-                        }}
-                        className={`p-1 hover:text-rose-500 ${mutedTextCls}`}
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
+                完成 (Esc)
+              </button>
             </div>
           </Panel>
         )}
 
         {/* Multi-Selection Batch Bar */}
-        {selectedNodes.length >= 2 && (
+        {!isDrawingMode && selectedImageNodes.length >= 2 && (
           <Panel position="top-center" className="!mt-20">
             <div
               className={`flex flex-wrap items-center gap-1.5 px-3 py-2 rounded-2xl backdrop-blur border text-xs ${chromeCardCls}`}
@@ -1138,7 +1711,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
                   isDark ? 'bg-[#2b2954] text-[#c7c2ff]' : 'bg-[#eeedff] text-[#554cca]'
                 }`}
               >
-                已选 {selectedNodes.length} 张
+                已选 {selectedImageNodes.length} 张图
               </span>
               <button
                 type="button"
@@ -1146,8 +1719,8 @@ const InfiniteCanvasWorkspace: React.FC = () => {
                   setFullOverlay({
                     kind: 'ps',
                     nodeId: null,
-                    nodeIds: selectedNodes.map((n) => n.id),
-                    files: selectedNodes.map((n) => n.data.file),
+                    nodeIds: selectedImageNodes.map((n) => n.id),
+                    files: selectedImageNodes.map((n) => n.data.file),
                     token: Date.now(),
                   })
                 }
@@ -1159,7 +1732,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
               <button
                 type="button"
                 onClick={() =>
-                  setInlinePanel({ kind: 'collage', nodes: selectedNodes.map(toInlineTarget) })
+                  setInlinePanel({ kind: 'collage', nodes: selectedImageNodes.map(toInlineTarget) })
                 }
                 className="studio-option flex items-center gap-1"
               >
@@ -1169,7 +1742,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
               <button
                 type="button"
                 onClick={() =>
-                  setInlinePanel({ kind: 'compress', nodes: selectedNodes.map(toInlineTarget) })
+                  setInlinePanel({ kind: 'compress', nodes: selectedImageNodes.map(toInlineTarget) })
                 }
                 className="studio-option flex items-center gap-1"
               >
@@ -1195,7 +1768,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
           </Panel>
         )}
 
-        {/* Non-Blocking Inline Floating Tool Panel (Right Side of Canvas) */}
+        {/* Non-Blocking Inline Floating Tool Panel */}
         {inlinePanel && (
           <Panel position="top-right" className="!mt-20 !mr-3">
             <CanvasInlineToolPanel
@@ -1273,8 +1846,74 @@ const InfiniteCanvasWorkspace: React.FC = () => {
         </Panel>
       </ReactFlow>
 
+      {/* Transparent Drawing Capture Overlay (stays below React Flow z-30 panels!) */}
+      {isDrawingMode && (
+        <div
+          onPointerDown={handleDrawPointerDown}
+          onPointerMove={handleDrawPointerMove}
+          onPointerUp={handleDrawPointerUp}
+          onPointerCancel={() => setDrawDraft(null)}
+          className="absolute inset-0 z-20 cursor-crosshair touch-none"
+        >
+          {drawDraft && (
+            <svg className="w-full h-full pointer-events-none">
+              {drawDraft.mode === 'pen' && drawDraft.screenPoints.length >= 2 && (
+                <path
+                  d={drawDraft.screenPoints
+                    .map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x} ${pt.y}`)
+                    .join(' ')}
+                  fill="none"
+                  stroke="#5f56da"
+                  strokeWidth={4}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              )}
+              {(drawDraft.mode === 'rect' || drawDraft.mode === 'artboard') && (
+                <rect
+                  x={Math.min(drawDraft.startScreen.x, drawDraft.currentScreen.x)}
+                  y={Math.min(drawDraft.startScreen.y, drawDraft.currentScreen.y)}
+                  width={Math.abs(drawDraft.currentScreen.x - drawDraft.startScreen.x)}
+                  height={Math.abs(drawDraft.currentScreen.y - drawDraft.startScreen.y)}
+                  fill={
+                    drawDraft.mode === 'artboard'
+                      ? 'rgba(255,255,255,0.45)'
+                      : 'rgba(95, 86, 218, 0.14)'
+                  }
+                  stroke="#5f56da"
+                  strokeWidth={2}
+                  strokeDasharray={drawDraft.mode === 'artboard' ? '6 4' : undefined}
+                />
+              )}
+              {drawDraft.mode === 'ellipse' && (
+                <ellipse
+                  cx={(drawDraft.startScreen.x + drawDraft.currentScreen.x) / 2}
+                  cy={(drawDraft.startScreen.y + drawDraft.currentScreen.y) / 2}
+                  rx={Math.abs(drawDraft.currentScreen.x - drawDraft.startScreen.x) / 2}
+                  ry={Math.abs(drawDraft.currentScreen.y - drawDraft.startScreen.y) / 2}
+                  fill="rgba(95, 86, 218, 0.14)"
+                  stroke="#5f56da"
+                  strokeWidth={2}
+                />
+              )}
+              {drawDraft.mode === 'arrow' && (
+                <line
+                  x1={drawDraft.startScreen.x}
+                  y1={drawDraft.startScreen.y}
+                  x2={drawDraft.currentScreen.x}
+                  y2={drawDraft.currentScreen.y}
+                  stroke="#5f56da"
+                  strokeWidth={3}
+                  strokeDasharray="6 4"
+                />
+              )}
+            </svg>
+          )}
+        </div>
+      )}
+
       {/* Empty Canvas Onboarding Card */}
-      {nodes.length === 0 && !inlinePanel && !fullOverlay && (
+      {nodes.length === 0 && !inlinePanel && !fullOverlay && !isDrawingMode && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-4">
           <div
             className={`pointer-events-auto max-w-lg w-full backdrop-blur border rounded-3xl p-6 sm:p-8 text-center space-y-5 ${chromeCardCls}`}
@@ -1291,7 +1930,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
                 Figma 式无限视觉工坊
               </h1>
               <p className={`text-xs sm:text-sm leading-relaxed ${mutedTextCls}`}>
-                单击图片弹出悬浮工具栏（抠图、高清修复、压缩、快捷编辑、AI 衍生），无需跳转弹窗；需要深度合成或展示时，随时进入全屏 PS 编辑器与 3D 样机。
+                支持画板、图层管理、画布直接裁切、矢量图形/画笔与文字；透明图片直接呈现在画布上，选中即可用悬浮工具栏快速抠图、修复或压缩。
               </p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -1313,11 +1952,22 @@ const InfiniteCanvasWorkspace: React.FC = () => {
               </label>
               <button
                 type="button"
-                onClick={() => setInlinePanel({ kind: 'ai', mode: 'txt2img', node: null })}
+                onClick={() => {
+                  const center = screenToFlowPosition({
+                    x: window.innerWidth * 0.5,
+                    y: window.innerHeight * 0.5,
+                  });
+                  createArtboardNode({
+                    x: center.x - 400,
+                    y: center.y - 300,
+                    width: 800,
+                    height: 600,
+                  });
+                }}
                 className="studio-option py-2.5 px-3 rounded-xl font-semibold text-[#5952ce] flex items-center justify-center gap-1.5"
               >
-                <Sparkles className="w-4 h-4" />
-                AI 生成画布图
+                <Frame className="w-4 h-4" />
+                新建画板
               </button>
               <button
                 type="button"
@@ -1332,7 +1982,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
               </button>
             </div>
             <p className={`text-[11px] ${mutedTextCls}`}>
-              支持拖放文件到画布 · 支持 <kbd className="px-1.5 py-0.5 rounded border border-current/20">Ctrl+V</kbd> 粘贴 · 右上角可切换深浅主题与画布底色
+              快捷键：<kbd className="px-1 rounded border border-current/20">F</kbd> 画板 · <kbd className="px-1 rounded border border-current/20">R/O/L/P/T</kbd> 矢量/画笔/文字 · <kbd className="px-1 rounded border border-current/20">C</kbd> 裁切
             </p>
           </div>
         </div>
@@ -1345,11 +1995,11 @@ const InfiniteCanvasWorkspace: React.FC = () => {
         </div>
       )}
 
-      {/* 3D Mockup Studio Modal (One of the two dedicated full studios) */}
+      {/* 3D Mockup Studio Modal */}
       <StudioModal
         open={fullOverlay?.kind === 'mockup'}
         title="3D 样机展示与宣传片"
-        subtitle="将画布图片贴合到 iPhone / Android / iPad / Watch 样机，生成渲染图放回画布"
+        subtitle="将画布图片或画板内容贴合到 iPhone / Android / iPad / Watch 样机，生成渲染图放回画布"
         onClose={() => setFullOverlay(null)}
       >
         {fullOverlay?.kind === 'mockup' && (
@@ -1363,7 +2013,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
         )}
       </StudioModal>
 
-      {/* Fullscreen PS Editor Page (The second dedicated full studio) */}
+      {/* Fullscreen PS Editor Page */}
       {fullOverlay?.kind === 'ps' && (
         <Suspense
           fallback={

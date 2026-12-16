@@ -11,6 +11,8 @@ export type CanvasSourceTag =
   | '压缩转换'
   | '快捷精修'
   | '多图拼接'
+  | '画板导出'
+  | '裁切'
   | '示例';
 
 export type CanvasActionKind =
@@ -20,15 +22,46 @@ export type CanvasActionKind =
   | 'mockup'
   | 'compress'
   | 'quick'
+  | 'crop'
   | 'ai-img2img'
   | 'duplicate'
   | 'download'
   | 'toggle-lock'
   | 'delete';
 
+export type ArtboardActionKind =
+  | 'export-png'
+  | 'flatten-to-canvas'
+  | 'send-to-mockup'
+  | 'duplicate'
+  | 'toggle-lock'
+  | 'delete';
+
+export type CommonLayerActionKind =
+  | 'duplicate'
+  | 'toggle-lock'
+  | 'delete'
+  | 'bring-front'
+  | 'send-back';
+
 export type CanvasApplyMode = 'new' | 'replace';
 
-export type CanvasInteractionMode = 'select' | 'pan';
+export type CanvasInteractionMode =
+  | 'select'
+  | 'pan'
+  | 'artboard'
+  | 'rect'
+  | 'ellipse'
+  | 'arrow'
+  | 'pen'
+  | 'text';
+
+export interface NormalizedCropRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
 
 export interface CanvasApplyPayload {
   file: File;
@@ -54,5 +87,50 @@ export interface CanvasImageNodeData extends Record<string, unknown> {
   createdAt: number;
   uiTheme?: CanvasUiTheme;
   activeInlineTool?: InlineToolKind | null;
+  isCropping?: boolean;
   onAction?: (nodeId: string, action: CanvasActionKind) => void;
+  onCropConfirm?: (nodeId: string, rect: NormalizedCropRect) => void;
+  onCropCancel?: () => void;
+}
+
+export interface CanvasArtboardNodeData extends Record<string, unknown> {
+  title: string;
+  backgroundColor: string;
+  cornerRadius: number;
+  locked?: boolean;
+  uiTheme?: CanvasUiTheme;
+  onChange?: (nodeId: string, patch: Partial<CanvasArtboardNodeData>) => void;
+  onAction?: (nodeId: string, action: ArtboardActionKind) => void;
+}
+
+export type VectorShapeKind = 'rect' | 'ellipse' | 'arrow' | 'line' | 'freehand';
+
+export interface CanvasVectorNodeData extends Record<string, unknown> {
+  title: string;
+  shape: VectorShapeKind;
+  fill: string;
+  stroke: string;
+  strokeWidth: number;
+  cornerRadius?: number;
+  opacity: number;
+  points?: Array<{ x: number; y: number }>;
+  arrowEnd?: boolean;
+  locked?: boolean;
+  uiTheme?: CanvasUiTheme;
+  onChange?: (nodeId: string, patch: Partial<CanvasVectorNodeData>) => void;
+  onAction?: (nodeId: string, action: CommonLayerActionKind) => void;
+}
+
+export interface CanvasTextNodeData extends Record<string, unknown> {
+  title: string;
+  text: string;
+  fontSize: number;
+  fontWeight: 'normal' | 'bold';
+  color: string;
+  backgroundColor: string;
+  align: 'left' | 'center' | 'right';
+  locked?: boolean;
+  uiTheme?: CanvasUiTheme;
+  onChange?: (nodeId: string, patch: Partial<CanvasTextNodeData>) => void;
+  onAction?: (nodeId: string, action: CommonLayerActionKind) => void;
 }
