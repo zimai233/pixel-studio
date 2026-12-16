@@ -1204,6 +1204,13 @@ const InfiniteCanvasWorkspace: React.FC = () => {
         nodes={nodes}
         edges={showEdges ? edges : []}
         nodeTypes={nodeTypes}
+        className={uiTheme}
+        style={
+          {
+            backgroundColor: effectiveCanvasBg,
+            '--xy-background-color': effectiveCanvasBg,
+          } as React.CSSProperties
+        }
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onMoveEnd={(_evt, vp) => setZoomPct(Math.round(vp.zoom * 100))}
@@ -1222,7 +1229,13 @@ const InfiniteCanvasWorkspace: React.FC = () => {
         proOptions={{ hideAttribution: true }}
         deleteKeyCode={null}
       >
-        <Background variant={BackgroundVariant.Dots} gap={22} size={1.35} color={dotColor} />
+        <Background
+          variant={BackgroundVariant.Dots}
+          gap={22}
+          size={1.35}
+          color={dotColor}
+          bgColor={effectiveCanvasBg}
+        />
 
         {showMinimap && nodes.length > 0 && (
           <MiniMap
