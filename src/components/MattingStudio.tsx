@@ -35,6 +35,8 @@ import type {
 import { solidMatte } from '../utils/solidMatte';
 import { applyMaskBoolean, buildRefinedRGBA } from '../utils/maskAlgorithms';
 
+import type { CanvasApplyMode, CanvasApplyPayload } from '../types/canvas';
+
 const BG_PRESETS = [
   { id: 'checker', label: '透明', color: 'transparent' },
   { id: 'white', label: '纯白', color: '#ffffff' },
@@ -66,6 +68,8 @@ function drawCutout(ctx: CanvasRenderingContext2D, cut: HTMLCanvasElement, setti
 export interface MattingStudioProps {
   active: boolean;
   externalFile?: { file: File; token: number } | null;
+  canReplaceCanvasNode?: boolean;
+  onApplyToCanvas?: (payload: CanvasApplyPayload) => void;
   onSendToEditor?: (file: File) => void;
   onSendToRestore: (file: File) => void;
   onSendToMockup?: (file: File) => void;
@@ -75,6 +79,8 @@ export interface MattingStudioProps {
 export const MattingStudio: React.FC<MattingStudioProps> = ({
   active,
   externalFile,
+  canReplaceCanvasNode,
+  onApplyToCanvas,
   onSendToEditor,
   onSendToRestore,
   onSendToMockup,
@@ -676,6 +682,14 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
     else onSendToCompress?.(file);
   };
 
+  const handleApplyCanvas = async (mode: CanvasApplyMode) => {
+    if (!onApplyToCanvas) return;
+    const blob = await buildExportBlob();
+    if (!blob) return;
+    const file = new File([blob], `cutout-${Date.now()}.png`, { type: 'image/png' });
+    onApplyToCanvas({ file, mode, tag: 'AI 抠图', title: '抠图结果' });
+  };
+
   const addBatchFiles = (files: FileList | File[]) => {
     const imgs = Array.from(files).filter((f) => f.type.startsWith('image/'));
     if (imgs.length === 0) return;
@@ -931,6 +945,26 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
                 <FileDown className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">去压缩</span>
               </button>
+            )}
+            {onApplyToCanvas && (
+              <>
+                <button
+                  onClick={() => void handleApplyCanvas('new')}
+                  disabled={!imgSize}
+                  className="btn-tactile-primary px-3 py-1.5 rounded-lg disabled:opacity-35 text-xs font-semibold"
+                >
+                  放回画布
+                </button>
+                {canReplaceCanvasNode && (
+                  <button
+                    onClick={() => void handleApplyCanvas('replace')}
+                    disabled={!imgSize}
+                    className="studio-option disabled:opacity-40 text-[#5952ce] font-medium"
+                  >
+                    替换原图
+                  </button>
+                )}
+              </>
             )}
             <button
               onClick={handleExportPng}

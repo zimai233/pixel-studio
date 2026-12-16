@@ -5,6 +5,7 @@ import JSZip from 'jszip';
 import { Archive, Download, FileImage, Play, Trash2, Upload } from 'lucide-react';
 import { codecClient } from '../services/codecClient';
 import type { CompressFormat, CompressTaskItem } from '../types/studio';
+import type { CanvasApplyPayload } from '../types/canvas';
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -48,9 +49,15 @@ async function decodeFileToRGBA(
 
 export interface CompressAndConvertProps {
   externalFile?: { file: File; token: number } | null;
+  externalFiles?: { files: File[]; token: number } | null;
+  onApplyToCanvas?: (payload: CanvasApplyPayload) => void;
 }
 
-export const CompressAndConvert: React.FC<CompressAndConvertProps> = ({ externalFile }) => {
+export const CompressAndConvert: React.FC<CompressAndConvertProps> = ({
+  externalFile,
+  externalFiles,
+  onApplyToCanvas,
+}) => {
   const [items, setItems] = useState<CompressTaskItem[]>([]);
   const [targetFormat, setTargetFormat] = useState<CompressFormat>('webp');
   const [quality, setQuality] = useState<number>(80);
@@ -96,12 +103,20 @@ export const CompressAndConvert: React.FC<CompressAndConvertProps> = ({ external
   }, []);
 
   const token = useRef<number | null>(null);
+  const batchToken = useRef<number | null>(null);
   useEffect(() => {
     if (externalFile?.file && token.current !== externalFile.token) {
       token.current = externalFile.token;
       addFiles([externalFile.file]);
     }
   }, [externalFile, addFiles]);
+
+  useEffect(() => {
+    if (externalFiles?.files?.length && batchToken.current !== externalFiles.token) {
+      batchToken.current = externalFiles.token;
+      addFiles(externalFiles.files);
+    }
+  }, [externalFiles, addFiles]);
 
   const encode = useCallback(async (item: CompressTaskItem, cancelled: () => boolean) => {
     let update: Partial<CompressTaskItem>;
@@ -386,14 +401,35 @@ export const CompressAndConvert: React.FC<CompressAndConvertProps> = ({ external
                       <span className="text-xs text-[#5952ce] animate-pulse">处理中...</span>
                     )}
                     {item.status === 'done' && item.compressedUrl && (
-                      <a
-                        href={item.compressedUrl}
-                        download={outName}
-                        className="px-3 py-1.5 rounded-lg bg-[#ffffff] hover:bg-[#eeedff] border border-[#e2e3ec] text-xs text-[#202132] flex items-center gap-1 transition"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        下载
-                      </a>
+                      <>
+                        {onApplyToCanvas && item.compressedBlob && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const file = new File([item.compressedBlob!], outName, {
+                                type: item.compressedBlob!.type || `image/${targetFormat}`,
+                              });
+                              onApplyToCanvas({
+                                file,
+                                mode: 'new',
+                                tag: '压缩转换',
+                                title: outName,
+                              });
+                            }}
+                            className="px-2.5 py-1.5 rounded-lg bg-[#eeedff] hover:bg-[#e1dfff] text-xs font-medium text-[#554cca] transition"
+                          >
+                            放回画布
+                          </button>
+                        )}
+                        <a
+                          href={item.compressedUrl}
+                          download={outName}
+                          className="px-3 py-1.5 rounded-lg bg-[#ffffff] hover:bg-[#eeedff] border border-[#e2e3ec] text-xs text-[#202132] flex items-center gap-1 transition"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          下载
+                        </a>
+                      </>
                     )}
                     <button
                       disabled={isRunning} aria-label="移除图片" onClick={() => setItems((prev) => prev.filter((x) => x.id !== item.id))}

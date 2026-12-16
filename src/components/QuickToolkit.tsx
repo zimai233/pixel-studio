@@ -20,10 +20,17 @@ import {
   Upload,
 } from 'lucide-react';
 import type { PsEditorIncoming, PsEditorLoadMode } from '../utils/psEditorBridge';
+import type { CanvasApplyMode, CanvasApplyPayload } from '../types/canvas';
 
 export interface QuickToolkitProps {
   active?: boolean;
+  initialTab?: ToolTab;
+  modalMode?: boolean;
   externalFile?: PsEditorIncoming | null;
+  externalSingleFile?: { file: File; token: number } | null;
+  externalCollageFiles?: { files: File[]; token: number } | null;
+  canReplaceCanvasNode?: boolean;
+  onApplyToCanvas?: (payload: CanvasApplyPayload) => void;
   onSendToMatting?: (file: File) => void;
   onSendToRestore: (file: File) => void;
   onSendToMockup?: (file: File) => void;
@@ -113,31 +120,41 @@ async function buildIcoFromPngs(
 
 export const QuickToolkit: React.FC<QuickToolkitProps> = ({
   active = true,
+  initialTab,
+  modalMode = false,
   externalFile,
+  externalSingleFile,
+  externalCollageFiles,
+  canReplaceCanvasNode,
+  onApplyToCanvas,
   onSendToMatting,
   onSendToRestore,
   onSendToMockup,
   onSendToCompress,
 }) => {
-  const [toolTab, setToolTab] = useState<ToolTab>('ps');
-  const [psMounted, setPsMounted] = useState<boolean>(true);
+  const [toolTab, setToolTab] = useState<ToolTab>(
+    initialTab ?? (modalMode ? 'single' : 'ps')
+  );
+  const [psMounted, setPsMounted] = useState<boolean>(() => !modalMode && (initialTab ?? 'ps') === 'ps');
   const [localPsIncoming, setLocalPsIncoming] = useState<PsEditorIncoming | null>(null);
   const lastExternalTokenRef = useRef<number>(0);
+  const lastSingleTokenRef = useRef<number>(0);
+  const lastCollageTokenRef = useRef<number>(0);
 
   useEffect(() => {
-    if (externalFile && externalFile.token !== lastExternalTokenRef.current) {
+    if (!modalMode && externalFile && externalFile.token !== lastExternalTokenRef.current) {
       lastExternalTokenRef.current = externalFile.token;
       setLocalPsIncoming(externalFile);
       setPsMounted(true);
       setToolTab('ps');
     }
-  }, [externalFile]);
+  }, [externalFile, modalMode]);
 
   useEffect(() => {
-    if (toolTab === 'ps' && !psMounted) {
+    if (!modalMode && toolTab === 'ps' && !psMounted) {
       setPsMounted(true);
     }
-  }, [toolTab, psMounted]);
+  }, [toolTab, psMounted, modalMode]);
 
   // --- Single Image Editor State ---
   const [imgEl, setImgEl] = useState<HTMLImageElement | null>(null);
@@ -447,6 +464,41 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
       });
   };
 
+  useEffect(() => {
+    if (externalSingleFile && externalSingleFile.token !== lastSingleTokenRef.current) {
+      lastSingleTokenRef.current = externalSingleFile.token;
+      setToolTab('single');
+      loadFile(externalSingleFile.file);
+    }
+  }, [externalSingleFile]);
+
+  useEffect(() => {
+    if (externalCollageFiles?.files?.length && externalCollageFiles.token !== lastCollageTokenRef.current) {
+      lastCollageTokenRef.current = externalCollageFiles.token;
+      setToolTab('collage');
+      addCollageFiles(externalCollageFiles.files);
+    }
+  }, [externalCollageFiles]);
+
+  const handleApplyToCanvas = (mode: CanvasApplyMode) => {
+    if (!onApplyToCanvas) return;
+    const canvas = getActiveCanvas();
+    if (!canvas) return;
+    canvas.toBlob((blob) => {
+      if (!blob) return;
+      const isCollage = toolTab === 'collage';
+      const file = new File([blob], `${isCollage ? 'collage' : 'edited'}-${Date.now()}.png`, {
+        type: 'image/png',
+      });
+      onApplyToCanvas({
+        file,
+        mode,
+        tag: isCollage ? '多图拼接' : '快捷精修',
+        title: isCollage ? '多图拼接' : '快捷精修',
+      });
+    }, 'image/png');
+  };
+
   const handleExportIconBundle = async () => {
     if (!iconImg || iconBuilding) return;
     setIconBuilding(true);
@@ -502,12 +554,20 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
     }
   };
 
-  const toolTabs = [
-    { id: 'ps', label: 'PS 专业编辑' },
-    { id: 'single', label: '快捷精修' },
-    { id: 'collage', label: '多图拼接' },
-    { id: 'icons', label: '图标生成' },
-  ] as const;
+  const toolTabs = (
+    modalMode
+      ? [
+          { id: 'single', label: '快捷精修' },
+          { id: 'collage', label: '多图拼接' },
+          { id: 'icons', label: '图标生成' },
+        ]
+      : [
+          { id: 'ps', label: 'PS 专业编辑' },
+          { id: 'single', label: '快捷精修' },
+          { id: 'collage', label: '多图拼接' },
+          { id: 'icons', label: '图标生成' },
+        ]
+  ) as ReadonlyArray<{ id: ToolTab; label: string }>;
 
   const renderModeBar = () => (
     <div className="inline-flex flex-wrap items-center gap-1 bg-[#ffffff] p-1 rounded-xl border border-[#e2e3ec] shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
@@ -899,15 +959,39 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
         {toolTab !== 'icons' && (
           <>
             <div className="grid grid-cols-2 gap-2 mt-auto">
-              <button
-                type="button"
-                disabled={toolTab === 'single' ? !imgEl : !collageImgs.length}
-                onClick={() => handleSendTo('ps', 'replace')}
-                className="studio-option col-span-2 disabled:opacity-40 flex items-center justify-center gap-1.5 font-medium text-[#5952ce] hover:bg-[#eeedff]"
-              >
-                <Layers className="w-3.5 h-3.5" />
-                发送到 PS 精修
-              </button>
+              {onApplyToCanvas && (
+                <>
+                  <button
+                    type="button"
+                    disabled={toolTab === 'single' ? !imgEl : !collageImgs.length}
+                    onClick={() => handleApplyToCanvas('new')}
+                    className="btn-tactile-primary col-span-2 py-2.5 px-3 rounded-xl text-xs font-semibold disabled:opacity-40"
+                  >
+                    放回画布（新图）
+                  </button>
+                  {canReplaceCanvasNode && toolTab === 'single' && (
+                    <button
+                      type="button"
+                      disabled={!imgEl}
+                      onClick={() => handleApplyToCanvas('replace')}
+                      className="studio-option col-span-2 disabled:opacity-40 font-medium text-[#5952ce]"
+                    >
+                      替换画布原图
+                    </button>
+                  )}
+                </>
+              )}
+              {!modalMode && (
+                <button
+                  type="button"
+                  disabled={toolTab === 'single' ? !imgEl : !collageImgs.length}
+                  onClick={() => handleSendTo('ps', 'replace')}
+                  className="studio-option col-span-2 disabled:opacity-40 flex items-center justify-center gap-1.5 font-medium text-[#5952ce] hover:bg-[#eeedff]"
+                >
+                  <Layers className="w-3.5 h-3.5" />
+                  发送到 PS 精修
+                </button>
+              )}
               <button
                 className="studio-option col-span-2 disabled:opacity-40"
                 disabled={toolTab === 'single' ? !imgEl : !collageImgs.length}

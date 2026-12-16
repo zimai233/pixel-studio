@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
+  Check,
   Download,
   FilePlus2,
   FileUp,
@@ -25,10 +27,15 @@ import {
   type PsEditorLoadMode,
   type PsEditorTheme,
 } from '../utils/psEditorBridge';
+import type { CanvasApplyMode, CanvasApplyPayload } from '../types/canvas';
 
 export interface PsEditorStudioProps {
   active?: boolean;
   externalFile?: PsEditorIncoming | null;
+  externalFiles?: { files: File[]; token: number } | null;
+  canReplaceCanvasNode?: boolean;
+  onApplyToCanvas?: (payload: CanvasApplyPayload) => void;
+  onClose?: () => void;
   onSendToMatting?: (file: File) => void;
   onSendToRestore?: (file: File) => void;
   onSendToMockup?: (file: File) => void;
@@ -38,6 +45,10 @@ export interface PsEditorStudioProps {
 export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
   active = true,
   externalFile,
+  externalFiles,
+  canReplaceCanvasNode,
+  onApplyToCanvas,
+  onClose,
   onSendToMatting,
   onSendToRestore,
   onSendToMockup,
@@ -45,7 +56,9 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
 }) => {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const lastHandledTokenRef = useRef<number>(0);
+  const lastBatchTokenRef = useRef<number>(0);
   const pendingIncomingRef = useRef<PsEditorIncoming | null>(null);
+  const pendingBatchRef = useRef<{ files: File[]; token: number } | null>(null);
   const statusTimerRef = useRef<number | null>(null);
 
   const [ready, setReady] = useState(false);
@@ -102,6 +115,36 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
     [showStatus]
   );
 
+  const applyIncomingBatch = useCallback(
+    async (batch: { files: File[]; token: number }) => {
+      const bridge = getPsEditorBridge(iframeRef.current);
+      if (!bridge) {
+        pendingBatchRef.current = batch;
+        return;
+      }
+      if (batch.token === lastBatchTokenRef.current || batch.files.length === 0) return;
+      lastBatchTokenRef.current = batch.token;
+      pendingBatchRef.current = null;
+      setBusy(true);
+      try {
+        for (let i = 0; i < batch.files.length; i++) {
+          await bridge.loadImageFile(batch.files[i], i === 0 ? 'replace' : 'layer');
+        }
+        setCanvasInfo(bridge.getInfo());
+        showStatus(
+          batch.files.length > 1
+            ? `已载入 ${batch.files.length} 个图像图层`
+            : '已载入画布图像'
+        );
+      } catch (err) {
+        showStatus(err instanceof Error ? err.message : '载入图层失败');
+      } finally {
+        setBusy(false);
+      }
+    },
+    [showStatus]
+  );
+
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       const iframeWin = iframeRef.current?.contentWindow;
@@ -112,6 +155,8 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
         setCanvasInfo(event.data.info);
         if (pendingIncomingRef.current) {
           void applyIncoming(pendingIncomingRef.current);
+        } else if (pendingBatchRef.current) {
+          void applyIncomingBatch(pendingBatchRef.current);
         }
       } else if (isPsEditorStateMessage(event.data)) {
         setCanvasInfo(event.data.info);
@@ -120,7 +165,7 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
 
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [applyIncoming]);
+  }, [applyIncoming, applyIncomingBatch]);
 
   useEffect(() => {
     if (!externalFile) return;
@@ -131,6 +176,16 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
     }
     void applyIncoming(externalFile);
   }, [externalFile, ready, applyIncoming]);
+
+  useEffect(() => {
+    if (!externalFiles || externalFiles.files.length === 0) return;
+    if (externalFiles.token === lastBatchTokenRef.current) return;
+    if (!ready) {
+      pendingBatchRef.current = externalFiles;
+      return;
+    }
+    void applyIncomingBatch(externalFiles);
+  }, [externalFiles, ready, applyIncomingBatch]);
 
   useEffect(() => {
     if (!fullscreen) return;
@@ -213,10 +268,26 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
     }
   };
 
+  const handleApplyToCanvas = async (mode: CanvasApplyMode) => {
+    if (!onApplyToCanvas) return;
+    const bridge = getPsEditorBridge(iframeRef.current);
+    if (!bridge || busy) return;
+    setBusy(true);
+    try {
+      const blob = await bridge.exportPngBlob();
+      const file = new File([blob], buildExportFileName('ps-edited', 'png'), { type: 'image/png' });
+      onApplyToCanvas({ file, mode, tag: 'PS 精修', title: 'PS 精修结果' });
+    } catch (err) {
+      showStatus(err instanceof Error ? err.message : '保存回画布失败');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div
       className={
-        fullscreen
+        fullscreen || onClose
           ? 'fixed inset-0 z-50 bg-[#fafafe] flex flex-col p-2.5 gap-2'
           : 'flex flex-col bg-[#ffffff] border border-[#e2e3ec] rounded-xl shadow-[0_1px_3px_rgba(0,0,0,0.06)] overflow-hidden'
       }
@@ -224,6 +295,16 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
       {/* Top Integrated Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-[#e2e3ec] bg-[#ffffff] rounded-t-xl">
         <div className="flex flex-wrap items-center gap-1.5">
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="studio-option flex items-center gap-1 font-medium text-[#202132] hover:bg-[#eeedff]"
+            >
+              <ArrowLeft className="w-3.5 h-3.5 text-[#5952ce]" />
+              <span>返回画布</span>
+            </button>
+          )}
           <label className="studio-option flex items-center gap-1.5 font-medium text-[#202132] hover:bg-[#eeedff]">
             <FileUp className="w-3.5 h-3.5 text-[#5952ce]" />
             <span>打开图片</span>
@@ -277,6 +358,29 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
+          {onApplyToCanvas && (
+            <>
+              <button
+                type="button"
+                disabled={!ready || busy}
+                onClick={() => void handleApplyToCanvas('new')}
+                className="btn-tactile-primary px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1"
+              >
+                <Check className="w-3.5 h-3.5" />
+                放回画布
+              </button>
+              {canReplaceCanvasNode && (
+                <button
+                  type="button"
+                  disabled={!ready || busy}
+                  onClick={() => void handleApplyToCanvas('replace')}
+                  className="studio-option text-[#5952ce] font-medium hover:bg-[#eeedff]"
+                >
+                  覆盖原图
+                </button>
+              )}
+            </>
+          )}
           {onSendToMatting && (
             <button
               type="button"
@@ -362,26 +466,28 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
             <span className="hidden md:inline">{theme === 'light' ? '深色' : '浅色'}</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => setFullscreen((v) => !v)}
-            title={fullscreen ? '退出全屏 (Esc)' : '全屏精修'}
-            className="studio-option flex items-center gap-1 hover:bg-[#eeedff]"
-          >
-            {fullscreen ? (
-              <Minimize2 className="w-3.5 h-3.5 text-[#5952ce]" />
-            ) : (
-              <Maximize2 className="w-3.5 h-3.5 text-[#5952ce]" />
-            )}
-            <span className="hidden md:inline">{fullscreen ? '退出' : '全屏'}</span>
-          </button>
+          {!onClose && (
+            <button
+              type="button"
+              onClick={() => setFullscreen((v) => !v)}
+              title={fullscreen ? '退出全屏 (Esc)' : '全屏精修'}
+              className="studio-option flex items-center gap-1 hover:bg-[#eeedff]"
+            >
+              {fullscreen ? (
+                <Minimize2 className="w-3.5 h-3.5 text-[#5952ce]" />
+              ) : (
+                <Maximize2 className="w-3.5 h-3.5 text-[#5952ce]" />
+              )}
+              <span className="hidden md:inline">{fullscreen ? '退出' : '全屏'}</span>
+            </button>
+          )}
         </div>
       </div>
 
       {/* Isolated miniPaint PS Engine Container */}
       <div
         className={
-          fullscreen
+          fullscreen || onClose
             ? 'relative flex-1 min-h-0 rounded-b-xl overflow-hidden border border-[#e2e3ec] bg-[#fafafe]'
             : 'relative w-full h-[calc(100vh-185px)] min-h-[640px] bg-[#fafafe]'
         }

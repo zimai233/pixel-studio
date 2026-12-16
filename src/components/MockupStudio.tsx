@@ -31,6 +31,7 @@ import {
   type NormalizedRect,
   type SnapGuides,
 } from '../utils/mockupMath';
+import type { CanvasApplyPayload } from '../types/canvas';
 
 const FRAME_COLORS = [
   { id: 'titanium', label: '原色钛', hex: '#aba398' },
@@ -182,9 +183,10 @@ function useScreenState(spec: DeviceSpec, invalidate: React.RefObject<() => void
 export interface MockupStudioProps {
   active?: boolean;
   externalFile?: { file: File; token: number } | null;
+  onApplyToCanvas?: (payload: CanvasApplyPayload) => void;
 }
 
-export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active = true }) => {
+export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active = true, onApplyToCanvas }) => {
   const [deviceId, setDeviceId] = useState<DeviceId>(() => requestedDevice() ?? 'iphone-16-pro');
   const [bandColor, setBandColor] = useState<string>(BANDS[0][1]);
   const [activePose, setActivePose] = useState<string>('tilt-right');
@@ -688,6 +690,24 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
     }, 'image/png');
   };
 
+  const handleSendToCanvas = () => {
+    if (!onApplyToCanvas) return;
+    const snap = renderCurrentSnapshot(exportScale);
+    if (!snap) return;
+    snap.canvas.toBlob((blob) => {
+      if (!blob) return;
+      const file = new File([blob], `mockup-${deviceId}-${exportScale}x-${Date.now()}.png`, {
+        type: 'image/png',
+      });
+      onApplyToCanvas({
+        file,
+        mode: 'new',
+        tag: '3D 样机',
+        title: `${activeSpec.name} 样机`,
+      });
+    }, 'image/png');
+  };
+
   const canvasBgStyle =
     bgId === 'transparent'
       ? undefined
@@ -758,6 +778,14 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
                 </button>
               ))}
             </div>
+            {onApplyToCanvas && (
+              <button
+                onClick={handleSendToCanvas}
+                className="btn-tactile-primary px-3 py-1.5 rounded-lg text-xs font-semibold"
+              >
+                放回画布
+              </button>
+            )}
             <button
               onClick={handleExport}
               className="btn-tactile-dark px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5"

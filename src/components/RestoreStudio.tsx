@@ -2,16 +2,27 @@ import { StartPanel } from './StartPanel';
 import { useEffect, useRef, useState } from 'react';
 import { Download, ImagePlus, Sparkles } from 'lucide-react';
 import { ImageCompare } from './ImageCompare';
+import type { CanvasApplyPayload } from '../types/canvas';
 
 interface Props {
   externalFile: File | null;
   active: boolean;
+  canReplaceCanvasNode?: boolean;
+  onApplyToCanvas?: (payload: CanvasApplyPayload) => void;
   onSendToEditor?: (file: File) => void;
   onSendToCompress: (file: File) => void;
   onSendToMockup: (file: File) => void;
 }
 
-export function RestoreStudio({ externalFile, active, onSendToEditor, onSendToCompress, onSendToMockup }: Props) {
+export function RestoreStudio({
+  externalFile,
+  active,
+  canReplaceCanvasNode,
+  onApplyToCanvas,
+  onSendToEditor,
+  onSendToCompress,
+  onSendToMockup,
+}: Props) {
   const [file, setFile] = useState<File | null>(externalFile);
   const [source, setSource] = useState<{ url: string; width: number; height: number }>();
   const [result, setResult] = useState<{url: string; file: File}>();
@@ -130,6 +141,18 @@ export function RestoreStudio({ externalFile, active, onSendToEditor, onSendToCo
         {busy ? '修复中 ' + progress + '% · 取消' : '开始修复'}
       </button>
       {result && <div className="grid grid-cols-2 gap-2">
+        {onApplyToCanvas && <>
+          <button className="btn-tactile-primary rounded-xl py-2.5 text-sm font-medium"
+            onClick={()=>onApplyToCanvas({ file: result.file, mode: 'new', tag: '高清修复', title: '高清修复' })}>
+            放回画布（新图）
+          </button>
+          {canReplaceCanvasNode ? (
+            <button className="studio-option rounded-xl py-2.5 text-xs font-medium text-[#5952ce]"
+              onClick={()=>onApplyToCanvas({ file: result.file, mode: 'replace', tag: '高清修复', title: '高清修复' })}>
+              替换画布原图
+            </button>
+          ) : <div />}
+        </>}
         <a className="btn-tactile-dark rounded-xl py-3 text-sm col-span-2 flex items-center justify-center gap-2"
           href={result.url} download={result.file.name}><Download size={16}/>下载高清 PNG</a>
         <button className="studio-option" onClick={()=>onSendToCompress(result.file)}>发送到压缩</button>
