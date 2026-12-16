@@ -82,8 +82,8 @@ export function buildDuo(frame: T.MeshStandardMaterial, dark: T.Material,
     const group = side < 0 ? left : right;
     const x = side * (half + 0.014) / 2;
     part(group, leaf(half - 0.014, h, r, d - 0.014, side), frame, x, 0, -gap - d / 2);
-    part(group, leaf(half - 0.047, h - 0.034, r - 0.017, 0.018, side), glass, x, 0, -gap - 0.009);
-    part(group, leaf(half - 0.049, h - 0.044, r - 0.022, 0.016, side),
+    part(group, leaf(half - 0.076, h - 0.076, r - 0.038, 0.018, side), glass, x, 0, -gap - 0.009);
+    part(group, leaf(half - 0.072, h - 0.068, r - 0.034, 0.016, side),
       side < 0 ? glass : ceramic, x, 0, rear + 0.008);
     for (const y of [-1.227, 1.227]) {
       part(group, new T.BoxGeometry(0.018, 0.025, d - 0.029), hinge, side * (half - 0.008), y, -gap - d / 2);

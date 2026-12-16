@@ -19,6 +19,7 @@
     "@upscalerjs/default-model": "^1.0.0",
     "jszip": "^3.10.1",
     "lucide-react": "^0.475.0",
+    "mediabunny": "^1.66.8",
     "onnxruntime-web": "^1.21.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

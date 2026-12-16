@@ -45,6 +45,12 @@ export function requestedDevice(): DeviceId | undefined {
 
 export function displaySize(s: DeviceSpec) {
   const aspect = s.visiblePx.w / s.visiblePx.h;
+  // Nominal active area from Apple's pixel density and 0.03 scene units per mm.
+  if (s.id === 'iphone-duo') {
+    const mm = 25.4 / (s === DUO_COVER ? 460 : 430);
+    const width = s.visiblePx.w * mm * 0.03;
+    return { width, height: width / aspect, radius: s.cornerRadius - (s.width-width)/2, aspect };
+  }
   const width = Math.min(s.width - 2 * s.bezel, (s.height - 2 * s.bezel) * aspect);
   return { width, height: width / aspect, radius: s.cornerRadius - s.bezel, aspect };
 }

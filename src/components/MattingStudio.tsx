@@ -764,17 +764,17 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-full">
       {/* Main Canvas Card */}
-      <div className="lg:col-span-8 xl:col-span-9 flex flex-col bg-[#efebe6] border border-[#e2dacf] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.06)] overflow-hidden">
+      <div className="lg:col-span-8 xl:col-span-9 flex flex-col bg-[#101826] border border-[#26364e] rounded-xl shadow-[0_1px_3px_rgba(0,0,0,0.06)] overflow-hidden">
         {/* Top Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-[#e2dacf] bg-[#efebe6]">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-[#26364e] bg-[#101826]">
           <div className="flex flex-wrap items-center gap-2.5 text-xs">
-            <div className="flex items-center gap-0.5 bg-[#f3f0ec] p-0.5 rounded-lg border border-[#e2dacf]">
+            <div className="flex items-center gap-0.5 bg-[#162237] p-0.5 rounded-lg border border-[#26364e]">
               <button
                 onClick={() => setMattingTab('single')}
                 className={`px-2.5 py-1 rounded-md text-xs font-medium transition ${
                   mattingTab === 'single'
-                    ? 'bg-[#645034] text-[#f3f0ec]'
-                    : 'text-[#545454] hover:text-[#181614]'
+                    ? 'bg-[#275ddd] text-[#f1f6ff]'
+                    : 'text-[#c4cee0] hover:text-[#f1f6ff]'
                 }`}
               >
                 单张精修
@@ -783,8 +783,8 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
                 onClick={() => {setMattingTab('batch'); setMode('auto');}}
                 className={`px-2.5 py-1 rounded-md text-xs font-medium flex items-center gap-1 transition ${
                   mattingTab === 'batch'
-                    ? 'bg-[#645034] text-[#f3f0ec]'
-                    : 'text-[#545454] hover:text-[#181614]'
+                    ? 'bg-[#275ddd] text-[#f1f6ff]'
+                    : 'text-[#c4cee0] hover:text-[#f1f6ff]'
                 }`}
               >
                 <Layers className="w-3 h-3" />
@@ -792,8 +792,8 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
               </button>
             </div>
             {mattingTab === 'single' ? (
-              <label className="cursor-pointer px-3 py-1.5 rounded-lg bg-[#f3f0ec] hover:bg-[#e9e3db] border border-[#e2dacf] text-[#181614] font-medium flex items-center gap-1.5 transition">
-                <Upload className="w-3.5 h-3.5 text-[#645034]" />
+              <label className="cursor-pointer px-3 py-1.5 rounded-lg bg-[#162237] hover:bg-[#1e3151] border border-[#26364e] text-[#f1f6ff] font-medium flex items-center gap-1.5 transition">
+                <Upload className="w-3.5 h-3.5 text-[#8fbbff]" />
                 <span>换图</span>
                 <input
                   type="file"
@@ -806,8 +806,8 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
                 />
               </label>
             ) : (
-              <label className="cursor-pointer px-3 py-1.5 rounded-lg bg-[#f3f0ec] hover:bg-[#e9e3db] border border-[#e2dacf] text-[#181614] font-medium flex items-center gap-1.5 transition">
-                <Upload className="w-3.5 h-3.5 text-[#645034]" />
+              <label className="cursor-pointer px-3 py-1.5 rounded-lg bg-[#162237] hover:bg-[#1e3151] border border-[#26364e] text-[#f1f6ff] font-medium flex items-center gap-1.5 transition">
+                <Upload className="w-3.5 h-3.5 text-[#8fbbff]" />
                 <span>添加多张图片</span>
                 <input
                   type="file"
@@ -823,19 +823,19 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
             {mattingTab === 'single' && imgSize && (
               <>
                 {progress.status === 'loading' || progress.status === 'running' ? (
-                  <span className="px-2.5 py-1 rounded-full bg-[#fa5414]/12 text-[#c12d0b] font-medium animate-pulse">
+                  <span className="px-2.5 py-1 rounded-full bg-[#275ddd]/12 text-[#8fbbff] font-medium animate-pulse">
                     {progress.message} {typeof progress.progress === 'number' ? `${progress.progress}%` : ''}
                   </span>
                 ) : progress.status === 'error' ? (
-                  <span className="px-2.5 py-1 rounded-full bg-rose-500/15 text-rose-700 font-medium truncate max-w-[240px]">
+                  <span className="px-2.5 py-1 rounded-full bg-rose-500/15 text-rose-300 font-medium truncate max-w-[240px]">
                     {progress.message}
                   </span>
                 ) : hasMatted ? (
-                  <span className="px-2.5 py-1 rounded-full bg-emerald-700/10 text-emerald-800 border border-emerald-700/20 font-medium">
+                  <span className="px-2.5 py-1 rounded-full bg-emerald-700/10 text-emerald-300 border border-emerald-700/20 font-medium">
                     ✓ 已抠图{matteDurationMs !== null ? ` (${(matteDurationMs / 1000).toFixed(1)}s)` : ''}
                   </span>
                 ) : (
-                  <span className="px-2.5 py-1 rounded-full bg-[#e9e3db] text-[#645034] border border-[#e2dacf] font-medium">
+                  <span className="px-2.5 py-1 rounded-full bg-[#1e3151] text-[#8fbbff] border border-[#26364e] font-medium">
                     未抠图（原图）
                   </span>
                 )}
@@ -848,7 +848,7 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
               onClick={handleUndo}
               disabled={!canUndo}
               title="撤销上一步 (Ctrl+Z)"
-              className="px-2.5 py-1.5 rounded-lg border border-[#e2dacf] bg-[#f3f0ec] text-xs text-[#545454] hover:bg-[#e9e3db] hover:text-[#181614] disabled:opacity-35 flex items-center gap-1 transition"
+              className="px-2.5 py-1.5 rounded-lg border border-[#26364e] bg-[#162237] text-xs text-[#c4cee0] hover:bg-[#1e3151] hover:text-[#f1f6ff] disabled:opacity-35 flex items-center gap-1 transition"
             >
               <Undo2 className="w-3.5 h-3.5" />
               撤销
@@ -857,7 +857,7 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
               onClick={handleRedo}
               disabled={!canRedo}
               title="重做 (Ctrl+Shift+Z)"
-              className="p-1.5 rounded-lg border border-[#e2dacf] bg-[#f3f0ec] text-[#545454] hover:bg-[#e9e3db] hover:text-[#181614] disabled:opacity-35 transition"
+              className="p-1.5 rounded-lg border border-[#26364e] bg-[#162237] text-[#c4cee0] hover:bg-[#1e3151] hover:text-[#f1f6ff] disabled:opacity-35 transition"
             >
               <Redo2 className="w-4 h-4" />
             </button>
@@ -866,8 +866,8 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
               disabled={!imgSize}
               className={`px-2.5 py-1.5 rounded-lg text-xs border flex items-center gap-1.5 transition ${
                 splitCompare
-                  ? 'bg-[#645034] border-[#645034] text-[#f3f0ec]'
-                  : 'border-[#e2dacf] bg-[#f3f0ec] text-[#545454] hover:bg-[#e9e3db]'
+                  ? 'bg-[#275ddd] border-[#497dea] text-[#f1f6ff]'
+                  : 'border-[#26364e] bg-[#162237] text-[#c4cee0] hover:bg-[#1e3151]'
               }`}
             >
               <SplitSquareHorizontal className="w-3.5 h-3.5" />
@@ -879,7 +879,7 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
                 onClick={() => void handleSendTo('mockup')}
                 disabled={!imgSize}
                 title="直接发送到 3D 样机"
-                className="px-2.5 py-1.5 rounded-lg border border-[#e2dacf] bg-[#f3f0ec] hover:bg-[#e9e3db] disabled:opacity-35 text-xs text-[#645034] font-medium flex items-center gap-1 transition"
+                className="px-2.5 py-1.5 rounded-lg border border-[#26364e] bg-[#162237] hover:bg-[#1e3151] disabled:opacity-35 text-xs text-[#8fbbff] font-medium flex items-center gap-1 transition"
               >
                 <Smartphone className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">发到样机</span>
@@ -890,7 +890,7 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
                 onClick={() => void handleSendTo('compress')}
                 disabled={!imgSize}
                 title="直接发送到压缩/转换"
-                className="px-2.5 py-1.5 rounded-lg border border-[#e2dacf] bg-[#f3f0ec] hover:bg-[#e9e3db] disabled:opacity-35 text-xs text-[#645034] font-medium flex items-center gap-1 transition"
+                className="px-2.5 py-1.5 rounded-lg border border-[#26364e] bg-[#162237] hover:bg-[#1e3151] disabled:opacity-35 text-xs text-[#8fbbff] font-medium flex items-center gap-1 transition"
               >
                 <FileDown className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">去压缩</span>
@@ -908,9 +908,9 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
         </div>
 
         {(progress.status === 'loading' || progress.status === 'running') && (
-          <div className="h-1 w-full bg-[#e2dacf]">
+          <div className="h-1 w-full bg-[#1e3151]">
             <div
-              className="h-full bg-[#fa5414] transition-all duration-200"
+              className="h-full bg-[#275ddd] transition-all duration-200"
               style={{ width: `${progress.progress ?? 100}%` }}
             />
           </div>
@@ -919,15 +919,15 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
         {/* Inner Media Frame */}
         {mattingTab === 'batch' ? (
           <div
-            className="flex-1 p-4 bg-[#f3f0ec]/45 overflow-y-auto min-h-[500px] flex flex-col gap-3"
+            className="flex-1 p-4 bg-[#162237]/45 overflow-y-auto min-h-[500px] flex flex-col gap-3"
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
               e.preventDefault();
               if (e.dataTransfer.files?.length) addBatchFiles(e.dataTransfer.files);
             }}
           >
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#e2dacf]">
-              <span className="text-xs text-[#545454]">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#26364e]">
+              <span className="text-xs text-[#c4cee0]">
                 已添加 {batchItems.length} 张 · 已完成{' '}
                 {batchItems.filter((i) => i.status === 'done').length} 张
               </span>
@@ -942,7 +942,7 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
                       setBatchItems([]);
                     }}
                     disabled={batchRunning}
-                    className="px-2.5 py-1.5 rounded-lg border border-[#e2dacf] bg-[#f3f0ec] hover:bg-[#e9e3db] disabled:opacity-40 text-xs text-[#545454]"
+                    className="px-2.5 py-1.5 rounded-lg border border-[#26364e] bg-[#162237] hover:bg-[#1e3151] disabled:opacity-40 text-xs text-[#c4cee0]"
                   >
                     清空队列
                   </button>
@@ -950,7 +950,7 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
                 <button
                   onClick={() => void runBatchMatting()}
                   disabled={batchRunning || progress.status === 'loading' || progress.status === 'running' || batchItems.every((i) => i.status === 'done') || batchItems.length === 0}
-                  className="px-3 py-1.5 rounded-lg bg-[#fa5414] hover:bg-[#e24910] disabled:opacity-40 text-xs font-semibold text-white flex items-center gap-1.5 transition"
+                  className="px-3 py-1.5 rounded-lg bg-[#275ddd] hover:bg-[#275ddd] disabled:opacity-40 text-xs font-semibold text-white flex items-center gap-1.5 transition"
                 >
                   <Play className="w-3.5 h-3.5" />
                   {batchRunning ? '批量抠图中...' : '开始批量抠图'}
@@ -967,10 +967,10 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
             </div>
 
             {batchItems.length === 0 ? (
-              <label className="flex-1 cursor-pointer flex flex-col items-center justify-center p-12 border border-dashed border-[#c9bfb2] hover:border-[#645034] rounded-xl bg-[#efebe6]/90 transition text-center">
-                <Upload className="w-9 h-9 text-[#645034] mb-3" />
-                <p className="text-sm font-medium text-[#181614]">拖入或点击选择多张图片进行批量自动抠图</p>
-                <p className="text-xs text-[#92897d] mt-1">支持 PNG / JPG / WebP，本地 WebGPU 自动队列处理</p>
+              <label className="flex-1 cursor-pointer flex flex-col items-center justify-center p-12 border border-dashed border-[#26364e] hover:border-[#497dea] rounded-xl bg-[#101826]/90 transition text-center">
+                <Upload className="w-9 h-9 text-[#8fbbff] mb-3" />
+                <p className="text-sm font-medium text-[#f1f6ff]">拖入或点击选择多张图片进行批量自动抠图</p>
+                <p className="text-xs text-[#95a7c2] mt-1">支持 PNG / JPG / WebP，本地 WebGPU 自动队列处理</p>
                 <input
                   type="file"
                   accept="image/*"
@@ -986,7 +986,7 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
                 {batchItems.map((item) => (
                   <div
                     key={item.id}
-                    className="rounded-xl border border-[#e2dacf] bg-[#f3f0ec] overflow-hidden flex flex-col"
+                    className="rounded-xl border border-[#26364e] bg-[#162237] overflow-hidden flex flex-col"
                   >
                     <div className="h-44 bg-checkerboard relative flex items-center justify-center p-2">
                       <img
@@ -999,10 +999,10 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
                           item.status === 'done'
                             ? 'bg-emerald-700 text-white'
                             : item.status === 'running'
-                              ? 'bg-[#fa5414] text-white animate-pulse'
+                              ? 'bg-[#275ddd] text-white animate-pulse'
                               : item.status === 'error'
                                 ? 'bg-rose-600 text-white'
-                                : 'bg-[#181614]/70 text-white'
+                                : 'bg-[#275ddd]/70 text-white'
                         }`}
                       >
                         {item.status === 'done'
@@ -1014,14 +1014,14 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
                               : '待处理'}
                       </span>
                     </div>
-                    <div className="px-3 py-2 flex items-center justify-between gap-2 text-xs border-t border-[#e2dacf]">
-                      <span className="truncate text-[#181614] font-medium">{item.file.name}</span>
+                    <div className="px-3 py-2 flex items-center justify-between gap-2 text-xs border-t border-[#26364e]">
+                      <span className="truncate text-[#f1f6ff] font-medium">{item.file.name}</span>
                       <div className="flex items-center gap-1 shrink-0">
                         {item.resultUrl && (
                           <a
                             href={item.resultUrl}
                             download={`${item.file.name.replace(/\.[^.]+$/, '')}-cutout.png`}
-                            className="p-1 rounded hover:bg-[#e9e3db] text-[#645034]"
+                            className="p-1 rounded hover:bg-[#1e3151] text-[#8fbbff]"
                             title="下载单张"
                           >
                             <Download className="w-3.5 h-3.5" />
@@ -1034,7 +1034,7 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
                             setBatchItems((prev) => prev.filter((p) => p.id !== item.id));
                           }}
                           disabled={batchRunning}
-                          className="p-1 rounded hover:bg-[#e9e3db] text-[#92897d] hover:text-rose-600 disabled:opacity-40"
+                          className="p-1 rounded hover:bg-[#1e3151] text-[#95a7c2] hover:text-rose-600 disabled:opacity-40"
                           title="移除"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -1057,9 +1057,9 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
           }}
         >
           {!imgSize ? (
-            <label className="cursor-pointer flex flex-col items-center justify-center p-12 border border-dashed border-[#c9bfb2] hover:border-[#645034] rounded-xl bg-[#efebe6]/90 transition text-center shadow-2xs">
-              <Upload className="w-9 h-9 text-[#645034] mb-3" />
-              <p className="text-sm font-medium text-[#181614]">拖入图片、点击上传或 Ctrl+V 粘贴</p>
+            <label className="cursor-pointer flex flex-col items-center justify-center p-12 border border-dashed border-[#26364e] hover:border-[#497dea] rounded-xl bg-[#101826]/90 transition text-center shadow-sm">
+              <Upload className="w-9 h-9 text-[#8fbbff] mb-3" />
+              <p className="text-sm font-medium text-[#f1f6ff]">拖入图片、点击上传或 Ctrl+V 粘贴</p>
               <input
                 type="file"
                 accept="image/*"
@@ -1091,7 +1091,7 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
                   transform: `translate(${viewPan.x}px, ${viewPan.y}px) scale(${viewZoom})`,
                   transformOrigin: 'center center', touchAction: mode === 'auto' ? 'auto' : 'none',
                 }}
-                className={`max-w-full max-h-[72vh] object-contain shadow-[0_8px_30px_rgba(24,22,20,0.12)] rounded-lg border border-[#e2dacf] ${
+                className={`max-w-full max-h-[72vh] object-contain shadow-[0_8px_30px_rgba(24,22,20,0.12)] rounded-lg border border-[#26364e] ${
                   spacePressed
                     ? 'cursor-grab active:cursor-grabbing'
                     : mode !== 'auto'
@@ -1105,23 +1105,23 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
                     setViewZoom(1);
                     setViewPan({ x: 0, y: 0 });
                   }}
-                  className="mt-2 px-2.5 py-1 rounded-full bg-[#efebe6]/90 border border-[#e2dacf] text-[11px] text-[#545454] hover:text-[#181614] shadow-xs"
+                  className="mt-2 px-2.5 py-1 rounded-full bg-[#101826]/90 border border-[#26364e] text-[11px] text-[#c4cee0] hover:text-[#f1f6ff] shadow-xs"
                 >
                   缩放 {Math.round(viewZoom * 100)}% · 点击重置 (Cmd+0)
                 </button>
               )}
               {splitCompare && (
-                <div className="mt-3 w-64 flex items-center gap-2 bg-[#efebe6]/95 px-3 py-1.5 rounded-full border border-[#e2dacf] shadow-xs">
-                  <span className="text-[10px] text-[#545454]">原图</span>
+                <div className="mt-3 w-64 flex items-center gap-2 bg-[#101826]/95 px-3 py-1.5 rounded-full border border-[#26364e] shadow-xs">
+                  <span className="text-[10px] text-[#c4cee0]">原图</span>
                   <input
                     type="range"
                     min={0}
                     max={100}
                     value={splitPos}
                     onChange={(e) => setSplitPos(Number(e.target.value))}
-                    className="flex-1 accent-[#fa5414]"
+                    className="flex-1 accent-[#568bff]"
                   />
-                  <span className="text-[10px] text-[#545454]">抠图</span>
+                  <span className="text-[10px] text-[#c4cee0]">抠图</span>
                 </div>
               )}
             </div>
@@ -1131,40 +1131,40 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
       </div>
 
       {/* Right Rail Control Panel */}
-      <div className="lg:col-span-4 xl:col-span-3 flex flex-col gap-4 bg-[#efebe6] border border-[#e2dacf] rounded-2xl p-4 shadow-[0_1px_3px_rgba(0,0,0,0.06)] overflow-y-auto">
+      <div className="lg:col-span-4 xl:col-span-3 flex flex-col gap-4 bg-[#101826] border border-[#26364e] rounded-xl p-4 shadow-[0_1px_3px_rgba(0,0,0,0.06)] overflow-y-auto">
         {/* Mode Switcher */}
-        <div className="grid grid-cols-3 gap-1 bg-[#f3f0ec] p-1 rounded-xl border border-[#e2dacf]">
+        <div className="grid grid-cols-3 gap-1 bg-[#162237] p-1 rounded-xl border border-[#26364e]">
           <button
             onClick={() => setMode('auto')}
             className={`py-2 rounded-lg text-xs font-medium flex flex-col items-center gap-1 transition ${
               mode === 'auto'
-                ? 'bg-[#efebe6] text-[#181614] border border-[#e2dacf] shadow-2xs'
-                : 'text-[#92897d] hover:text-[#545454]'
+                ? 'bg-[#101826] text-[#f1f6ff] border border-[#26364e] shadow-sm'
+                : 'text-[#95a7c2] hover:text-[#c4cee0]'
             }`}
           >
-            <Sparkles className="w-3.5 h-3.5 text-[#fa5414]" />
+            <Sparkles className="w-3.5 h-3.5 text-[#8fbbff]" />
             智能抠图
           </button>
           <button
             onClick={() => setMode('sam')}
             className={`py-2 rounded-lg text-xs font-medium flex flex-col items-center gap-1 transition ${
               mode === 'sam'
-                ? 'bg-[#efebe6] text-[#181614] border border-[#e2dacf] shadow-2xs'
-                : 'text-[#92897d] hover:text-[#545454]'
+                ? 'bg-[#101826] text-[#f1f6ff] border border-[#26364e] shadow-sm'
+                : 'text-[#95a7c2] hover:text-[#c4cee0]'
             }`}
           >
-            <MousePointerClick className="w-3.5 h-3.5 text-[#645034]" />
+            <MousePointerClick className="w-3.5 h-3.5 text-[#8fbbff]" />
             主体选区
           </button>
           <button
             onClick={() => setMode('brush')}
             className={`py-2 rounded-lg text-xs font-medium flex flex-col items-center gap-1 transition ${
               mode === 'brush'
-                ? 'bg-[#efebe6] text-[#181614] border border-[#e2dacf] shadow-2xs'
-                : 'text-[#92897d] hover:text-[#545454]'
+                ? 'bg-[#101826] text-[#f1f6ff] border border-[#26364e] shadow-sm'
+                : 'text-[#95a7c2] hover:text-[#c4cee0]'
             }`}
           >
-            <Brush className="w-3.5 h-3.5 text-[#645034]" />
+            <Brush className="w-3.5 h-3.5 text-[#8fbbff]" />
             画笔微调
           </button>
         </div>
@@ -1177,13 +1177,13 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
               <button className="studio-option" disabled={batchRunning} aria-pressed={engine==='solid'} onClick={()=>setEngine('solid')}>纯色去底</button>
             </div>
             {engine === 'solid' ? (
-              <label className="block text-xs text-[#645034]">背景容差 · {tolerance}
+              <label className="block text-xs text-[#8fbbff]">背景容差 · {tolerance}
                 <input type="range" min={1} max={130} value={tolerance} disabled={batchRunning}
-                  onChange={e=>setTolerance(+e.target.value)} className="accent-[#645034] w-full my-1"/>
+                  onChange={e=>setTolerance(+e.target.value)} className="accent-[#568bff] w-full my-1"/>
                 从边缘移除相近底色，适合白底商品和图标。
               </label>
-            ) : <p className="text-xs text-[#756655] leading-5">首次使用需下载模型。纯色背景可直接用「纯色去底」。</p>}
-            {progress.status === 'error' && <p role="alert" className="text-xs text-rose-700 break-all">{progress.message}</p>}
+            ) : <p className="text-xs text-[#8fbbff] leading-5">首次使用需下载模型。纯色背景可直接用「纯色去底」。</p>}
+            {progress.status === 'error' && <p role="alert" className="text-xs text-rose-300 break-all">{progress.message}</p>}
             {mattingTab === 'single' && <button
               disabled={!imgSize || progress.status === 'loading' || progress.status === 'running'}
               onClick={() => {
@@ -1215,7 +1215,7 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
                   setProgress({ status: 'idle', message: '' });
                 }
               }}
-              className="w-full py-1.5 rounded-xl border border-[#e2dacf] bg-[#f3f0ec] text-xs text-[#545454] hover:bg-[#e9e3db] hover:text-[#181614] disabled:opacity-35 flex items-center justify-center gap-1.5 transition"
+              className="w-full py-1.5 rounded-xl border border-[#26364e] bg-[#162237] text-xs text-[#c4cee0] hover:bg-[#1e3151] hover:text-[#f1f6ff] disabled:opacity-35 flex items-center justify-center gap-1.5 transition"
             >
               <RotateCcw className="w-3 h-3" />
               还原原图
@@ -1238,8 +1238,8 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
                   onClick={() => setSamBooleanMode(op.id)}
                   className={`w-full py-2 px-3 rounded-lg text-xs text-left border transition ${
                     samBooleanMode === op.id
-                      ? 'bg-[#f3f0ec] border-[#645034] text-[#181614] font-medium shadow-2xs'
-                      : 'bg-[#f3f0ec]/60 border-[#e2dacf] text-[#545454] hover:bg-[#e9e3db]'
+                      ? 'bg-[#162237] border-[#497dea] text-[#f1f6ff] font-medium shadow-sm'
+                      : 'bg-[#162237]/60 border-[#26364e] text-[#c4cee0] hover:bg-[#1e3151]'
                   }`}
                 >
                   {op.label}
@@ -1252,8 +1252,8 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
                 onClick={() => setSamTool('point')}
                 className={`py-1.5 rounded-lg text-xs border flex items-center justify-center gap-1 transition ${
                   samTool === 'point'
-                    ? 'border-[#645034] bg-[#f3f0ec] text-[#645034] font-medium'
-                    : 'border-[#e2dacf] bg-[#f3f0ec]/60 text-[#545454]'
+                    ? 'border-[#497dea] bg-[#162237] text-[#8fbbff] font-medium'
+                    : 'border-[#26364e] bg-[#162237]/60 text-[#c4cee0]'
                 }`}
               >
                 <MousePointerClick className="w-3.5 h-3.5" /> 点选
@@ -1262,8 +1262,8 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
                 onClick={() => setSamTool('box')}
                 className={`py-1.5 rounded-lg text-xs border flex items-center justify-center gap-1 transition ${
                   samTool === 'box'
-                    ? 'border-[#645034] bg-[#f3f0ec] text-[#645034] font-medium'
-                    : 'border-[#e2dacf] bg-[#f3f0ec]/60 text-[#545454]'
+                    ? 'border-[#497dea] bg-[#162237] text-[#8fbbff] font-medium'
+                    : 'border-[#26364e] bg-[#162237]/60 text-[#c4cee0]'
                 }`}
               >
                 <SquareDashedMousePointer className="w-3.5 h-3.5" /> 框选
@@ -1276,7 +1276,7 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
                   setSamPoints([]);
                   setSamBox(null);
                 }}
-                className="w-full py-1.5 rounded-lg border border-[#e2dacf] bg-[#f3f0ec] text-xs text-[#545454] hover:text-[#181614]"
+                className="w-full py-1.5 rounded-lg border border-[#26364e] bg-[#162237] text-xs text-[#c4cee0] hover:text-[#f1f6ff]"
               >
                 清除标记
               </button>
@@ -1285,14 +1285,14 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
         )}
 
         {mode === 'brush' && (
-          <div className="space-y-3 bg-[#f3f0ec] border border-[#e2dacf] rounded-xl p-3">
+          <div className="space-y-3 bg-[#162237] border border-[#26364e] rounded-xl p-3">
             <div className="grid grid-cols-2 gap-2">
               <button
                 onClick={() => setBrushTool('keep')}
                 className={`py-2 rounded-lg border text-xs font-medium flex items-center justify-center gap-1.5 transition ${
                   brushTool === 'keep'
-                    ? 'bg-[#1f1d1a] border-[#1f1d1a] text-[#f3f0ec]'
-                    : 'bg-[#efebe6] border-[#e2dacf] text-[#545454] hover:bg-[#e9e3db]'
+                    ? 'bg-[#275ddd] border-[#497dea] text-[#f1f6ff]'
+                    : 'bg-[#101826] border-[#26364e] text-[#c4cee0] hover:bg-[#1e3151]'
                 }`}
               >
                 <Brush className="w-3.5 h-3.5" /> 涂抹保留
@@ -1301,17 +1301,17 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
                 onClick={() => setBrushTool('erase')}
                 className={`py-2 rounded-lg border text-xs font-medium flex items-center justify-center gap-1.5 transition ${
                   brushTool === 'erase'
-                    ? 'bg-[#fa5414] border-[#c12d0b] text-white'
-                    : 'bg-[#efebe6] border-[#e2dacf] text-[#545454] hover:bg-[#e9e3db]'
+                    ? 'bg-[#275ddd] border-[#497dea] text-white'
+                    : 'bg-[#101826] border-[#26364e] text-[#c4cee0] hover:bg-[#1e3151]'
                 }`}
               >
                 <Eraser className="w-3.5 h-3.5" /> 涂抹擦除
               </button>
             </div>
             <div>
-              <div className="flex justify-between text-xs text-[#545454] mb-1">
+              <div className="flex justify-between text-xs text-[#c4cee0] mb-1">
                 <span>画笔粗细</span>
-                <span className="font-mono text-[#645034]">{brushSize}px</span>
+                <span className="font-mono text-[#8fbbff]">{brushSize}px</span>
               </div>
               <input
                 type="range"
@@ -1319,21 +1319,21 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
                 max={100}
                 value={brushSize}
                 onChange={(e) => setBrushSize(Number(e.target.value))}
-                className="w-full accent-[#645034]"
+                className="w-full accent-[#568bff]"
               />
             </div>
             <div className="flex gap-2 pt-1">
               <button
                 onClick={handleUndo}
                 disabled={!canUndo}
-                className="flex-1 py-1.5 rounded-lg border border-[#e2dacf] bg-[#efebe6] text-xs text-[#181614] hover:bg-[#e9e3db] flex items-center justify-center gap-1 disabled:opacity-35 transition"
+                className="flex-1 py-1.5 rounded-lg border border-[#26364e] bg-[#101826] text-xs text-[#f1f6ff] hover:bg-[#1e3151] flex items-center justify-center gap-1 disabled:opacity-35 transition"
               >
                 <Undo2 className="w-3.5 h-3.5" /> 撤销上一步
               </button>
               <button
                 onClick={handleRedo}
                 disabled={!canRedo}
-                className="flex-1 py-1.5 rounded-lg border border-[#e2dacf] bg-[#efebe6] text-xs text-[#181614] hover:bg-[#e9e3db] flex items-center justify-center gap-1 disabled:opacity-35 transition"
+                className="flex-1 py-1.5 rounded-lg border border-[#26364e] bg-[#101826] text-xs text-[#f1f6ff] hover:bg-[#1e3151] flex items-center justify-center gap-1 disabled:opacity-35 transition"
               >
                 <Redo2 className="w-3.5 h-3.5" /> 重做
               </button>
@@ -1349,11 +1349,11 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
               }))}>{label}</button>)}
         </div>
         {/* Edge Refinement */}
-        <div className="border-t border-[#e2dacf] pt-3 space-y-3">
+        <div className="border-t border-[#26364e] pt-3 space-y-3">
           <div>
-            <div className="flex justify-between text-xs text-[#545454] mb-1">
+            <div className="flex justify-between text-xs text-[#c4cee0] mb-1">
               <span>边缘贴合</span>
-              <span className="font-mono text-[#645034]">{refinement.guidedFilterRadius}</span>
+              <span className="font-mono text-[#8fbbff]">{refinement.guidedFilterRadius}</span>
             </div>
             <input
               type="range"
@@ -1363,14 +1363,14 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
               onChange={(e) =>
                 setRefinement((r) => ({ ...r, guidedFilterRadius: Number(e.target.value) }))
               }
-              className="w-full accent-[#645034]"
+              className="w-full accent-[#568bff]"
             />
           </div>
 
           <div>
-            <div className="flex justify-between text-xs text-[#545454] mb-1">
+            <div className="flex justify-between text-xs text-[#c4cee0] mb-1">
               <span>消除白边 / 溢色</span>
-              <span className="font-mono text-[#645034]">{refinement.decontaminate}%</span>
+              <span className="font-mono text-[#8fbbff]">{refinement.decontaminate}%</span>
             </div>
             <input
               type="range"
@@ -1380,24 +1380,24 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
               onChange={(e) =>
                 setRefinement((r) => ({ ...r, decontaminate: Number(e.target.value) }))
               }
-              className="w-full accent-[#645034]"
+              className="w-full accent-[#568bff]"
             />
           </div>
 
           <button
             onClick={() => setShowMoreRefine(!showMoreRefine)}
-            className="w-full py-1.5 text-xs text-[#645034] hover:text-[#181614] flex items-center justify-between transition"
+            className="w-full py-1.5 text-xs text-[#8fbbff] hover:text-[#f1f6ff] flex items-center justify-between transition"
           >
             <span>更多边缘与贴纸描边设置</span>
             {showMoreRefine ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
           </button>
 
           {showMoreRefine && (
-            <div className="space-y-3 pt-2 border-t border-[#e2dacf]">
+            <div className="space-y-3 pt-2 border-t border-[#26364e]">
               <div>
-                <div className="flex justify-between text-xs text-[#545454] mb-1">
+                <div className="flex justify-between text-xs text-[#c4cee0] mb-1">
                   <span>边缘收缩 / 扩张</span>
-                  <span className="font-mono text-[#645034]">{refinement.morphRadius}px</span>
+                  <span className="font-mono text-[#8fbbff]">{refinement.morphRadius}px</span>
                 </div>
                 <input
                   type="range"
@@ -1407,14 +1407,14 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
                   onChange={(e) =>
                     setRefinement((r) => ({ ...r, morphRadius: Number(e.target.value) }))
                   }
-                  className="w-full accent-[#645034]"
+                  className="w-full accent-[#568bff]"
                 />
               </div>
 
               <div>
-                <div className="flex justify-between text-xs text-[#545454] mb-1">
+                <div className="flex justify-between text-xs text-[#c4cee0] mb-1">
                   <span>边缘羽化</span>
-                  <span className="font-mono text-[#645034]">{refinement.featherRadius}px</span>
+                  <span className="font-mono text-[#8fbbff]">{refinement.featherRadius}px</span>
                 </div>
                 <input
                   type="range"
@@ -1424,14 +1424,14 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
                   onChange={(e) =>
                     setRefinement((r) => ({ ...r, featherRadius: Number(e.target.value) }))
                   }
-                  className="w-full accent-[#645034]"
+                  className="w-full accent-[#568bff]"
                 />
               </div>
 
               <div>
-                <div className="flex justify-between text-xs text-[#545454] mb-1">
+                <div className="flex justify-between text-xs text-[#c4cee0] mb-1">
                   <span>贴纸描边</span>
-                  <span className="font-mono text-[#645034]">{refinement.stickerOutlineWidth}px</span>
+                  <span className="font-mono text-[#8fbbff]">{refinement.stickerOutlineWidth}px</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <input
@@ -1442,7 +1442,7 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
                     onChange={(e) =>
                       setRefinement((r) => ({ ...r, stickerOutlineWidth: Number(e.target.value) }))
                     }
-                    className="flex-1 accent-[#645034]"
+                    className="flex-1 accent-[#568bff]"
                   />
                   <input
                     type="color"
@@ -1450,7 +1450,7 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
                     onChange={(e) =>
                       setRefinement((r) => ({ ...r, stickerOutlineColor: e.target.value }))
                     }
-                    className="w-6 h-6 rounded bg-transparent border border-[#e2dacf] cursor-pointer"
+                    className="w-6 h-6 rounded bg-transparent border border-[#26364e] cursor-pointer"
                   />
                 </div>
               </div>
@@ -1459,8 +1459,8 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
         </div>
 
         {/* Background Presets */}
-        <div className="border-t border-[#e2dacf] pt-3">
-          <div className="text-xs text-[#545454] mb-2">预览 / 导出背景</div>
+        <div className="border-t border-[#26364e] pt-3">
+          <div className="text-xs text-[#c4cee0] mb-2">预览 / 导出背景</div>
           <div className="grid grid-cols-3 gap-1.5">
             {BG_PRESETS.map((b) => (
               <button
@@ -1468,12 +1468,12 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
                 onClick={() => setBgPreset(b.id)}
                 className={`py-1.5 px-2 rounded-lg text-xs border flex items-center justify-center gap-1.5 transition ${
                   bgPreset === b.id
-                    ? 'border-[#645034] bg-[#f3f0ec] text-[#181614] font-medium shadow-2xs'
-                    : 'border-[#e2dacf] bg-[#f3f0ec]/60 text-[#545454] hover:bg-[#e9e3db]'
+                    ? 'border-[#497dea] bg-[#162237] text-[#f1f6ff] font-medium shadow-sm'
+                    : 'border-[#26364e] bg-[#162237]/60 text-[#c4cee0] hover:bg-[#1e3151]'
                 }`}
               >
                 <span
-                  className="w-3 h-3 rounded-full border border-[#c9bfb2]"
+                  className="w-3 h-3 rounded-full border border-[#26364e]"
                   style={{
                     background:
                       b.id === 'checker'
@@ -1488,8 +1488,8 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
               onClick={() => setBgPreset('custom')}
               className={`cursor-pointer py-1.5 px-2 rounded-lg text-xs border flex items-center justify-center gap-1 transition ${
                 bgPreset === 'custom'
-                  ? 'border-[#645034] bg-[#f3f0ec] text-[#181614] font-medium shadow-2xs'
-                  : 'border-[#e2dacf] bg-[#f3f0ec]/60 text-[#545454] hover:bg-[#e9e3db]'
+                  ? 'border-[#497dea] bg-[#162237] text-[#f1f6ff] font-medium shadow-sm'
+                  : 'border-[#26364e] bg-[#162237]/60 text-[#c4cee0] hover:bg-[#1e3151]'
               }`}
             >
               <input

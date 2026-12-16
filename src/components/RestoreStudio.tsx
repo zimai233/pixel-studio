@@ -91,12 +91,12 @@ export function RestoreStudio({ externalFile, active, onSendToCompress, onSendTo
       </div>
       {source ? <>
         <ImageCompare original={source.url} result={result?.url} label="修复后" width={width} height={height}/>
-        <p className="mt-3 text-xs text-[#645034] tabular-nums">
+        <p className="mt-3 text-xs text-[#8fbbff] tabular-nums">
           原图 {source.width} × {source.height}　→　{result ? '修复后' : '预计输出'} {width} × {height} px
           {result && ' · ' + (result.file.size/1048576).toFixed(2) + ' MB'}
         </p>
-      </> : <label className="flex min-h-56 lg:min-h-[460px] flex-col items-center justify-center rounded-xl border border-dashed border-[#c8bba9] bg-[#f7f4ef] gap-3 text-sm cursor-pointer">
-        <ImagePlus size={40} strokeWidth={1.3} className="text-[#977958]"/>
+      </> : <label className="flex min-h-56 lg:min-h-[460px] flex-col items-center justify-center rounded-xl border border-dashed border-[#26364e] bg-[#121e31] gap-3 text-sm cursor-pointer">
+        <ImagePlus size={40} strokeWidth={1.3} className="text-[#8fbbff]"/>
         点击上传、拖入图片或 Ctrl+V 粘贴
         <input className="hidden" type="file" accept="image/*" onChange={e=>setFile(e.target.files?.[0] ?? null)}/>
       </label>}
@@ -107,19 +107,19 @@ export function RestoreStudio({ externalFile, active, onSendToCompress, onSendTo
         {Object.entries({ quick:'原尺寸增强', '2x':'快速放大 2×', '4x':'快速放大 4×', ai:'AI 超分 2×' }).map(([k,v])=>
           <button className="studio-option" key={k} aria-pressed={mode===k} onClick={()=>setMode(k)}>{v}</button>)}
       </div>
-      <p className="text-xs leading-5 text-[#716252]">{mode==='ai'
+      <p className="text-xs leading-5 text-[#8fbbff]">{mode==='ai'
         ? '本地 AI 分块重建细节，较大图片耗时较长。生成的细节可能与实物有差异。'
         : '保留透明背景，减少噪点并增强轮廓。文字和截图推荐原尺寸增强。'}</p>
       {([['细节锐化',sharp,setSharp],['降噪强度',noise,setNoise]] as const).map(([label,value,set])=>
         <label className="block text-xs" key={label}>{label}<span className="float-right">{value}%</span>
-          <input className="w-full mt-2 accent-[#645034]" type="range" value={value} onChange={e=>set(+e.target.value)}/>
+          <input className="w-full mt-2 accent-[#568bff]" type="range" value={value} onChange={e=>set(+e.target.value)}/>
         </label>)}
       <div className="flex flex-wrap items-center gap-2">
         {([['柔和',25,55],['均衡',55,32],['文字增强',84,12]] as const).map(([title,s,n])=>
           <button className="studio-option" key={title} aria-pressed={s===sharp&&n===noise}
             onClick={()=>{setSharp(s);setNoise(n);}}>{title}</button>)}
       </div>
-      {(error || oversized) && <p role="alert" className="text-xs text-rose-700">
+      {(error || oversized) && <p role="alert" className="text-xs text-rose-300">
         {error || '当前输出超过 1600 万像素或单边 8192 px，请降低倍率或先缩小原图。'}</p>}
       <button onClick={busy ? cancel : start} disabled={!source||oversized}
         className="btn-tactile-primary w-full py-3 rounded-xl text-sm disabled:opacity-40">
@@ -131,7 +131,7 @@ export function RestoreStudio({ externalFile, active, onSendToCompress, onSendTo
         <button className="studio-option" onClick={()=>onSendToCompress(result.file)}>发送到压缩</button>
         <button className="studio-option" onClick={()=>onSendToMockup(result.file)}>发送到样机</button>
       </div>}
-      <p className="text-xs text-[#796e60]">仅在此设备处理 · <a href="./upscaler-license.txt" target="_blank" rel="noreferrer" className="underline">模型许可</a></p>
+      <p className="text-xs text-[#8fbbff]">仅在此设备处理 · <a href="./upscaler-license.txt" target="_blank" rel="noreferrer" className="underline">模型许可</a></p>
     </section>
   </div>;
 }
