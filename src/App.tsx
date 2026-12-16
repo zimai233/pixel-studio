@@ -1,3 +1,4 @@
+import { requestedDevice } from './mockup/devices';
 import React, { Suspense, lazy, useState } from 'react';
 import { FileDown, Scissors, Smartphone, Wrench } from 'lucide-react';
 import { MattingStudio } from './components/MattingStudio';
@@ -14,10 +15,10 @@ const QuickToolkit = lazy(() =>
 );
 
 export const App: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<StudioTab>('matting');
+  const [activeTab, setActiveTab] = useState<StudioTab>(() => requestedDevice() ? 'mockup' : 'matting');
   const [mountedTabs, setMountedTabs] = useState<Record<StudioTab, boolean>>({
     matting: true,
-    mockup: false,
+    mockup: activeTab === 'mockup',
     compress: false,
     toolkit: false,
   });
@@ -25,6 +26,11 @@ export const App: React.FC = () => {
   const [compressIncoming, setCompressIncoming] = useState<{ file: File; token: number } | null>(null);
 
   const switchTab = (tab: StudioTab) => {
+    if (tab !== 'mockup' && requestedDevice()) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('device');
+      window.history.replaceState(null, '', url);
+    }
     setActiveTab(tab);
     setMountedTabs((prev) => (prev[tab] ? prev : { ...prev, [tab]: true }));
   };
@@ -43,7 +49,7 @@ export const App: React.FC = () => {
     <div className="min-h-screen flex flex-col bg-[#f3f0ec] text-[#181614]">
       <header className="border-b border-[#e2dacf] bg-[#f3f0ec]/90 backdrop-blur sticky top-0 z-20">
         <div className="max-w-[1520px] mx-auto px-5 h-14 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
+          <div className="hidden sm:flex items-center gap-2.5">
             <span className="w-6 h-6 rounded-md bg-[#efebe6] border border-[#e2dacf] flex items-center justify-center text-[#f05a4a] font-bold text-sm shadow-2xs">
               +
             </span>
@@ -52,7 +58,7 @@ export const App: React.FC = () => {
             </span>
           </div>
 
-          <nav className="flex items-center gap-1 bg-[#efebe6] p-1 rounded-xl border border-[#e2dacf]">
+          <nav className="flex max-sm:mx-auto max-sm:overflow-auto max-sm:[&>button]:px-2 max-sm:[&>button]:whitespace-nowrap items-center gap-1 bg-[#efebe6] p-1 rounded-xl border border-[#e2dacf]">
             <button
               onClick={() => switchTab('matting')}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition ${
