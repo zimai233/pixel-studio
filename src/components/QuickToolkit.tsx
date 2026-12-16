@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 
 export interface QuickToolkitProps {
+  onSendToRestore: (file: File) => void;
   onSendToMockup?: (file: File) => void;
   onSendToCompress?: (file: File) => void;
 }
@@ -104,6 +105,7 @@ async function buildIcoFromPngs(
 }
 
 export const QuickToolkit: React.FC<QuickToolkitProps> = ({
+  onSendToRestore,
   onSendToMockup,
   onSendToCompress,
 }) => {
@@ -124,7 +126,21 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const isPaintingMosaicRef = useRef<boolean>(false);
-  const mosaicMaskCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  // Store brush paths in source-image coordinates so transformations preserve redactions.
+  type Point = { x: number; y: number };
+  const [strokes, setStrokes] = useState<Point[][]>([]);
+  const [outputSize, setOutputSize] = useState('');
+  const mosaicTexture = React.useMemo(() => {
+    if (!imgEl) return null;
+    const small = document.createElement('canvas');
+    const step = Math.max(8, Math.round(Math.min(imgEl.width, imgEl.height) / 48));
+    small.width = Math.ceil(imgEl.width / step);
+    small.height = Math.ceil(imgEl.height / step);
+    const ctx = small.getContext('2d')!;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(imgEl, 0, 0, small.width, small.height);
+    return small;
+  }, [imgEl]);
 
   // --- Collage State ---
   const [collageImgs, setCollageImgs] = useState<
@@ -168,10 +184,9 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
       setCropRatio('original');
       setCornerRadiusPct(0);
       setPalette(extractDominantColors(img));
-      const mask = document.createElement('canvas');
-      mask.width = img.width;
-      mask.height = img.height;
-      mosaicMaskCanvasRef.current = mask;
+      setStrokes([]);
+      setMosaicMode(false);
+      setWatermarkText('');
     };
     img.src = url;
   };
@@ -198,6 +213,9 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
       }
     }
 
+    outW = Math.max(1, outW);
+    outH = Math.max(1, outH);
+    setOutputSize(outW + ' × ' + outH + ' px');
     canvas.width = outW;
     canvas.height = outH;
     ctx.clearRect(0, 0, outW, outH);
@@ -215,6 +233,25 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
     ctx.rotate(rad);
     ctx.scale(flipH ? -1 : 1, flipV ? -1 : 1);
     ctx.drawImage(imgEl, -imgEl.width / 2, -imgEl.height / 2);
+    if (mosaicTexture && strokes.length) {
+      ctx.translate(-imgEl.width / 2, -imgEl.height / 2);
+      const radius = Math.max(4, Math.min(imgEl.width, imgEl.height) * 0.055);
+      ctx.beginPath();
+      for (const path of strokes) {
+        for (const [i, p] of path.entries()) {
+          const last = path[i-1] ?? p;
+          const steps = Math.max(1, Math.ceil(Math.hypot(p.x-last.x, p.y-last.y) * 2 / radius));
+          for (let j = 1; j <= steps; j++) {
+            const x = last.x + (p.x-last.x)*j/steps, y = last.y + (p.y-last.y)*j/steps;
+            ctx.moveTo(x + radius, y);
+            ctx.arc(x, y, radius, 0, 2*Math.PI);
+          }
+        }
+      }
+      ctx.clip();
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(mosaicTexture, 0, 0, imgEl.width, imgEl.height);
+    }
     ctx.restore();
 
     if (watermarkText.trim()) {
@@ -238,7 +275,7 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
       ctx.restore();
     }
     ctx.restore();
-  }, [toolTab, imgEl, rotation, flipH, flipV, cropRatio, cornerRadiusPct, watermarkText, watermarkOpacity]);
+  }, [toolTab, imgEl, rotation, flipH, flipV, cropRatio, cornerRadiusPct, watermarkText, watermarkOpacity, strokes, mosaicTexture]);
 
   // Render Collage preview
   useEffect(() => {
@@ -316,25 +353,19 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
     }
   }, [toolTab, collageImgs, collageLayout, collageGap, collageBg]);
 
-  const paintMosaicAt = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    if (!mosaicMode || !canvasRef.current) return;
-    const canvas = canvasRef.current;
+  const paintMosaicAt = (e: React.PointerEvent<HTMLCanvasElement>, start = false) => {
+    if (!mosaicMode || !imgEl) return;
+    const canvas = e.currentTarget;
     const rect = canvas.getBoundingClientRect();
-    const px = ((e.clientX - rect.left) / rect.width) * canvas.width;
-    const py = ((e.clientY - rect.top) / rect.height) * canvas.height;
-    const ctx = canvas.getContext('2d')!;
-    const blockSize = Math.max(12, Math.round(Math.min(canvas.width, canvas.height) * 0.025));
-    const brushR = blockSize * 2.2;
-
-    for (let y = Math.floor(py - brushR); y < py + brushR; y += blockSize) {
-      for (let x = Math.floor(px - brushR); x < px + brushR; x += blockSize) {
-        if (x < 0 || y < 0 || x >= canvas.width || y >= canvas.height) continue;
-        if ((x - px) * (x - px) + (y - py) * (y - py) > brushR * brushR) continue;
-        const sample = ctx.getImageData(x, y, 1, 1).data;
-        ctx.fillStyle = `rgb(${sample[0]},${sample[1]},${sample[2]})`;
-        ctx.fillRect(x, y, blockSize, blockSize);
-      }
-    }
+    const matrix = new DOMMatrix().translate(canvas.width / 2, canvas.height / 2)
+      .rotate(rotation).scale(flipH ? -1 : 1, flipV ? -1 : 1)
+      .translate(-imgEl.width / 2, -imgEl.height / 2);
+    const {x,y} = matrix.inverse().transformPoint({
+      x: (e.clientX - rect.left) / rect.width * canvas.width,
+      y: (e.clientY - rect.top) / rect.height * canvas.height,
+    });
+    setStrokes(prev => start || !prev.length ? [...prev, [{x,y}]]
+      : [...prev.slice(0,-1), [...prev[prev.length - 1], {x,y}]]);
   };
 
   const getActiveCanvas = () =>
@@ -354,12 +385,13 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
     }, 'image/png');
   };
 
-  const handleSendTo = (target: 'mockup' | 'compress') => {
+  const handleSendTo = (target: 'mockup' | 'compress' | 'restore') => {
     const canvas = getActiveCanvas();
     if (!canvas) return;
     canvas.toBlob((blob) => {
       if (!blob) return;
       const file = new File([blob], `edited-${Date.now()}.png`, { type: 'image/png' });
+      if (target === 'restore') return onSendToRestore(file);
       if (target === 'mockup') onSendToMockup?.(file);
       else onSendToCompress?.(file);
     }, 'image/png');
@@ -465,7 +497,7 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
         {toolTab === 'single' && (
           <>
             <div>
-              <h3 className="text-xs font-semibold text-[#545454] mb-2">旋转与翻转</h3>
+              <h3 className="text-xs font-semibold text-[#545454] mb-2">旋转与翻转{imgEl && <span className="float-right font-normal tabular-nums">{outputSize}</span>}</h3>
               <div className="grid grid-cols-3 gap-2">
                 <button
                   disabled={!imgEl}
@@ -599,8 +631,12 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
                     : 'bg-[#f3f0ec] border-[#e2dacf] text-[#545454] hover:bg-[#e9e3db]'
                 }`}
               >
-                {mosaicMode ? '马赛克画笔已开启 (在图上涂抹)' : '开启隐私马赛克画笔'}
+                {mosaicMode ? '马赛克画笔已开启 (在图上涂抹)' : '开启马赛克画笔'}
               </button>
+              {!!strokes.length && <div className="flex gap-2 mt-2">
+                <button className="studio-option" onClick={()=>setStrokes(s=>s.slice(0,-1))}>撤销一笔</button>
+                <button className="studio-option" onClick={()=>setStrokes([])}>清空马赛克</button>
+              </div>}
             </div>
           </>
         )}
@@ -699,6 +735,12 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
                     <span className="truncate text-[#181614]">
                       {idx + 1}. {it.name}
                     </span>
+                    <button disabled={!idx} aria-label="向前移动" className="ml-auto mr-2 px-2 disabled:opacity-30"
+                      onClick={() => setCollageImgs(images => {
+                        const next = [...images];
+                        [next[idx-1], next[idx]] = [next[idx], next[idx-1]];
+                        return next;
+                      })}>↑</button>
                     <button
                       onClick={() => {
                         URL.revokeObjectURL(it.url);
@@ -763,6 +805,7 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
           <>
             {(onSendToMockup || onSendToCompress) && (
               <div className="grid grid-cols-2 gap-2 mt-auto">
+                <button className="studio-option col-span-2 disabled:opacity-40" disabled={toolTab === 'single' ? !imgEl : !collageImgs.length} onClick={() => void handleSendTo('restore')}>高清修复</button>
                 {onSendToMockup && (
                   <button
                     disabled={toolTab === 'single' ? !imgEl : collageImgs.length === 0}
@@ -824,21 +867,23 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
               <div className="flex flex-col items-center gap-3 max-w-full">
                 <canvas
                   ref={canvasRef}
-                  onMouseDown={(e) => {
+                  onPointerDown={e => {
+                    if (!mosaicMode) return;
+                    e.currentTarget.setPointerCapture(e.pointerId);
                     isPaintingMosaicRef.current = true;
-                    paintMosaicAt(e);
+                    paintMosaicAt(e, true);
                   }}
-                  onMouseMove={(e) => {
+                  onPointerMove={(e) => {
                     if (isPaintingMosaicRef.current) paintMosaicAt(e);
                   }}
-                  onMouseUp={() => {
+                  onPointerUp={() => {
                     isPaintingMosaicRef.current = false;
                   }}
-                  onMouseLeave={() => {
+                  onPointerCancel={() => {
                     isPaintingMosaicRef.current = false;
                   }}
                   className={`max-w-full max-h-[68vh] object-contain rounded-lg shadow-[0_8px_30px_rgba(24,22,20,0.12)] ${
-                    mosaicMode ? 'cursor-crosshair' : 'cursor-default'
+                    mosaicMode ? 'cursor-crosshair touch-none' : 'cursor-default'
                   }`}
                 />
                 <label className="cursor-pointer text-xs text-[#645034] hover:underline">

@@ -1,4 +1,18 @@
+// Cover-camera position and radius as fractions of the visible display.
+export const DUO_CAMERA = { x: 0.928, y: 0.051, radius: 0.024 };
+
+export const DUO_COVER = {
+  id: 'iphone-duo', name: 'iPhone Duo 外屏', tag: '5.4″',
+  width: 2.469, height: 3.534, depth: 0.156, cornerRadius: 0.356,
+  bezel: 0.082, visiblePx: { w: 1398, h: 2034 },
+} as const;
+
 export const DEVICE_SPECS = {
+  'iphone-duo': {
+    id: 'iphone-duo', name: 'iPhone Duo', tag: '双屏折叠',
+    width: 4.938, height: 3.534, depth: 0.156, cornerRadius: 0.356,
+    bezel: 0.096, visiblePx: { w: 2670, h: 1878 },
+  },
   'iphone-16-pro': {
     id: 'iphone-16-pro', name: 'iPhone 16 Pro', tag: 'Apple',
     width: 2.115, height: 4.5, depth: 0.244, cornerRadius: 0.375,
@@ -22,7 +36,7 @@ export const DEVICE_SPECS = {
 } as const;
 
 export type DeviceId = keyof typeof DEVICE_SPECS;
-export type DeviceSpec = typeof DEVICE_SPECS[DeviceId];
+export type DeviceSpec = typeof DEVICE_SPECS[DeviceId] | typeof DUO_COVER;
 
 export function requestedDevice(): DeviceId | undefined {
   const id = new URLSearchParams(window.location.search).get('device');

@@ -2,13 +2,14 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { DEVICE_SPECS, displaySize, requestedDevice, type DeviceId, type DeviceSpec } from '../mockup/devices';
+import { DEVICE_SPECS, DUO_CAMERA, DUO_COVER, displaySize, requestedDevice, type DeviceId, type DeviceSpec } from '../mockup/devices';
 import { buildModel } from '../mockup/model';
 import { BANDS } from '../mockup/watch';
 import { disposeModel } from '../mockup/geometry';
+import { recordFold, recordingFormat } from '../mockup/record';
 import { placeholder } from '../mockup/artwork';
 import {
-  Check,
+  Check, Pause, Play,
   Download,
   Grid3x3,
   Lock,
@@ -55,39 +56,114 @@ const UI_POSES: Array<{ id: string; label: string; pos: [number, number, number]
 ];
 
 function fitDistance(spec: DeviceSpec, camera: THREE.PerspectiveCamera) {
+  if (spec.id === 'iphone-duo') {
+    return Math.max(5.27, 5.94 / camera.aspect) / (2 * Math.tan(camera.fov * Math.PI / 360));
+  }
   const height = spec.id === 'apple-watch' ? 5.95 : spec.height * 1.24;
   const width = spec.id === 'apple-watch' ? 5.1 : spec.width * 1.23;
   return Math.max(height, width / camera.aspect) / (2 * Math.tan(camera.fov * Math.PI / 360));
 }
 
+function useScreenState(spec: DeviceSpec) {
+  const [fitMode, setFitMode] = useState<'cover' | 'stretch' | 'contain' | 'tile'>('cover');
+  const [imgScale, setImgScale] = useState(1);
+  const [imgOffsetX, setImgOffsetX] = useState(0);
+  const [imgOffsetY, setImgOffsetY] = useState(0);
+  const [userImg, setUserImg] = useState<HTMLImageElement | null>(null);
+  const [screenBg, setScreenBg] = useState('#141210');
+  const [imgRect, setImgRect] = useState<NormalizedRect>({ x: 0, y: 0, w: 1, h: 1 });
+  const effectiveRect = React.useMemo(
+    () => computeEffectiveRect(imgRect, imgScale, imgOffsetX, imgOffsetY),
+    [imgRect, imgScale, imgOffsetX, imgOffsetY]
+  );
+  const request = useRef(0);
+  const currentSpec = useRef(spec);
+  currentSpec.current = spec;
+  useEffect(() => () => { if (userImg) URL.revokeObjectURL(userImg.src); }, [userImg]);
+  const loadScreenImage = useCallback((file: File) => {
+    const ticket = ++request.current;
+    const img = new Image();
+    img.onload = () => {
+      if (ticket !== request.current) return URL.revokeObjectURL(img.src);
+      setUserImg(img);
+      setImgRect(computePresetRect(img.width, img.height, displaySize(currentSpec.current).aspect, 'cover'));
+      setFitMode('cover');
+      setImgScale(1);
+      setImgOffsetX(0);
+      setImgOffsetY(0);
+    };
+    img.onerror = () => URL.revokeObjectURL(img.src);
+    img.src = URL.createObjectURL(file);
+  }, []);
+  const texture = useCallback(() => {
+      if (!userImg) return placeholder(spec);
+      const img = userImg;
+      const mode = fitMode;
+      const aspect = 1 / displaySize(spec).aspect;
+      const targetW = Math.max(1024, spec.visiblePx.w);
+      const targetH = Math.round(targetW * aspect);
+      const canvas = document.createElement('canvas');
+      canvas.width = targetW;
+      canvas.height = targetH;
+      const ctx = canvas.getContext('2d')!;
+      ctx.fillStyle = screenBg;
+      ctx.fillRect(0, 0, targetW, targetH);
+      if (mode === 'tile') {
+        const tileW = Math.max(32, Math.round((targetW / 2) * imgScale));
+        const tileH = Math.max(32, Math.round(tileW * (img.height / img.width)));
+        const ox = (imgOffsetX / 100) * targetW;
+        const oy = (imgOffsetY / 100) * targetH;
+        for (let y = ((oy % tileH) - tileH) % tileH; y < targetH; y += tileH) {
+          for (let x = ((ox % tileW) - tileW) % tileW; x < targetW; x += tileW) {
+            ctx.drawImage(img, x, y, tileW, tileH);
+          }
+        }
+      } else {
+        ctx.drawImage(img, effectiveRect.x * targetW, effectiveRect.y * targetH,
+          effectiveRect.w * targetW, effectiveRect.h * targetH);
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 8;
+      return tex;
+  }, [userImg, spec, fitMode, effectiveRect, imgScale, imgOffsetX, imgOffsetY, screenBg]);
+  return { fitMode, setFitMode, imgScale, setImgScale, imgOffsetX, setImgOffsetX, imgOffsetY, setImgOffsetY,
+    userImg, userImgUrl: userImg?.src, screenBg, setScreenBg, imgRect, setImgRect, effectiveRect,
+    loadScreenImage, texture };
+}
+
 export interface MockupStudioProps {
+  active?: boolean;
   externalFile?: { file: File; token: number } | null;
 }
 
-export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile }) => {
+export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active = true }) => {
   const [deviceId, setDeviceId] = useState<DeviceId>(() => requestedDevice() ?? 'iphone-16-pro');
   const [bandColor, setBandColor] = useState<string>(BANDS[0][1]);
   const [activePose, setActivePose] = useState<string>('tilt-right');
   const [frameColor, setFrameColor] = useState<string>('#aba398');
   const [bgId, setBgId] = useState<string>('paper');
   const [customBg, setCustomBg] = useState<string>('#e9e3db');
-  const [fitMode, setFitMode] = useState<'cover' | 'stretch' | 'contain' | 'tile'>('cover');
-  const [imgScale, setImgScale] = useState<number>(1);
-  const [imgOffsetX, setImgOffsetX] = useState<number>(0);
-  const [imgOffsetY, setImgOffsetY] = useState<number>(0);
-  const [userImg, setUserImg] = useState<HTMLImageElement | null>(null);
-  const [userImgUrl, setUserImgUrl] = useState<string | null>(null);
+  const duo = deviceId === 'iphone-duo';
+  const [degrees, setDegrees] = useState(() => {
+    const angle = new URLSearchParams(location.search).get('angle');
+    return angle && Number.isFinite(+angle) ? THREE.MathUtils.clamp(+angle, 0, 180) : 144;
+  });
+  const [recorded, setRecorded] = useState<number | null>(null);
+  const [recordError, setRecordError] = useState('');
+  const recorder = useRef<AbortController | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const outer = duo && degrees < 68;
+  const [duoColor, setDuoColor] = useState('#efede8');
+  const activeSpec = DEVICE_SPECS[deviceId];
+  const editSpec = outer ? DUO_COVER : activeSpec;
+  const innerState = useScreenState(activeSpec);
+  const outerState = useScreenState(DUO_COVER);
+  const { fitMode, setFitMode, imgScale, setImgScale, imgOffsetX, setImgOffsetX, imgOffsetY, setImgOffsetY,
+    userImg, userImgUrl, screenBg, setScreenBg, imgRect, setImgRect, effectiveRect,
+    loadScreenImage } = outer ? outerState : innerState;
   const [exportScale, setExportScale] = useState<1 | 2 | 3>(2);
   const [glassReflection, setGlassReflection] = useState(true);
-  const [screenBg, setScreenBg] = useState<string>('#141210');
-
-  // Normalized screen rect [0..1] inside the visible screen viewport
-  const [imgRect, setImgRect] = useState<NormalizedRect>({
-    x: 0,
-    y: 0,
-    w: 1,
-    h: 1,
-  });
   const rectHistoryRef = useRef<NormalizedRect[]>([]);
   const [historyLen, setHistoryLen] = useState<number>(0);
   const [screenEditorOpen, setScreenEditorOpen] = useState<boolean>(false);
@@ -114,9 +190,8 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile }) => {
     origRect: NormalizedRect;
   } | null>(null);
 
-  const activeSpec = DEVICE_SPECS[deviceId];
-  const { aspect: screenAspect, width: screenW, height: screenH, radius } = displaySize(activeSpec);
-  const visiblePx = activeSpec.visiblePx;
+  const { aspect: screenAspect, width: screenW, height: screenH, radius } = displaySize(editSpec);
+  const visiblePx = editSpec.visiblePx;
   const specRef = useRef(activeSpec);
 
   const pushRectHistory = useCallback((snapshot: NormalizedRect) => {
@@ -132,7 +207,7 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile }) => {
     setImgScale(1);
     setImgOffsetX(0);
     setImgOffsetY(0);
-  }, []);
+  }, [setImgRect, setImgScale, setImgOffsetX, setImgOffsetY]);
 
   const computePreset = useCallback(
     (img: HTMLImageElement, mode: 'cover' | 'stretch' | 'contain') =>
@@ -140,85 +215,51 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile }) => {
     [screenAspect]
   );
 
-  const loadScreenImage = useCallback(
-    (file: File) => {
-      const url = URL.createObjectURL(file);
-      const img = new Image();
-      img.onload = () => {
-        setUserImg(img);
-        setUserImgUrl((prev) => {
-          if (prev) URL.revokeObjectURL(prev);
-          return url;
-        });
-        setImgRect(computePresetRect(img.width, img.height, displaySize(specRef.current).aspect, 'cover'));
-        rectHistoryRef.current = [];
-        setHistoryLen(0);
-        setFitMode('cover');
-        setImgScale(1);
-        setImgOffsetX(0);
-        setImgOffsetY(0);
-      };
-      img.src = url;
-    },
-    []
-  );
-
+  const lastToken = useRef<number | null>(null);
   useEffect(() => {
-    if (externalFile?.file) {
+    if (externalFile && lastToken.current !== externalFile.token) {
+      lastToken.current = externalFile.token;
       loadScreenImage(externalFile.file);
     }
   }, [externalFile, loadScreenImage]);
+  useEffect(() => {
+    rectHistoryRef.current = [];
+    setHistoryLen(0);
+  }, [editSpec, userImg]);
 
-  // Unified effective rect shared identically by both 2D Flat Editor and 3D Screen Texture
-  const effectiveRect = React.useMemo(
-    () => computeEffectiveRect(imgRect, imgScale, imgOffsetX, imgOffsetY),
-    [imgRect, imgScale, imgOffsetX, imgOffsetY]
-  );
-
-  const buildScreenTexture = useCallback(
-    (
-      img: HTMLImageElement,
-      spec: DeviceSpec,
-      mode: 'cover' | 'stretch' | 'contain' | 'tile'
-    ): THREE.CanvasTexture => {
-      const aspect = 1 / displaySize(spec).aspect;
-      const targetW = Math.max(1024, spec.visiblePx.w);
-      const targetH = Math.round(targetW * aspect);
-
-      const canvas = document.createElement('canvas');
-      canvas.width = targetW;
-      canvas.height = targetH;
-      const ctx = canvas.getContext('2d')!;
-      ctx.fillStyle = screenBg;
-      ctx.fillRect(0, 0, targetW, targetH);
-
-      if (mode === 'tile') {
-        const tileW = Math.max(32, Math.round((targetW / 2) * imgScale));
-        const tileH = Math.max(32, Math.round(tileW * (img.height / img.width)));
-        const ox = (imgOffsetX / 100) * targetW;
-        const oy = (imgOffsetY / 100) * targetH;
-        const startX = ((ox % tileW) - tileW) % tileW;
-        const startY = ((oy % tileH) - tileH) % tileH;
-        for (let y = startY; y < targetH; y += tileH) {
-          for (let x = startX; x < targetW; x += tileW) {
-            ctx.drawImage(img, x, y, tileW, tileH);
-          }
-        }
-      } else {
-        const dx = effectiveRect.x * targetW;
-        const dy = effectiveRect.y * targetH;
-        const dw = effectiveRect.w * targetW;
-        const dh = effectiveRect.h * targetH;
-        ctx.drawImage(img, dx, dy, dw, dh);
+  const angleRef = useRef(degrees);
+  angleRef.current = degrees;
+  useEffect(() => {
+    if (!active || !duo || playing) return;
+    const id = setTimeout(() => {
+      const url = new URL(location.href);
+      url.searchParams.set('device', 'iphone-duo');
+      url.searchParams.set('angle', String(Math.round(degrees)));
+      history.replaceState(null, '', url);
+    }, 200);
+    return () => clearTimeout(id);
+  }, [degrees, duo, active, playing]);
+  const poseFold = (angle: number) => {
+    setPlaying(false);
+    setDegrees(angle);
+    setPresetAngle(UI_POSES[angle === 90 ? 0 : 1]);
+  };
+  useEffect(() => {
+    if (!playing || !duo) return;
+    let id = 0;
+    const start = performance.now();
+    const phase = Math.acos(1 - angleRef.current / 90);
+    const animate = (time: number) => {
+      if (!mountRef.current?.clientWidth || screenEditorOpen) {
+        setPlaying(false);
+        return;
       }
-
-      const tex = new THREE.CanvasTexture(canvas);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.anisotropy = 8;
-      return tex;
-    },
-    [effectiveRect, imgScale, imgOffsetX, imgOffsetY, screenBg]
-  );
+      setDegrees(90 - 90 * Math.cos(phase + (time - start) * Math.PI / 2600));
+      id = requestAnimationFrame(animate);
+    };
+    id = requestAnimationFrame(animate);
+    return () => cancelAnimationFrame(id);
+  }, [playing, duo, screenEditorOpen]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -320,31 +361,47 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile }) => {
     };
   }, []);
 
+  const finish = duo ? duoColor : frameColor;
   useEffect(() => {
     const root = rootGroupRef.current!;
-    const model = buildModel(activeSpec, frameColor, bandColor);
+    const model = buildModel(activeSpec, finish, bandColor);
     root.add(model.body);
     modelRef.current = model;
     return () => {
       root.remove(model.body);
       disposeModel(model.body);
     };
-  }, [activeSpec, frameColor, bandColor]);
+  }, [activeSpec, finish, bandColor]);
 
   // Image adjustments only replace the display texture. Keep the geometry and orbit.
   useEffect(() => {
     const model = modelRef.current!;
-    const texture = userImg ? buildScreenTexture(userImg, activeSpec, fitMode) : placeholder(activeSpec);
+    const texture = innerState.texture();
     model.screen.map = texture;
     model.screen.needsUpdate = true;
     invalidate.current();
     return () => texture.dispose();
-  }, [activeSpec, frameColor, bandColor, userImg, fitMode, buildScreenTexture]);
+  }, [activeSpec, finish, bandColor, innerState.texture]);
+
+  useEffect(() => {
+    const cover = modelRef.current?.cover;
+    if (!cover) return;
+    const texture = outerState.texture();
+    cover.map = texture;
+    cover.needsUpdate = true;
+    invalidate.current();
+    return () => texture.dispose();
+  }, [activeSpec, finish, bandColor, outerState.texture]);
 
   useEffect(() => {
     modelRef.current!.reflection.visible = glassReflection;
     invalidate.current();
-  }, [activeSpec, frameColor, bandColor, glassReflection]);
+  }, [activeSpec, finish, bandColor, glassReflection]);
+
+  useEffect(() => {
+    modelRef.current?.fold?.(degrees);
+    invalidate.current();
+  }, [activeSpec, finish, bandColor, degrees, glassReflection]);
 
   const setPresetAngle = useCallback((pose: typeof UI_POSES[number]) => {
     const camera = cameraRef.current!;
@@ -363,12 +420,16 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile }) => {
 
   useEffect(() => {
     specRef.current = activeSpec;
-    setPresetAngle(UI_POSES[1]);
-  }, [activeSpec, setPresetAngle]);
+    setPresetAngle(UI_POSES[duo && angleRef.current === 90 ? 0 : 1]);
+  }, [duo, activeSpec, setPresetAngle]);
 
   const selectDevice = (id: DeviceId) => {
     if (deviceId === id) return;
+    setPlaying(false);
+
+    setDegrees(144);
     setDeviceId(id);
+    const { userImg, fitMode, setImgRect, setImgScale, setImgOffsetX, setImgOffsetY } = innerState;
     if (userImg && fitMode !== 'tile') {
       const { aspect } = displaySize(DEVICE_SPECS[id]);
       setImgRect(computePresetRect(userImg.width, userImg.height, aspect, fitMode));
@@ -380,6 +441,7 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile }) => {
     setHistoryLen(0);
     const url = new URL(window.location.href);
     url.searchParams.set('device', id);
+    url.searchParams.delete('angle');
     window.history.replaceState(null, '', url);
   };
 
@@ -492,6 +554,35 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile }) => {
     setImgRect(snapped.rect);
   };
 
+  useEffect(() => {
+    if (!active) setPlaying(false);
+    return () => recorder.current?.abort();
+  }, [active]);
+
+  const saveAnimation = async () => {
+    const model = modelRef.current;
+    if (!model?.fold || recorder.current) return;
+    const controller = new AbortController();
+    recorder.current = controller;
+    setRecordError('');
+    setPlaying(false);
+    setRecorded(0);
+    const cancel = () => { if (document.hidden) controller.abort(); };
+    document.addEventListener('visibilitychange', cancel);
+    try {
+      await recordFold(rendererRef.current!, sceneRef.current!, cameraRef.current!, model.fold,
+        canvasBgStyle?.backgroundColor ?? '#f3f0ec', setRecorded, controller.signal);
+    } catch {
+      setRecordError('录制失败，请换用支持视频录制的浏览器重试。');
+    } finally {
+      document.removeEventListener('visibilitychange', cancel);
+      recorder.current = null;
+      setRecorded(null);
+      model.fold(degrees);
+      invalidate.current();
+    }
+  };
+
   const handleExport = () => {
     const snap = renderCurrentSnapshot(exportScale);
     if (!snap) return;
@@ -518,20 +609,28 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile }) => {
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-full">
+      {recorded !== null && <div className="fixed inset-0 z-50 bg-black/5 flex items-end justify-center pb-12">
+        <div role="status" className="flex gap-4 text-sm items-center bg-white shadow-lg rounded-xl px-5 py-3">
+          正在导出开合动画 {recorded}% · 请保持页面可见
+          <button className="studio-option" onClick={()=>recorder.current?.abort()}>取消</button>
+        </div>
+      </div>}
       {/* 3D Interactive Viewport */}
       <div className="lg:col-span-8 xl:col-span-9 min-w-0 lg:sticky lg:top-[72px] self-start h-[78svh] min-h-[500px] lg:h-[calc(100svh-96px)] flex flex-col bg-[#efebe6] border border-[#e2dacf] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.06)] overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-[#e2dacf] bg-[#efebe6]">
           <div className="flex items-center gap-2 text-xs">
             <label className="cursor-pointer px-3 py-1.5 rounded-lg bg-[#f3f0ec] hover:bg-[#e9e3db] border border-[#e2dacf] text-[#181614] font-medium flex items-center gap-1.5 transition">
               <Upload className="w-3.5 h-3.5 text-[#645034]" />
-              <span>上传界面图</span>
+              <span>{duo ? (outer ? '上传外屏图' : '上传内屏图') : '上传界面图'}</span>
               <input
                 type="file"
                 accept="image/*"
                 className="hidden"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
+                  setPlaying(false);
                   if (file) loadScreenImage(file);
+                  e.target.value = "";
                 }}
               />
             </label>
@@ -586,6 +685,30 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile }) => {
           </div>
         </div>
 
+        {duo && (
+          <div className="flex flex-wrap gap-2 items-center px-4 py-2.5 bg-[#f8f6f2] border-b border-[#ded5c8] text-xs">
+            {([['内屏', 180], ['半开', 90], ['外屏', 0]] as const).map(([label, value]) => (
+              <button key={label} onClick={() => poseFold(value)} aria-pressed={Math.round(degrees) === value}
+                className="px-3 py-1.5 rounded-lg border border-[#dcd3c5] aria-pressed:bg-[#645034] aria-pressed:text-white">{label}</button>
+            ))}
+            <button className="btn-tactile-dark flex gap-1.5 items-center px-3 py-1.5 rounded-lg"
+              onClick={() => setPlaying(v => !v)}>
+              {playing ? <Pause size={13}/> : <Play size={13}/>}{playing ? '暂停动画' : '开合动画'}
+            </button>
+            {recordingFormat() && <button onClick={saveAnimation} className="studio-option flex gap-1 items-center"
+              title="录制一轮开合，透明背景将使用暖纸色"><Download size={13}/>导出动画</button>}
+            {recordError && <span role="alert" className="text-rose-700">{recordError}</span>}
+            <label className="flex gap-2 items-center flex-1 min-w-48 sm:ml-2">
+              开合角度
+              <input type="range" min={0} max={180} value={Math.round(degrees)}
+                className="flex-1 min-w-0 accent-[#995638]" onChange={e => {
+                  setPlaying(false);
+                  setDegrees(+e.target.value);
+                }}/>
+              <span className="tabular-nums text-right w-9">{Math.round(degrees)}°</span>
+            </label>
+          </div>
+        )}
         <div
           ref={mountRef}
           style={canvasBgStyle}
@@ -643,12 +766,12 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile }) => {
         <div className="border-t border-[#e2dacf] pt-3">
           <h3 className="text-xs font-semibold text-[#545454] mb-2">机身配色</h3>
           <div className="grid grid-cols-2 gap-1.5">
-            {FRAME_COLORS.map((c) => (
+            {(duo ? [{ id: 'white', hex: '#efede8', label: '星白色' }, { id: 'night', hex: '#283142', label: '夜空色' }] : FRAME_COLORS).map((c) => (
               <button
                 key={c.id}
-                onClick={() => setFrameColor(c.hex)}
+                onClick={() => (duo ? setDuoColor : setFrameColor)(c.hex)}
                 className={`py-1.5 px-2.5 rounded-lg text-xs border flex items-center gap-2 transition ${
-                  frameColor === c.hex
+                  finish === c.hex
                     ? 'border-[#645034] bg-[#f3f0ec] text-[#181614] font-medium'
                     : 'border-[#e2dacf] bg-[#f3f0ec]/60 text-[#545454] hover:bg-[#e9e3db]'
                 }`}
@@ -680,7 +803,7 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile }) => {
 
         <div className="border-t border-[#e2dacf] pt-3 space-y-2.5">
           <div className="flex items-center justify-between">
-            <h3 className="text-xs font-semibold text-[#545454]">屏幕内容填充</h3>
+            <h3 className="text-xs font-semibold text-[#545454]">{duo ? (outer ? '外屏 · 1398 × 2034' : '内屏 · 2670 × 1878') : '屏幕内容填充'}</h3>
             {(imgScale !== 1 || imgOffsetX !== 0 || imgOffsetY !== 0) && (
               <button
                 onClick={() => {
@@ -863,7 +986,7 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile }) => {
           <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 border-b border-[#e2dacf] bg-[#efebe6]">
             <div className="flex items-center gap-3 text-xs">
               <span className="font-semibold text-[#181614]">
-                {activeSpec.name} · 屏幕可视区域平铺编辑
+                {editSpec.name} · 屏幕可视区域平铺编辑
               </span>
               <span className="px-2.5 py-1 rounded-md bg-[#f3f0ec] border border-[#e2dacf] font-mono text-[#645034]">
                 可视尺寸 {visiblePx.w} × {visiblePx.h} px
@@ -988,7 +1111,7 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile }) => {
               ref={editorFrameRef}
               style={{
                 aspectRatio: `${screenAspect}`,
-                height: 'min(68vh, 620px, calc((100vw - 80px) / ' + screenAspect + '))',
+                height: 'min(62vh, 620px, calc((100vw - 80px) / ' + screenAspect + '))',
               }}
               className="relative"
             >
@@ -1066,6 +1189,9 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile }) => {
                 )}
 
                 {/* Front Camera Safe-Area Indicator */}
+                {outer && <div className="absolute -translate-x-1/2 -translate-y-1/2 aspect-square rounded-full bg-black" style={{
+                  left: DUO_CAMERA.x * 100 + '%', top: DUO_CAMERA.y * 100 + '%', width: DUO_CAMERA.radius * 200 + '%'
+                }}/>}
                 {deviceId === 'iphone-16-pro' && (
                   <div className="pointer-events-none absolute top-[1.3%] left-1/2 -translate-x-1/2 w-[28.7%] h-[3.7%] rounded-full bg-black/80" />
                 )}

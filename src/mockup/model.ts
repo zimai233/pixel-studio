@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { displaySize, type DeviceSpec } from './devices';
 import { disc, metal, part, ring, slab } from './geometry';
+import { buildDuo } from './duo';
 import { watch } from './watch';
 
 function polishedMark(back: T.Group, base: T.Color, size: number) {
@@ -184,6 +185,9 @@ export function buildModel(spec: DeviceSpec, frameColor: string, bandColor: stri
   const isWatch = spec.id === 'apple-watch';
   const frame = metal(frameColor, isWatch ? 0.22 : 0.31);
   const dark = new T.MeshBasicMaterial({ color: 0x030305 });
+  if (spec.id === 'iphone-duo') {
+    return buildDuo(frame, dark, polishedMark);
+  }
   if (isWatch) {
     watch(body, spec, frame, dark, bandColor);
     body.position.z = 0.83;
@@ -217,5 +221,5 @@ export function buildModel(spec: DeviceSpec, frameColor: string, bandColor: stri
       }
     `,
   }), 0, 0, spec.depth / 2 + 0.002);
-  return { body, screen, reflection };
+  return { body, screen, reflection, cover: undefined, fold: undefined };
 }

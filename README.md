@@ -1,26 +1,26 @@
-# Pixel Studio — 纯前端 AI 抠图与全能图片工坊
+# Pixel Studio
 
-100% 纯前端运行、零后端依赖、可直接部署到 **GitHub Pages** 的浏览器端图片处理工作台。
+[打开图片工坊](https://zimai233.github.io/pixel-studio/) · [试用 iPhone Duo](https://zimai233.github.io/pixel-studio/?device=iphone-duo) · [高清修复](https://zimai233.github.io/pixel-studio/?tool=restore)
 
-## 核心功能
-- **AI 多引擎抠图（WebGPU 硬件加速 + WASM 自动降级）**：
-  - `RMBG-1.4`：通用 / 真人 / 电商商品
-  - `BiRefNet-lite`：发丝与复杂镂空细节
-  - `SkyTNT Anime (isnetis.onnx)`：二次元 / 动漫 / 插画专项
-  - `MODNet`：轻量极速人像
-- **SAM 交互式主体选择（`SlimSAM`）**：
-  - 点击（正/负点）或框选指定主体，支持与当前蒙版进行 **替换 / 追加合并 / 扣除减去** 布尔运算。
-- **实时边缘精修与微调**：
-  - 保留/擦除画笔（含 20 步撤销/重做）、Guided Filter 边缘吸附、收缩/扩张、羽化、去溢色防白边、背景替换（透明/证件照底色/自选色）与贴纸描边。
-- **Squoosh WASM 批量压缩与格式转换**：
-  - 基于 `@jsquash/jpeg` (MozJPEG)、`@jsquash/webp`、`@jsquash/oxipng`、`@jsquash/avif` 与 `jszip` 批量打包下载。
-- **实用编辑工具**：旋转、翻转、平铺文字水印、隐私马赛克画笔。
+图片在浏览器中处理。AI 抠图与选区首次使用时需要联网加载模型和运行库。高清修复模型随网站部署，按需加载。
 
-## 本地开发与 GitHub Pages 部署
+## 功能
+
+- **抠图** 支持 RMBG-1.4 自动识别、SlimSAM 点选和框选、纯色去底、画笔微调、发丝与商品边缘预设。单张和批量抠图按比例限制长边至 2048 px。可导出透明 PNG、替换背景或批量下载 ZIP。
+- **3D 样机** 支持 iPhone Duo、iPhone 16 Pro、Android 旗舰、iPad Pro 和 Apple Watch。可旋转、缩放、编辑屏幕图片并导出 PNG。
+- **折叠预览** 分别点击「内屏」和「外屏」上传各自的图片。拖动滑块或播放动画，0° 为闭合，180° 为展开。浏览器支持录制时可导出一轮开合视频，格式为 MP4 或 WebM，透明背景会转为暖纸色。样机为程序化近似建模，尺寸参考 [Apple 技术规格](https://www.apple.com/iphone-duo/specs/)。
+- **压缩与转换** 支持 WebP、JPG、PNG 和 AVIF。选中一张图后自动试压，显示原图及压缩后的像素尺寸和文件大小，可拖动对比或查看实际像素。批量处理后可打包下载。
+- **高清修复** 可调降噪和锐化、快速放大 2× 或 4×，也可使用 [UpscalerJS 默认模型](https://upscalerjs.com/models/available/upscaling/default-model/) 进行 AI 2× 超分。AI 重建的细节可能有偏差。输出限制为 1600 万像素，单边不超过 8192 px。模型许可见 [MIT License](public/upscaler-license.txt)。
+- **编辑工具** 支持旋转、翻转、比例裁剪、圆角、水印、马赛克、调色板、拼图排序和图标包。编辑或抠图后可直接发送至高清修复。
+
+## 本地开发
+
 ```bash
-npm install
-npm run dev     # 本地开发
-npm test        # 运行单元测试
-npm run build   # 构建静态产物 ./dist
+npm ci
+npm run dev
+npm test
+npm run build
+npm run preview
 ```
-推送到 GitHub 仓库的 `main` 分支并在仓库 `Settings -> Pages` 中将 Source 设为 **GitHub Actions**，即可通过 `.github/workflows/deploy.yml` 自动部署。
+
+生产构建输出到 `dist`。推送到 `main` 后由 [GitHub Actions](.github/workflows/deploy.yml) 自动部署到 GitHub Pages。

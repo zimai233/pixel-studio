@@ -106,12 +106,51 @@ function wallpaper(c: CanvasRenderingContext2D, w: number, h: number, android: b
   c.fill();
 }
 
+function dusk(c: CanvasRenderingContext2D, w: number, h: number) {
+  c.save();
+  c.scale(w, h);
+  const sky = c.createLinearGradient(0, 0, 0, 0.8);
+  sky.addColorStop(0, '#132446');
+  sky.addColorStop(0.39, '#666ba1');
+  sky.addColorStop(0.67, '#f8abb1');
+  sky.addColorStop(0.88, '#ffd2a8');
+  c.fillStyle = sky;
+  c.fillRect(0, 0, 1, 1);
+  c.fillStyle = '#fff1cf';
+  c.beginPath();
+  c.ellipse(0.72, 0.45, 0.08 * h / w, 0.08, 0, 0, Math.PI * 2);
+  c.fill();
+  for (let j = 0; j < 7; j++) {
+    const slope = (j % 2 ? 1 : -1) * 0.24;
+    const grad = c.createLinearGradient(0, 0.33 + j * 0.086, 0, 0.73 + j * 0.087);
+    grad.addColorStop(0, ['#c77f91','#955f86','#684f80','#404476','#293664','#14264c','#08152a'][j]);
+    grad.addColorStop(1, j < 4 ? '#f3b7b7' : '#344880');
+    c.fillStyle = grad;
+    c.beginPath();
+    c.moveTo(0, 1);
+    for (let i = 0; i <= 1024; i++) {
+      const x = i / 1024;
+      let y = 0.49 + j * 0.076 + (x - 0.5) * slope;
+      for (let k = 1; k < 10; k++) y += Math.sin(x * 3 * 2 ** k + j * k * 14) * 0.11 / 2 ** k;
+      c.lineTo(x, y);
+    }
+    c.lineTo(1, 1);
+    c.fill();
+  }
+  c.restore();
+  c.textAlign = 'center';
+  c.fillStyle = '#ffffffed';
+  c.font = '600 ' + Math.round(h * 0.125) + 'px Arial';
+  c.fillText('9:41', w / 2, h * 0.228);
+}
+
 export function placeholder(spec: DeviceSpec) {
   const canvas = document.createElement('canvas');
   const w = canvas.width = 1024;
   const h = canvas.height = Math.round(w / displaySize(spec).aspect);
   const c = canvas.getContext('2d')!;
   if (spec.id === 'apple-watch') dial(c, w, h);
+  else if (spec.id === 'iphone-duo') dusk(c, w, h);
   else wallpaper(c, w, h, spec.id === 'android-flagship');
   const texture = new T.CanvasTexture(canvas);
   texture.colorSpace = T.SRGBColorSpace;

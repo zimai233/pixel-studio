@@ -88,3 +88,11 @@
 ::-webkit-scrollbar-thumb:hover {
   background: #b8ad9e;
 }
+
+.studio-card { background:#efebe6; border:1px solid #e2dacf; border-radius:16px; padding:clamp(14px,2vw,22px); }
+.studio-option { background:#f7f4ef; border:1px solid #ded4c6; border-radius:9px; padding:8px 12px; font-size:12px; color:#50463c; }
+.studio-option:hover { border-color:#907a60; }
+.studio-option[aria-pressed="true"] { background:#645034; color:#fff; border-color:#645034; }
+button:not(:disabled) { cursor:pointer; }
+button:disabled { cursor:not-allowed; }
+:focus-visible { outline:2px solid #bd4313; outline-offset:2px; }

@@ -34,6 +34,7 @@ async function detectBackend(): Promise<'webgpu' | 'wasm'> {
   return 'wasm';
 }
 
+let useWasm = false;
 let rmbgPipeline: ((img: RawImage) => Promise<RawImage[]>) | null = null;
 let samCache: {
   model: Awaited<ReturnType<typeof SamModel.from_pretrained>>;
@@ -82,6 +83,7 @@ async function runRmbgAutoMatte(
     });
 
     rmbgPipeline = (await pipeline('background-removal', 'briaai/RMBG-1.4', {
+      dtype: backend === 'wasm' ? 'q8' : 'fp32',
       device: backend,
       progress_callback: (info) => {
         if ('progress' in info && typeof info.progress === 'number') {
@@ -251,7 +253,7 @@ self.onmessage = async (event: MessageEvent) => {
   const { type, requestId } = event.data;
 
   try {
-    const backend = await detectBackend();
+    let backend = useWasm ? 'wasm' as const : await detectBackend();
 
     if (type === 'auto-matte') {
       const { rgbaBuffer, width, height } = event.data as {
@@ -260,7 +262,18 @@ self.onmessage = async (event: MessageEvent) => {
         height: number;
       };
       const rgba = new Uint8ClampedArray(rgbaBuffer);
-      const alpha = await runRmbgAutoMatte(requestId, rgba, width, height, backend);
+      let alpha: Uint8ClampedArray;
+      try {
+        alpha = await runRmbgAutoMatte(requestId, rgba, width, height, backend);
+      } catch (error) {
+        if (backend === 'wasm') throw error;
+        rmbgPipeline = null;
+        useWasm = true;
+        backend = 'wasm';
+        postProgress(requestId, {status: 'loading', message: '正在切换兼容模式…', backend});
+        alpha = await runRmbgAutoMatte(requestId, rgba, width, height, backend);
+      }
+      if (alpha.length !== width * height) throw Error('模型返回的蒙版尺寸不正确');
 
       postProgress(requestId, { status: 'ready', message: '抠图完成', backend });
       self.postMessage(
@@ -277,16 +290,17 @@ self.onmessage = async (event: MessageEvent) => {
         box: SamBox | null;
       };
       const rgba = new Uint8ClampedArray(rgbaBuffer);
-      const alpha = await runSamPrompt(
-        requestId,
-        imageKey,
-        rgba,
-        width,
-        height,
-        points,
-        box,
-        backend
-      );
+      let alpha: Uint8ClampedArray;
+      try {
+        alpha = await runSamPrompt(requestId, imageKey, rgba, width, height, points, box, backend);
+      } catch (error) {
+        if (backend === 'wasm') throw error;
+        samCache = null;
+        currentSamEmbeddings = null;
+        useWasm = true;
+        backend = 'wasm';
+        alpha = await runSamPrompt(requestId, imageKey, rgba, width, height, points, box, backend);
+      }
       postProgress(requestId, { status: 'ready', message: '选区完成', backend });
       self.postMessage(
         { type: 'result', requestId, maskBuffer: alpha.buffer },

@@ -151,6 +151,19 @@ export function guidedFilterMask(
   eps = 0.002
 ): Uint8ClampedArray {
   if (radius <= 0) return new Uint8ClampedArray(mask);
+  // Two box passes need a 2r halo. Bound temporary float buffers on large images.
+  if (width * height > 600000 && height > 192) {
+    const filtered = new Uint8ClampedArray(width * height);
+    for (let y = 0; y < height; y += 128) {
+      const lo = Math.max(0, y - 2 * radius);
+      const end = Math.min(height, y + 128);
+      const hi = Math.min(height, end + 2 * radius);
+      const strip = guidedFilterMask(guideRGBA.subarray(lo * width * 4, hi * width * 4),
+        mask.subarray(lo * width, hi * width), width, hi - lo, radius, eps);
+      filtered.set(strip.subarray((y - lo) * width, (end - lo) * width), y * width);
+    }
+    return filtered;
+  }
   const n = width * height;
   const I = new Float32Array(n);
   const P = new Float32Array(n);
@@ -256,8 +269,8 @@ export function decontaminateEdges(
       for (let ky = y0; ky <= y1; ky++) {
         for (let kx = x0; kx <= x1; kx++) {
           const ki = ky * width + kx;
-          if (mask[ki] >= 240) {
-            const w = mask[ki] / 255;
+          if (mask[ki] >= 240 && srcRGBA[ki * 4 + 3] >= 240) {
+            const w = mask[ki] / (255 * (1 + (kx-x)**2 + (ky-y)**2));
             const p = ki * 4;
             sumR += srcRGBA[p] * w;
             sumG += srcRGBA[p + 1] * w;
@@ -318,7 +331,7 @@ export function buildRefinedRGBA(
     rgba[p] = rgb[p];
     rgba[p + 1] = rgb[p + 1];
     rgba[p + 2] = rgb[p + 2];
-    rgba[p + 3] = mask[i];
+    rgba[p + 3] = Math.round(mask[i] * srcRGBA[p + 3] / 255);
   }
 
   return { rgba, refinedMask: mask };

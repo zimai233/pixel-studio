@@ -31,6 +31,7 @@ import type {
   SamPoint,
   StudioMode,
 } from '../types/studio';
+import { solidMatte } from '../utils/solidMatte';
 import { applyMaskBoolean, buildRefinedRGBA } from '../utils/maskAlgorithms';
 
 const BG_PRESETS = [
@@ -41,12 +42,36 @@ const BG_PRESETS = [
   { id: 'id-red', label: '证件红', color: '#d9363e' },
 ];
 
+function drawCutout(ctx: CanvasRenderingContext2D, cut: HTMLCanvasElement, settings: RefinementSettings) {
+  const radius = settings.stickerOutlineWidth;
+  if (radius > 0) {
+    const outline = document.createElement('canvas');
+    outline.width = cut.width;
+    outline.height = cut.height;
+    const stroke = outline.getContext('2d')!;
+    stroke.drawImage(cut, 0, 0);
+    stroke.globalCompositeOperation = 'source-in';
+    stroke.fillStyle = settings.stickerOutlineColor;
+    stroke.fillRect(0, 0, cut.width, cut.height);
+    const samples = Math.max(16, Math.ceil(Math.PI * radius));
+    for (let i = 0; i < samples; i++) {
+      const angle = i * Math.PI * 2 / samples;
+      ctx.drawImage(outline, Math.cos(angle) * radius, Math.sin(angle) * radius);
+    }
+  }
+  ctx.drawImage(cut, 0, 0);
+}
+
 export interface MattingStudioProps {
+  active: boolean;
+  onSendToRestore: (file: File) => void;
   onSendToMockup?: (file: File) => void;
   onSendToCompress?: (file: File) => void;
 }
 
 export const MattingStudio: React.FC<MattingStudioProps> = ({
+  active,
+  onSendToRestore,
   onSendToMockup,
   onSendToCompress,
 }) => {
@@ -63,6 +88,9 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
   }>({ entries: [], index: -1 });
   const [progress, setProgress] = useState<ModelProgress>({ status: 'idle', message: '' });
 
+  const [engine, setEngine] = useState<'ai' | 'solid'>('ai');
+  const [tolerance, setTolerance] = useState(30);
+  const revision = useRef(0);
   const [mode, setMode] = useState<StudioMode>('auto');
   const [samTool, setSamTool] = useState<'point' | 'box'>('point');
   const [samBooleanMode, setSamBooleanMode] = useState<SamBooleanMode>('replace');
@@ -148,6 +176,7 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
   }, []);
 
   useEffect(() => {
+    if (!active || mattingTab !== 'single') return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
@@ -185,33 +214,53 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [handleUndo, handleRedo, imgSize]);
+  }, [handleUndo, handleRedo, imgSize, active, mattingTab]);
+
+  const extract = useCallback(async (rgba: Uint8ClampedArray, w: number, h: number,
+    progress: (value: ModelProgress) => void) => {
+    if (engine === 'solid') {
+      const mask = solidMatte(rgba, w, h, tolerance);
+      progress({status:'ready', message:'纯色背景已移除'});
+      return mask;
+    }
+    return aiMattingClient.runAutoMatte(rgba, w, h, progress);
+  }, [engine, tolerance]);
 
   const runAutoMatte = useCallback(
     async (rgba: Uint8ClampedArray, w: number, h: number) => {
+      const ticket = ++revision.current;
+      setProgress({status:'running', message:'正在分析背景…'});
       const startTime = performance.now();
       try {
-        const mask = await aiMattingClient.runAutoMatte(rgba, w, h, setProgress);
+        const mask = await extract(rgba, w, h, p => { if (ticket === revision.current) setProgress(p); });
+        if (ticket !== revision.current) return;
         const elapsed = Math.round(performance.now() - startTime);
         setSamPoints([]);
         setSamBox(null);
         pushMaskHistory(mask, true);
         setMatteDurationMs(elapsed);
       } catch (err) {
+        if (ticket !== revision.current) return;
         setProgress({
           status: 'error',
           message: err instanceof Error ? err.message : '抠图失败',
         });
       }
     },
-    [pushMaskHistory]
+    [pushMaskHistory, extract]
   );
 
   const loadImageFile = useCallback((file: File) => {
+    const ticket = ++revision.current;
+    if (!batchRunning) aiMattingClient.cancel();
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
-      const maxSide = 1600;
+      if (ticket !== revision.current) return URL.revokeObjectURL(url);
+      setViewZoom(1);
+      setViewPan({ x: 0, y: 0 });
+      setSplitCompare(false);
+      const maxSide = 2048;
       const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
       const w = Math.max(1, Math.round(img.width * scale));
       const h = Math.max(1, Math.round(img.height * scale));
@@ -239,10 +288,15 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
       setSamBox(null);
       URL.revokeObjectURL(url);
     };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      if (ticket === revision.current) setProgress({ status:'error', message:'无法读取图片' });
+    };
     img.src = url;
-  }, []);
+  }, [batchRunning]);
 
   useEffect(() => {
+    if (!active || mattingTab !== 'single') return;
     const onPaste = (e: ClipboardEvent) => {
       const items = e.clipboardData?.items;
       if (!items) return;
@@ -258,10 +312,16 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
     };
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);
-  }, [loadImageFile]);
+  }, [loadImageFile, active, mattingTab]);
 
   const refined = useMemo(() => {
     if (!srcRGBARef.current || !rawMask || !imgSize) return null;
+    if (!hasMatted && !isDrawingRef.current) return { rgba: srcRGBARef.current, refinedMask: rawMask };
+    if (isDrawingRef.current) {
+      const rgba = new Uint8ClampedArray(srcRGBARef.current);
+      for (let i = 0; i < rawMask.length; i++) rgba[i * 4 + 3] *= rawMask[i] / 255;
+      return { rgba, refinedMask: rawMask };
+    }
     return buildRefinedRGBA(srcRGBARef.current, rawMask, imgSize.width, imgSize.height, {
       morphRadius: refinement.morphRadius,
       guidedFilterRadius: refinement.guidedFilterRadius,
@@ -271,6 +331,7 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
   }, [
     rawMask,
     imgSize,
+    hasMatted,
     refinement.morphRadius,
     refinement.guidedFilterRadius,
     refinement.featherRadius,
@@ -305,17 +366,7 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
         .getContext('2d')!
         .putImageData(new ImageData(new Uint8ClampedArray(refined.rgba), width, height), 0, 0);
 
-      if (refinement.stickerOutlineWidth > 0) {
-        ctx.save();
-        ctx.shadowColor = refinement.stickerOutlineColor;
-        const r = refinement.stickerOutlineWidth;
-        for (let i = 0; i < 12; i++) {
-          const angle = (i / 12) * Math.PI * 2;
-          ctx.drawImage(cutoutCanvas, Math.cos(angle) * r, Math.sin(angle) * r);
-        }
-        ctx.restore();
-      }
-      ctx.drawImage(cutoutCanvas, 0, 0);
+      drawCutout(ctx, cutoutCanvas, refinement);
     }
 
     if (splitCompare && srcRGBARef.current) {
@@ -372,6 +423,7 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
       }
     }
   }, [
+    mattingTab,
     imgSize,
     refined,
     bgPreset,
@@ -388,6 +440,7 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
   const triggerSamPrompt = async (points: SamPoint[], box: SamBox | null) => {
     if (!srcRGBARef.current || !imgSize || !rawMask) return;
     if (points.length === 0 && !box) return;
+    const ticket = ++revision.current;
     try {
       const samMask = await aiMattingClient.runSamPrompt(
         imageKey,
@@ -396,11 +449,13 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
         imgSize.height,
         points,
         box,
-        setProgress
+        p => { if (ticket === revision.current) setProgress(p); }
       );
+      if (ticket !== revision.current) return;
       const combined = applyMaskBoolean(rawMask, samMask, samBooleanMode);
       pushMaskHistory(combined, true);
     } catch (err) {
+      if (ticket !== revision.current) return;
       setProgress({
         status: 'error',
         message: err instanceof Error ? err.message : '主体识别失败',
@@ -582,17 +637,7 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
           0
         );
 
-      if (refinement.stickerOutlineWidth > 0) {
-        ctx.save();
-        ctx.shadowColor = refinement.stickerOutlineColor;
-        const r = refinement.stickerOutlineWidth;
-        for (let i = 0; i < 16; i++) {
-          const angle = (i / 16) * Math.PI * 2;
-          ctx.drawImage(cutoutCanvas, Math.cos(angle) * r, Math.sin(angle) * r);
-        }
-        ctx.restore();
-      }
-      ctx.drawImage(cutoutCanvas, 0, 0);
+      drawCutout(ctx, cutoutCanvas, refinement);
       canvas.toBlob((blob) => resolve(blob), 'image/png');
     });
 
@@ -607,10 +652,11 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
     URL.revokeObjectURL(url);
   };
 
-  const handleSendTo = async (target: 'mockup' | 'compress') => {
+  const handleSendTo = async (target: 'mockup' | 'compress' | 'restore') => {
     const blob = await buildExportBlob();
     if (!blob) return;
     const file = new File([blob], `cutout-${Date.now()}.png`, { type: 'image/png' });
+    if (target === 'restore') return onSendToRestore(file);
     if (target === 'mockup') onSendToMockup?.(file);
     else onSendToCompress?.(file);
   };
@@ -655,7 +701,7 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
         offCtx.drawImage(img, 0, 0, w, h);
         const rgba = new Uint8ClampedArray(offCtx.getImageData(0, 0, w, h).data);
 
-        const mask = await aiMattingClient.runAutoMatte(rgba, w, h, setProgress);
+        const mask = await extract(rgba, w, h, setProgress);
         const refinedRes = buildRefinedRGBA(rgba, mask, w, h, refinement);
 
         const outCanvas = document.createElement('canvas');
@@ -676,7 +722,7 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
         cut.width = w;
         cut.height = h;
         cut.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(refinedRes.rgba), w, h), 0, 0);
-        outCtx.drawImage(cut, 0, 0);
+        drawCutout(outCtx, cut, refinement);
 
         const blob = await new Promise<Blob | null>((res) => outCanvas.toBlob((b) => res(b), 'image/png'));
         if (!blob) throw new Error('导出失败');
@@ -721,7 +767,7 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
       <div className="lg:col-span-8 xl:col-span-9 flex flex-col bg-[#efebe6] border border-[#e2dacf] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.06)] overflow-hidden">
         {/* Top Bar */}
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-[#e2dacf] bg-[#efebe6]">
-          <div className="flex items-center gap-2.5 text-xs">
+          <div className="flex flex-wrap items-center gap-2.5 text-xs">
             <div className="flex items-center gap-0.5 bg-[#f3f0ec] p-0.5 rounded-lg border border-[#e2dacf]">
               <button
                 onClick={() => setMattingTab('single')}
@@ -734,7 +780,7 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
                 单张精修
               </button>
               <button
-                onClick={() => setMattingTab('batch')}
+                onClick={() => {setMattingTab('batch'); setMode('auto');}}
                 className={`px-2.5 py-1 rounded-md text-xs font-medium flex items-center gap-1 transition ${
                   mattingTab === 'batch'
                     ? 'bg-[#645034] text-[#f3f0ec]'
@@ -774,7 +820,7 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
                 />
               </label>
             )}
-            {imgSize && (
+            {mattingTab === 'single' && imgSize && (
               <>
                 {progress.status === 'loading' || progress.status === 'running' ? (
                   <span className="px-2.5 py-1 rounded-full bg-[#fa5414]/12 text-[#c12d0b] font-medium animate-pulse">
@@ -797,7 +843,7 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className={mattingTab === 'batch' ? 'hidden' : 'flex flex-wrap items-center gap-2'}>
             <button
               onClick={handleUndo}
               disabled={!canUndo}
@@ -827,6 +873,7 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
               <SplitSquareHorizontal className="w-3.5 h-3.5" />
               对比
             </button>
+            <button className="studio-option disabled:opacity-40" disabled={!imgSize} onClick={() => void handleSendTo('restore')}>高清修复</button>
             {onSendToMockup && (
               <button
                 onClick={() => void handleSendTo('mockup')}
@@ -902,7 +949,7 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
                 )}
                 <button
                   onClick={() => void runBatchMatting()}
-                  disabled={batchRunning || batchItems.every((i) => i.status === 'done') || batchItems.length === 0}
+                  disabled={batchRunning || progress.status === 'loading' || progress.status === 'running' || batchItems.every((i) => i.status === 'done') || batchItems.length === 0}
                   className="px-3 py-1.5 rounded-lg bg-[#fa5414] hover:bg-[#e24910] disabled:opacity-40 text-xs font-semibold text-white flex items-center gap-1.5 transition"
                 >
                   <Play className="w-3.5 h-3.5" />
@@ -1028,10 +1075,13 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
               <canvas
                 ref={canvasRef}
                 onContextMenu={(e) => e.preventDefault()}
-                onMouseDown={handleCanvasMouseDown}
-                onMouseMove={handleCanvasMouseMove}
-                onMouseUp={handleCanvasMouseUp}
-                onMouseLeave={handleCanvasMouseUp}
+                onPointerDown={e => {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  handleCanvasMouseDown(e);
+                }}
+                onPointerMove={handleCanvasMouseMove}
+                onPointerUp={handleCanvasMouseUp}
+                onPointerCancel={handleCanvasMouseUp}
                 onWheel={(e) => {
                   e.preventDefault();
                   const delta = e.deltaY < 0 ? 1.1 : 0.9;
@@ -1039,7 +1089,7 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
                 }}
                 style={{
                   transform: `translate(${viewPan.x}px, ${viewPan.y}px) scale(${viewZoom})`,
-                  transformOrigin: 'center center',
+                  transformOrigin: 'center center', touchAction: mode === 'auto' ? 'auto' : 'none',
                 }}
                 className={`max-w-full max-h-[72vh] object-contain shadow-[0_8px_30px_rgba(24,22,20,0.12)] rounded-lg border border-[#e2dacf] ${
                   spacePressed
@@ -1104,7 +1154,7 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
             }`}
           >
             <MousePointerClick className="w-3.5 h-3.5 text-[#645034]" />
-            选主体/扣物
+            主体选区
           </button>
           <button
             onClick={() => setMode('brush')}
@@ -1122,7 +1172,19 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
         {/* Mode Controls */}
         {mode === 'auto' && (
           <div className="space-y-2">
-            <button
+            <div className="grid grid-cols-2 gap-2">
+              <button className="studio-option" disabled={batchRunning} aria-pressed={engine==='ai'} onClick={()=>setEngine('ai')}>AI 识别</button>
+              <button className="studio-option" disabled={batchRunning} aria-pressed={engine==='solid'} onClick={()=>setEngine('solid')}>纯色去底</button>
+            </div>
+            {engine === 'solid' ? (
+              <label className="block text-xs text-[#645034]">背景容差 · {tolerance}
+                <input type="range" min={1} max={130} value={tolerance} disabled={batchRunning}
+                  onChange={e=>setTolerance(+e.target.value)} className="accent-[#645034] w-full my-1"/>
+                从边缘移除相近底色，适合白底商品和图标。
+              </label>
+            ) : <p className="text-xs text-[#756655] leading-5">首次使用需下载模型。纯色背景可直接用「纯色去底」。</p>}
+            {progress.status === 'error' && <p role="alert" className="text-xs text-rose-700 break-all">{progress.message}</p>}
+            {mattingTab === 'single' && <button
               disabled={!imgSize || progress.status === 'loading' || progress.status === 'running'}
               onClick={() => {
                 if (srcRGBARef.current && imgSize) {
@@ -1137,7 +1199,13 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
                 : hasMatted
                   ? '重新抠图'
                   : '一键抠图'}
-            </button>
+            </button>}
+            {(progress.status === 'running' || progress.status === 'loading') && !batchRunning &&
+              <button className="studio-option w-full" onClick={() => {
+                revision.current++;
+                aiMattingClient.cancel();
+                setProgress({status:'idle',message:''});
+              }}>取消处理</button>}
             <button
               disabled={!imgSize || !hasMatted}
               onClick={() => {
@@ -1273,6 +1341,13 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
           </div>
         )}
 
+        <div className="grid grid-cols-3 gap-1">
+          {([['发丝', 3, 0, 0, 27], ['商品', 1, -1, 0, 60], ['柔边', 2, 0, 1, 38]] as const).map(
+            ([label, guidedFilterRadius, morphRadius, featherRadius, decontaminate]) =>
+              <button key={label} className="studio-option" onClick={()=>setRefinement(r=>({
+                ...r, guidedFilterRadius, morphRadius, featherRadius, decontaminate,
+              }))}>{label}</button>)}
+        </div>
         {/* Edge Refinement */}
         <div className="border-t border-[#e2dacf] pt-3 space-y-3">
           <div>

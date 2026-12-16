@@ -1,4 +1,4 @@
-export type StudioTab = 'matting' | 'mockup' | 'compress' | 'toolkit';
+export type StudioTab = 'matting' | 'mockup' | 'compress' | 'toolkit' | 'restore';
 
 export type SamBooleanMode = 'replace' | 'union' | 'subtract';
 
@@ -44,6 +44,8 @@ export interface CompressTaskItem {
   originalSize: number;
   width: number;
   height: number;
+  sourceWidth?: number;
+  sourceHeight?: number;
   compressedBlob?: Blob;
   compressedUrl?: string;
   compressedSize?: number;
