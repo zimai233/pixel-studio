@@ -8,6 +8,7 @@ import { BANDS } from '../mockup/watch';
 import { disposeModel } from '../mockup/geometry';
 import { Timeline } from './Timeline';
 import { FigmaColorField } from './FigmaColorField';
+import { UiSlider } from './ui/Slider';
 import type { CanvasUiTheme } from '../utils/canvasTheme';
 import type { Shot } from '../mockup/motion';
 import { recordFold } from '../mockup/record';
@@ -809,12 +810,20 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
             <button className="studio-option" onClick={()=>foldPreview.current()} title="以当前视角创建开合关键帧">开合动画</button>
             <label className="flex gap-2 items-center flex-1 min-w-48 sm:ml-2">
               开合角度
-              <input type="range" min={0} max={180} value={Math.round(degrees)}
-                className="flex-1 min-w-0 accent-[#0d99ff]" onChange={e => {
-                  pauseFilm.current();
-                  setDegrees(+e.target.value);
-                  setTargetCover(+e.target.value < 68);
-                }}/>
+              <div className="flex-1 min-w-0">
+                <UiSlider
+                  min={0}
+                  max={180}
+                  value={Math.round(degrees)}
+                  uiTheme={uiTheme}
+                  ariaLabel="开合角度"
+                  onChange={(v) => {
+                    pauseFilm.current();
+                    setDegrees(v);
+                    setTargetCover(v < 68);
+                  }}
+                />
+              </div>
               <span className="tabular-nums text-right w-9">{Math.round(degrees)}°</span>
             </label>
           </div>
@@ -869,11 +878,20 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
           </div>
           <p className="mb-3 text-[#6e6e6e]">同时移动所有镜头，保留关键帧之间的动作</p>
           <div className="grid grid-cols-2 gap-4">
-            {(['x','y'] as const).map(axis=><label key={axis}>{axis==='x'?'水平':'垂直'}
-              <output className="float-right tabular-nums">{framing[axis]}%</output>
-              <input type="range" aria-label={axis==='x'?'全片水平':'全片垂直'} min="-50" max="50" value={framing[axis]}
-                className="w-full mt-2" onChange={e=>setFraming({...framing,[axis]:+e.target.value})}/>
-            </label>)}
+            {(['x','y'] as const).map(axis=><div key={axis} className="space-y-1">
+              <div className="flex items-center justify-between">
+                <span>{axis==='x'?'水平':'垂直'}</span>
+                <output className="tabular-nums font-mono">{framing[axis]}%</output>
+              </div>
+              <UiSlider
+                ariaLabel={axis==='x'?'全片水平':'全片垂直'}
+                min={-50}
+                max={50}
+                value={framing[axis]}
+                uiTheme={uiTheme}
+                onChange={(v)=>setFraming({...framing,[axis]:v})}
+              />
+            </div>)}
           </div>
         </div>
         <div className="border-t border-[#e6e6e6] pt-3">
@@ -968,14 +986,14 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
                 <span>画面缩放</span>
                 <span className="font-mono text-[#007be5]">{Math.round(imgScale * 100)}%</span>
               </div>
-              <input
-                type="range"
+              <UiSlider
                 min={0.5}
                 max={2}
                 step={0.05}
                 value={imgScale}
-                onChange={(e) => setImgScale(Number(e.target.value))}
-                className="w-full accent-[#0d99ff]"
+                onChange={setImgScale}
+                uiTheme={uiTheme}
+                ariaLabel="画面缩放"
               />
             </div>
             <div className="grid grid-cols-2 gap-2">
@@ -984,13 +1002,13 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
                   <span>左右</span>
                   <span className="font-mono text-[#007be5]">{imgOffsetX}%</span>
                 </div>
-                <input
-                  type="range"
+                <UiSlider
                   min={-50}
                   max={50}
                   value={imgOffsetX}
-                  onChange={(e) => setImgOffsetX(Number(e.target.value))}
-                  className="w-full accent-[#0d99ff]"
+                  onChange={setImgOffsetX}
+                  uiTheme={uiTheme}
+                  ariaLabel="左右偏移"
                 />
               </div>
               <div>
@@ -998,13 +1016,13 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
                   <span>上下</span>
                   <span className="font-mono text-[#007be5]">{imgOffsetY}%</span>
                 </div>
-                <input
-                  type="range"
+                <UiSlider
                   min={-50}
                   max={50}
                   value={imgOffsetY}
-                  onChange={(e) => setImgOffsetY(Number(e.target.value))}
-                  className="w-full accent-[#0d99ff]"
+                  onChange={setImgOffsetY}
+                  uiTheme={uiTheme}
+                  ariaLabel="上下偏移"
                 />
               </div>
             </div>

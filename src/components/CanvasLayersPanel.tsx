@@ -130,7 +130,7 @@ export const CanvasLayersPanel: React.FC<CanvasLayersPanelProps> = ({
     <aside
       onPointerDown={(e) => e.stopPropagation()}
       onWheel={(e) => e.stopPropagation()}
-      className={`nodrag nopan w-[244px] h-full flex flex-col backdrop-blur-md border rounded-2xl overflow-hidden ${cardCls}`}
+      className={`nodrag nopan w-[244px] h-full flex flex-col backdrop-blur-md border rounded-[14px] overflow-hidden ${cardCls}`}
     >
       {/* Brand Header */}
       <div className={`px-3 py-2.5 border-b flex items-center justify-between gap-2 shrink-0 ${dividerCls}`}>
@@ -223,7 +223,7 @@ export const CanvasLayersPanel: React.FC<CanvasLayersPanelProps> = ({
               <div
                 key={node.id}
                 onClick={() => onSelect(node.id)}
-                className={`group flex items-center gap-1.5 px-2 py-1.5 rounded-xl cursor-pointer border text-xs transition ${
+                className={`group flex items-center gap-1.5 px-2 py-1.5 rounded-lg cursor-pointer border text-xs transition ${
                   node.hidden ? 'opacity-45 ' : ''
                 }${
                   node.selected

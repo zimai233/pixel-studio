@@ -2053,14 +2053,14 @@ const InfiniteCanvasWorkspace: React.FC = () => {
           </Panel>
         ) : (
           <Panel position="top-left" className="!m-3">
-            <div className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-2xl border backdrop-blur text-xs font-semibold ${chromeCardCls}`}>
+            <div className={`flex items-center gap-1.5 px-2 py-1.5 rounded-[14px] border backdrop-blur text-xs font-semibold ${chromeCardCls}`}>
               <button
                 type="button"
                 onClick={() => setLeftSidebarOpen(true)}
                 className="flex items-center gap-2"
               >
                 <span
-                  className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 ${
+                  className={`w-5 h-5 rounded-[6px] flex items-center justify-center shrink-0 ${
                     isDark ? 'bg-[#383838] text-white' : 'bg-[#1e1e1e] text-white'
                   }`}
                 >
@@ -2144,7 +2144,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
           </Panel>
         ) : (
           <Panel position="top-right" className="!m-3">
-            <div className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-2xl border backdrop-blur text-xs ${chromeCardCls}`}>
+            <div className={`flex items-center gap-1.5 p-1.5 rounded-[14px] border backdrop-blur text-xs ${chromeCardCls}`}>
               <button
                 type="button"
                 onClick={handleOpenTopMockup}
@@ -2171,7 +2171,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
             {showArtboardMenu && (
               <div
                 onPointerDown={(e) => e.stopPropagation()}
-                className={`mb-2.5 w-60 p-2.5 rounded-2xl border backdrop-blur-md space-y-1.5 text-xs ${chromeCardCls}`}
+                className={`mb-2.5 w-60 p-2 rounded-[14px] border backdrop-blur-md space-y-1 text-xs ${chromeCardCls}`}
               >
                 <p className={`text-[11px] font-semibold px-1 ${mutedTextCls}`}>
                   快捷插入画板（或直接画布拖拽）
@@ -2212,14 +2212,14 @@ const InfiniteCanvasWorkspace: React.FC = () => {
 
             <div
               onPointerDown={(e) => e.stopPropagation()}
-              className={`nodrag nopan flex flex-wrap items-center justify-center gap-1 px-2.5 py-1.5 rounded-2xl backdrop-blur-md border text-xs ${chromeCardCls}`}
+              className={`nodrag nopan flex flex-wrap items-center justify-center gap-1 p-1.5 rounded-[14px] backdrop-blur-md border text-xs ${chromeCardCls}`}
             >
               <button
                 type="button"
                 title="选择与框选 (V)"
                 aria-pressed={interactionMode === 'select'}
                 onClick={() => toggleTool('select')}
-                className={`figma-tool-btn p-2 rounded-xl border border-transparent ${isDark ? 'hover:bg-[#3c3c3c]' : 'hover:bg-[#f0f0f0]'}`}
+                className={`figma-tool-btn p-2 rounded-lg border border-transparent ${isDark ? 'hover:bg-[#3c3c3c]' : 'hover:bg-[#f0f0f0]'}`}
               >
                 <MousePointer2 className="w-4 h-4" />
               </button>
@@ -2228,7 +2228,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
                 title="抓手平移画布 (H)"
                 aria-pressed={interactionMode === 'pan'}
                 onClick={() => toggleTool('pan')}
-                className={`figma-tool-btn p-2 rounded-xl border border-transparent ${isDark ? 'hover:bg-[#3c3c3c]' : 'hover:bg-[#f0f0f0]'}`}
+                className={`figma-tool-btn p-2 rounded-lg border border-transparent ${isDark ? 'hover:bg-[#3c3c3c]' : 'hover:bg-[#f0f0f0]'}`}
               >
                 <Hand className="w-4 h-4" />
               </button>
@@ -2240,7 +2240,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
                 title="画板 / Frame (F)"
                 aria-pressed={interactionMode === 'artboard'}
                 onClick={() => toggleTool('artboard')}
-                className={`figma-tool-btn p-2 rounded-xl border border-transparent ${isDark ? 'hover:bg-[#3c3c3c]' : 'hover:bg-[#f0f0f0]'}`}
+                className={`figma-tool-btn p-2 rounded-lg border border-transparent ${isDark ? 'hover:bg-[#3c3c3c]' : 'hover:bg-[#f0f0f0]'}`}
               >
                 <Frame className="w-4 h-4" />
               </button>
@@ -2249,7 +2249,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
                 title="矩形矢量 (R)"
                 aria-pressed={interactionMode === 'rect'}
                 onClick={() => toggleTool('rect')}
-                className={`figma-tool-btn p-2 rounded-xl border border-transparent ${isDark ? 'hover:bg-[#3c3c3c]' : 'hover:bg-[#f0f0f0]'}`}
+                className={`figma-tool-btn p-2 rounded-lg border border-transparent ${isDark ? 'hover:bg-[#3c3c3c]' : 'hover:bg-[#f0f0f0]'}`}
               >
                 <Square className="w-4 h-4" />
               </button>
@@ -2258,7 +2258,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
                 title="圆形 / 椭圆矢量 (O)"
                 aria-pressed={interactionMode === 'ellipse'}
                 onClick={() => toggleTool('ellipse')}
-                className={`figma-tool-btn p-2 rounded-xl border border-transparent ${isDark ? 'hover:bg-[#3c3c3c]' : 'hover:bg-[#f0f0f0]'}`}
+                className={`figma-tool-btn p-2 rounded-lg border border-transparent ${isDark ? 'hover:bg-[#3c3c3c]' : 'hover:bg-[#f0f0f0]'}`}
               >
                 <Circle className="w-4 h-4" />
               </button>
@@ -2267,7 +2267,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
                 title="箭头 / 直线 (L)"
                 aria-pressed={interactionMode === 'arrow'}
                 onClick={() => toggleTool('arrow')}
-                className={`figma-tool-btn p-2 rounded-xl border border-transparent ${isDark ? 'hover:bg-[#3c3c3c]' : 'hover:bg-[#f0f0f0]'}`}
+                className={`figma-tool-btn p-2 rounded-lg border border-transparent ${isDark ? 'hover:bg-[#3c3c3c]' : 'hover:bg-[#f0f0f0]'}`}
               >
                 <MoveUpRight className="w-4 h-4" />
               </button>
@@ -2276,7 +2276,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
                 title="自由画笔 (P) — 直接画，再点切换"
                 aria-pressed={interactionMode === 'pen'}
                 onClick={() => toggleTool('pen')}
-                className={`figma-tool-btn p-2 rounded-xl border border-transparent ${isDark ? 'hover:bg-[#3c3c3c]' : 'hover:bg-[#f0f0f0]'}`}
+                className={`figma-tool-btn p-2 rounded-lg border border-transparent ${isDark ? 'hover:bg-[#3c3c3c]' : 'hover:bg-[#f0f0f0]'}`}
               >
                 <PenTool className="w-4 h-4" />
               </button>
@@ -2285,7 +2285,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
                 title="文字图层 (T)"
                 aria-pressed={interactionMode === 'text'}
                 onClick={() => toggleTool('text')}
-                className={`figma-tool-btn p-2 rounded-xl border border-transparent ${isDark ? 'hover:bg-[#3c3c3c]' : 'hover:bg-[#f0f0f0]'}`}
+                className={`figma-tool-btn p-2 rounded-lg border border-transparent ${isDark ? 'hover:bg-[#3c3c3c]' : 'hover:bg-[#f0f0f0]'}`}
               >
                 <Type className="w-4 h-4" />
               </button>
@@ -2294,7 +2294,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
 
               <label
                 title="上传图片到画布"
-                className={`px-2.5 py-1.5 rounded-xl flex items-center gap-1 font-medium cursor-pointer ${isDark ? 'hover:bg-[#3c3c3c]' : 'hover:bg-[#f0f0f0]'}`}
+                className={`px-2.5 py-1.5 rounded-lg flex items-center gap-1 font-medium cursor-pointer ${isDark ? 'hover:bg-[#3c3c3c]' : 'hover:bg-[#f0f0f0]'}`}
               >
                 <ImagePlus className="w-4 h-4 text-[#0d99ff]" />
                 <span className="hidden sm:inline">传图</span>
@@ -2327,7 +2327,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
                     openInlinePanel({ kind: 'ai', mode: 'txt2img', node: null });
                   }
                 }}
-                className="px-2.5 py-1.5 rounded-xl bg-[#0d99ff] hover:bg-[#007be5] text-white font-semibold flex items-center gap-1 shadow-sm"
+                className="px-2.5 py-1.5 rounded-lg bg-[#0d99ff] hover:bg-[#007be5] text-white font-semibold flex items-center gap-1 shadow-sm"
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>AI 生图</span>
@@ -2342,7 +2342,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
                   setShowArtboardMenu(false);
                   setFullOverlay({ kind: 'ps', nodeId: null, nodeIds: [], files: [], token: Date.now() });
                 }}
-                className={`px-2.5 py-1.5 rounded-xl flex items-center gap-1 font-medium ${isDark ? 'hover:bg-[#3c3c3c]' : 'hover:bg-[#f0f0f0]'}`}
+                className={`px-2.5 py-1.5 rounded-lg flex items-center gap-1 font-medium ${isDark ? 'hover:bg-[#3c3c3c]' : 'hover:bg-[#f0f0f0]'}`}
               >
                 <Palette className="w-4 h-4 text-[#0d99ff]" />
                 <span className="hidden sm:inline">PS 空白画布</span>
@@ -2356,10 +2356,10 @@ const InfiniteCanvasWorkspace: React.FC = () => {
       {nodes.length === 0 && !inlinePanel && !fullOverlay && !isDrawingMode && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-4">
           <div
-            className={`pointer-events-auto max-w-md w-full backdrop-blur border rounded-3xl p-6 text-center space-y-4 ${chromeCardCls}`}
+            className={`pointer-events-auto max-w-md w-full backdrop-blur border rounded-2xl p-5 text-center space-y-4 ${chromeCardCls}`}
           >
             <div
-              className={`mx-auto w-11 h-11 rounded-2xl flex items-center justify-center ${
+              className={`mx-auto w-11 h-11 rounded-xl flex items-center justify-center ${
                 isDark ? 'bg-[#1f3952] text-[#7cc4fa]' : 'bg-[#e5f4ff] text-[#007be5]'
               }`}
             >
@@ -2374,7 +2374,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
               </p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <label className="btn-tactile-primary py-2 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer">
+              <label className="btn-tactile-primary py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer">
                 <Upload className="w-4 h-4" />
                 上传图片
                 <input
@@ -2404,7 +2404,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
                     height: 600,
                   });
                 }}
-                className="studio-option py-2 px-3 rounded-xl font-semibold flex items-center justify-center gap-1.5"
+                className="studio-option py-2 px-3 rounded-lg font-semibold flex items-center justify-center gap-1.5"
               >
                 <Frame className="w-4 h-4 text-[#0d99ff]" />
                 新建画板
@@ -2415,7 +2415,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
                   const samples = await createSampleImageFiles();
                   await addFilesToCanvas(samples, { tag: '示例' });
                 }}
-                className="studio-option py-2 px-3 rounded-xl font-medium flex items-center justify-center gap-1.5"
+                className="studio-option py-2 px-3 rounded-lg font-medium flex items-center justify-center gap-1.5"
               >
                 <ImagePlus className="w-4 h-4 text-[#0d99ff]" />
                 示例图片

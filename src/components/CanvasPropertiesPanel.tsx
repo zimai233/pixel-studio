@@ -81,6 +81,8 @@ import {
   type InlineTargetNode,
 } from './CanvasInlineToolPanel';
 import { FigmaColorField } from './FigmaColorField';
+import { UiSlider } from './ui/Slider';
+import { UiSelect } from './ui/Select';
 
 export interface InspectableNode {
   id: string;
@@ -318,7 +320,7 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
     <aside
       onPointerDown={(e) => e.stopPropagation()}
       onWheel={(e) => e.stopPropagation()}
-      className={`nodrag nopan w-[280px] h-full flex flex-col backdrop-blur-md border rounded-2xl overflow-hidden text-xs ${cardCls}`}
+      className={`nodrag nopan w-[280px] h-full flex flex-col backdrop-blur-md border rounded-[14px] overflow-hidden text-xs ${cardCls}`}
     >
       {/* Top Right Utility Header (Figma-clean: 3D Mockup CTA + Zoom Dropdown + Collapse) */}
       <div className={`px-2.5 py-2 border-b flex items-center justify-between gap-1.5 shrink-0 ${dividerCls}`}>
@@ -489,13 +491,13 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                       <span>线条粗细</span>
                       <span className="font-mono">{penStrokeWidth} px</span>
                     </div>
-                    <input
-                      type="range"
+                    <UiSlider
                       min={1}
                       max={18}
                       value={penStrokeWidth}
-                      onChange={(e) => onSetPenStrokeWidth?.(Number(e.target.value))}
-                      className="w-full"
+                      onChange={(v) => onSetPenStrokeWidth?.(v)}
+                      uiTheme={uiTheme}
+                      ariaLabel="线条粗细"
                     />
                   </div>
 
@@ -504,14 +506,14 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                       <span>不透明度</span>
                       <span className="font-mono">{Math.round(penOpacity * 100)}%</span>
                     </div>
-                    <input
-                      type="range"
+                    <UiSlider
                       min={0.2}
                       max={1}
                       step={0.05}
                       value={penOpacity}
-                      onChange={(e) => onSetPenOpacity?.(Number(e.target.value))}
-                      className="w-full"
+                      onChange={(v) => onSetPenOpacity?.(v)}
+                      uiTheme={uiTheme}
+                      ariaLabel="画笔不透明度"
                     />
                   </div>
                 </div>
@@ -535,9 +537,6 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                   )}
                 </div>
 
-                <span className={`block text-[10px] font-semibold uppercase ${mutedCls}`}>
-                  Page
-                </span>
                 <FigmaColorField
                   value={effectiveCanvasBg}
                   onChange={(hex) => onSetCustomBg(hex)}
@@ -546,12 +545,6 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                   ariaLabel="画布背景色"
                   popoverTitle="Page"
                 />
-              </div>
-
-              <div className={`pt-3 border-t space-y-1.5 ${dividerCls}`}>
-                <p className={`text-[11px] leading-relaxed ${mutedCls}`}>
-                  点选画布中的图片、画板、矢量或文字，即可在此编辑位置、外观、填充、描边、效果与导出。主题与视图偏好已收纳至左上角设置菜单。
-                </p>
               </div>
             </>
           )}
@@ -590,14 +583,14 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                       <span>不透明度</span>
                       <span className="font-mono">{Math.round((ab.opacity ?? 1) * 100)}%</span>
                     </div>
-                    <input
-                      type="range"
+                    <UiSlider
                       min={0.1}
                       max={1}
                       step={0.05}
                       value={ab.opacity ?? 1}
-                      onChange={(e) => onPatchNodeData(single.id, { opacity: Number(e.target.value) })}
-                      className="w-full"
+                      onChange={(v) => onPatchNodeData(single.id, { opacity: v })}
+                      uiTheme={uiTheme}
+                      ariaLabel="画板不透明度"
                     />
                   </div>
                   <div className="space-y-1">
@@ -605,13 +598,13 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                       <span>圆角 (Radius)</span>
                       <span className="font-mono">{ab.cornerRadius ?? 0} px</span>
                     </div>
-                    <input
-                      type="range"
+                    <UiSlider
                       min={0}
                       max={64}
                       value={ab.cornerRadius ?? 0}
-                      onChange={(e) => onPatchNodeData(single.id, { cornerRadius: Number(e.target.value) })}
-                      className="w-full"
+                      onChange={(v) => onPatchNodeData(single.id, { cornerRadius: v })}
+                      uiTheme={uiTheme}
+                      ariaLabel="画板圆角"
                     />
                   </div>
                 </div>
@@ -666,13 +659,13 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                         <span>粗细</span>
                         <span className="font-mono">{ab.strokeWidth ?? 2} px</span>
                       </div>
-                      <input
-                        type="range"
+                      <UiSlider
                         min={1}
                         max={12}
                         value={ab.strokeWidth ?? 2}
-                        onChange={(e) => onPatchNodeData(single.id, { strokeWidth: Number(e.target.value) })}
-                        className="w-full"
+                        onChange={(v) => onPatchNodeData(single.id, { strokeWidth: v })}
+                        uiTheme={uiTheme}
+                        ariaLabel="画板描边粗细"
                       />
                     </>
                   )}
@@ -758,14 +751,14 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                     <span className="font-medium">不透明度 (Opacity)</span>
                     <span className="font-mono">{Math.round((vec.opacity ?? 1) * 100)}%</span>
                   </div>
-                  <input
-                    type="range"
+                  <UiSlider
                     min={0.1}
                     max={1}
                     step={0.05}
                     value={vec.opacity ?? 1}
-                    onChange={(e) => onPatchNodeData(single.id, { opacity: Number(e.target.value) })}
-                    className="w-full"
+                    onChange={(v) => onPatchNodeData(single.id, { opacity: v })}
+                    uiTheme={uiTheme}
+                    ariaLabel="矢量不透明度"
                   />
                 </div>
 
@@ -800,13 +793,13 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                     <span>描边粗细</span>
                     <span className="font-mono">{vec.strokeWidth ?? 3} px</span>
                   </div>
-                  <input
-                    type="range"
+                  <UiSlider
                     min={1}
                     max={16}
                     value={vec.strokeWidth ?? 3}
-                    onChange={(e) => onPatchNodeData(single.id, { strokeWidth: Number(e.target.value) })}
-                    className="w-full"
+                    onChange={(v) => onPatchNodeData(single.id, { strokeWidth: v })}
+                    uiTheme={uiTheme}
+                    ariaLabel="矢量描边粗细"
                   />
                   {vec.shape === 'rect' && (
                     <div className="flex items-center justify-between pt-1">
@@ -894,13 +887,13 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                       </button>
                     ))}
                   </div>
-                  <input
-                    type="range"
+                  <UiSlider
                     min={12}
                     max={120}
                     value={txt.fontSize}
-                    onChange={(e) => onPatchNodeData(single.id, { fontSize: Number(e.target.value) })}
-                    className="w-full"
+                    onChange={(v) => onPatchNodeData(single.id, { fontSize: v })}
+                    uiTheme={uiTheme}
+                    ariaLabel="字号"
                   />
 
                   <div className="grid grid-cols-4 gap-1 pt-1">
@@ -1107,14 +1100,14 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                       <span>不透明度 (Opacity)</span>
                       <span className="font-mono">{Math.round(imgOpacity * 100)}%</span>
                     </div>
-                    <input
-                      type="range"
+                    <UiSlider
                       min={0}
                       max={1}
                       step={0.05}
                       value={imgOpacity}
-                      onChange={(e) => onPatchNodeData(single.id, { opacity: Number(e.target.value) })}
-                      className="w-full"
+                      onChange={(v) => onPatchNodeData(single.id, { opacity: v })}
+                      uiTheme={uiTheme}
+                      ariaLabel="图像不透明度"
                     />
                   </div>
                   <div className="space-y-1">
@@ -1122,31 +1115,28 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                       <span>圆角 (Corner Radius)</span>
                       <span className="font-mono">{imgRadius} px</span>
                     </div>
-                    <input
-                      type="range"
+                    <UiSlider
                       min={0}
                       max={120}
                       value={imgRadius}
-                      onChange={(e) => onPatchNodeData(single.id, { cornerRadius: Number(e.target.value) })}
-                      className="w-full"
+                      onChange={(v) => onPatchNodeData(single.id, { cornerRadius: v })}
+                      uiTheme={uiTheme}
+                      ariaLabel="图像圆角"
                     />
                   </div>
-                  <label className="flex items-center justify-between gap-2 text-[11px]">
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
                     <span>混合模式</span>
-                    <select
+                    <UiSelect
                       value={imgBlend}
-                      onChange={(e) =>
-                        onPatchNodeData(single.id, { blendMode: e.target.value as BlendModeKind })
+                      onValueChange={(val) =>
+                        onPatchNodeData(single.id, { blendMode: val as BlendModeKind })
                       }
-                      className={`px-2 py-1 rounded-lg border text-[11px] outline-none ${inputCls}`}
-                    >
-                      {BLEND_MODES.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                      options={BLEND_MODES.map((m) => ({ value: m.id, label: m.label }))}
+                      uiTheme={uiTheme}
+                      ariaLabel="混合模式"
+                      className="w-28"
+                    />
+                  </div>
                 </div>
 
                 {/* Fill */}
@@ -1284,15 +1274,13 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                           <span>粗细 (Weight)</span>
                           <span className="font-mono">{img.strokeWidth ?? 2} px</span>
                         </div>
-                        <input
-                          type="range"
+                        <UiSlider
                           min={1}
                           max={24}
                           value={img.strokeWidth ?? 2}
-                          onChange={(e) =>
-                            onPatchNodeData(single.id, { strokeWidth: Number(e.target.value) })
-                          }
-                          className="w-full"
+                          onChange={(v) => onPatchNodeData(single.id, { strokeWidth: v })}
+                          uiTheme={uiTheme}
+                          ariaLabel="图像描边粗细"
                         />
                       </div>
 
@@ -1399,13 +1387,13 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                       <span>图层模糊 (Layer Blur)</span>
                       <span className="font-mono">{blurPx} px</span>
                     </div>
-                    <input
-                      type="range"
+                    <UiSlider
                       min={0}
                       max={24}
                       value={blurPx}
-                      onChange={(e) => onPatchNodeData(single.id, { blur: Number(e.target.value) })}
-                      className="w-full"
+                      onChange={(v) => onPatchNodeData(single.id, { blur: v })}
+                      uiTheme={uiTheme}
+                      ariaLabel="图层模糊"
                     />
                   </div>
                 </div>
@@ -1416,33 +1404,35 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                     导出 (Export)
                   </span>
                   <div className="grid grid-cols-2 gap-1.5">
-                    <select
-                      aria-label="导出倍率"
-                      value={exportScale}
-                      onChange={(e) => setExportScale(Number(e.target.value) as 1 | 2 | 3)}
-                      className={`px-2 py-1.5 rounded-lg border text-[11px] outline-none ${inputCls}`}
-                    >
-                      <option value={1}>1x</option>
-                      <option value={2}>2x</option>
-                      <option value={3}>3x</option>
-                    </select>
-                    <select
-                      aria-label="导出格式"
+                    <UiSelect
+                      ariaLabel="导出倍率"
+                      value={String(exportScale)}
+                      onValueChange={(v) => setExportScale(Number(v) as 1 | 2 | 3)}
+                      options={[
+                        { value: '1', label: '1x' },
+                        { value: '2', label: '2x' },
+                        { value: '3', label: '3x' },
+                      ]}
+                      uiTheme={uiTheme}
+                    />
+                    <UiSelect
+                      ariaLabel="导出格式"
                       value={exportFormat}
-                      onChange={(e) => setExportFormat(e.target.value as 'png' | 'jpeg' | 'webp')}
-                      className={`px-2 py-1.5 rounded-lg border text-[11px] uppercase outline-none ${inputCls}`}
-                    >
-                      <option value="png">PNG</option>
-                      <option value="jpeg">JPG</option>
-                      <option value="webp">WebP</option>
-                    </select>
+                      onValueChange={(v) => setExportFormat(v as 'png' | 'jpeg' | 'webp')}
+                      options={[
+                        { value: 'png', label: 'PNG' },
+                        { value: 'jpeg', label: 'JPG' },
+                        { value: 'webp', label: 'WebP' },
+                      ]}
+                      uiTheme={uiTheme}
+                    />
                   </div>
                   <button
                     type="button"
                     onClick={() =>
                       onExportStyledImage(single.id, { scale: exportScale, format: exportFormat })
                     }
-                    className="btn-tactile-primary w-full py-2 rounded-xl font-semibold flex items-center justify-center gap-1.5"
+                    className="btn-tactile-primary w-full py-2 rounded-lg font-semibold flex items-center justify-center gap-1.5"
                   >
                     <Download className="w-3.5 h-3.5" />
                     导出 {img.title || '图片'} ({exportScale}× {exportFormat.toUpperCase()})

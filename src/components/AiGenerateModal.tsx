@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Settings2, Sparkles, Wand2 } from 'lucide-react';
+import { UiSlider } from './ui/Slider';
 import {
   ASPECT_RATIO_DIMENSIONS,
   generateAiImages,
@@ -147,14 +148,13 @@ export const AiGenerateModal: React.FC<AiGenerateModalProps> = ({
                 <span>重绘幅度 (Denoising Strength)</span>
                 <span className="font-mono">{Math.round(strength * 100)}%</span>
               </div>
-              <input
-                type="range"
+              <UiSlider
                 min={0.15}
                 max={0.95}
                 step={0.05}
                 value={strength}
-                onChange={(e) => setStrength(Number(e.target.value))}
-                className="w-full accent-[#0d99ff]"
+                onChange={setStrength}
+                ariaLabel="重绘幅度"
               />
             </div>
           </div>

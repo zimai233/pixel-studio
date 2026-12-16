@@ -43,6 +43,7 @@ import type {
 } from '../services/aiImageGenerator';
 import { AiGenerateModal } from './AiGenerateModal';
 import { AiSettingsModal } from './AiSettingsModal';
+import { UiSlider } from './ui/Slider';
 
 export interface InlineTargetNode {
   id: string;
@@ -500,13 +501,13 @@ export const CanvasInlineToolPanel: React.FC<CanvasInlineToolPanelProps> = ({
                   <span>去底容差</span>
                   <span className="font-mono">{matteTolerance}</span>
                 </div>
-                <input
-                  type="range"
+                <UiSlider
                   min={5}
                   max={100}
                   value={matteTolerance}
-                  onChange={(e) => setMatteTolerance(Number(e.target.value))}
-                  className="w-full"
+                  onChange={setMatteTolerance}
+                  uiTheme={uiTheme}
+                  ariaLabel="去底容差"
                 />
               </div>
             )}
@@ -516,14 +517,14 @@ export const CanvasInlineToolPanel: React.FC<CanvasInlineToolPanelProps> = ({
                 <span>边缘羽化</span>
                 <span className="font-mono">{matteFeather} px</span>
               </div>
-              <input
-                type="range"
+              <UiSlider
                 min={0}
                 max={5}
                 step={0.5}
                 value={matteFeather}
-                onChange={(e) => setMatteFeather(Number(e.target.value))}
-                className="w-full"
+                onChange={setMatteFeather}
+                uiTheme={uiTheme}
+                ariaLabel="边缘羽化"
               />
             </div>
 
@@ -622,13 +623,13 @@ export const CanvasInlineToolPanel: React.FC<CanvasInlineToolPanelProps> = ({
                   <span>细节锐化</span>
                   <span className="font-mono">{restoreSharp}%</span>
                 </div>
-                <input
-                  type="range"
+                <UiSlider
                   min={0}
                   max={100}
                   value={restoreSharp}
-                  onChange={(e) => setRestoreSharp(Number(e.target.value))}
-                  className="w-full"
+                  onChange={setRestoreSharp}
+                  uiTheme={uiTheme}
+                  ariaLabel="细节锐化"
                 />
               </div>
               <div>
@@ -636,13 +637,13 @@ export const CanvasInlineToolPanel: React.FC<CanvasInlineToolPanelProps> = ({
                   <span>降噪强度</span>
                   <span className="font-mono">{restoreNoise}%</span>
                 </div>
-                <input
-                  type="range"
+                <UiSlider
                   min={0}
                   max={100}
                   value={restoreNoise}
-                  onChange={(e) => setRestoreNoise(Number(e.target.value))}
-                  className="w-full"
+                  onChange={setRestoreNoise}
+                  uiTheme={uiTheme}
+                  ariaLabel="降噪强度"
                 />
               </div>
             </div>
@@ -735,16 +736,16 @@ export const CanvasInlineToolPanel: React.FC<CanvasInlineToolPanelProps> = ({
                   <span>编码质量</span>
                   <span className="font-mono">{compressQuality}%</span>
                 </div>
-                <input
-                  type="range"
+                <UiSlider
                   min={15}
                   max={100}
                   value={compressQuality}
-                  onChange={(e) => {
-                    setCompressQuality(Number(e.target.value));
+                  onChange={(v) => {
+                    setCompressQuality(v);
                     setCompressResults([]);
                   }}
-                  className="w-full"
+                  uiTheme={uiTheme}
+                  ariaLabel="编码质量"
                 />
               </div>
             )}
@@ -907,13 +908,13 @@ export const CanvasInlineToolPanel: React.FC<CanvasInlineToolPanelProps> = ({
                   </button>
                 ))}
               </div>
-              <input
-                type="range"
+              <UiSlider
                 min={0}
                 max={50}
                 value={quickRadiusPct}
-                onChange={(e) => setQuickRadiusPct(Number(e.target.value))}
-                className="w-full"
+                onChange={setQuickRadiusPct}
+                uiTheme={uiTheme}
+                ariaLabel="圆角百分比"
               />
             </div>
 
@@ -927,14 +928,14 @@ export const CanvasInlineToolPanel: React.FC<CanvasInlineToolPanelProps> = ({
                 className={`w-full px-2.5 py-1.5 rounded-lg border outline-none focus:border-[#0d99ff] ${surfaceCls}`}
               />
               {quickWatermark.trim() && (
-                <input
-                  type="range"
+                <UiSlider
                   min={0.1}
                   max={0.9}
                   step={0.05}
                   value={quickWatermarkOpacity}
-                  onChange={(e) => setQuickWatermarkOpacity(Number(e.target.value))}
-                  className="w-full"
+                  onChange={setQuickWatermarkOpacity}
+                  uiTheme={uiTheme}
+                  ariaLabel="水印不透明度"
                 />
               )}
             </div>
@@ -1025,13 +1026,13 @@ export const CanvasInlineToolPanel: React.FC<CanvasInlineToolPanelProps> = ({
                 <span>图片间距</span>
                 <span className="font-mono">{collageGap} px</span>
               </div>
-              <input
-                type="range"
+              <UiSlider
                 min={0}
                 max={32}
                 value={collageGap}
-                onChange={(e) => setCollageGap(Number(e.target.value))}
-                className="w-full"
+                onChange={setCollageGap}
+                uiTheme={uiTheme}
+                ariaLabel="图片间距"
               />
             </div>
             <div className="grid grid-cols-4 gap-1.5">
