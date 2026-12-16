@@ -88,6 +88,12 @@ import {
   type CanvasUiTheme,
 } from '../utils/canvasTheme';
 import { computeSmartSnap, type AlignmentGuide } from '../utils/canvasSnap';
+import {
+  computeAxisConstrainedPoint,
+  computeFigmaDrawLine,
+  computeFigmaDrawRect,
+  resolveFigmaOpacityShortcut,
+} from '../utils/figmaModifiers';
 import { exportStyledImageNode } from '../utils/nodeExport';
 import { cropImageFileNormalized } from '../utils/quickImageOps';
 import { buildSmoothSvgPath, normalizeFreehandPoints } from '../utils/vectorPath';
@@ -118,6 +124,9 @@ interface DrawDraft {
   startLocal: { x: number; y: number };
   currentLocal: { x: number; y: number };
   localPoints: Array<{ x: number; y: number }>;
+  lastClient: { x: number; y: number };
+  shiftKey: boolean;
+  altKey: boolean;
 }
 
 const ARTBOARD_PRESETS = [
@@ -261,6 +270,11 @@ const InfiniteCanvasWorkspace: React.FC = () => {
   const toastTimerRef = useRef<number | null>(null);
   const createdUrlsRef = useRef<Set<string>>(new Set());
   const overlayPanRef = useRef<{ pointerId: number; lastX: number; lastY: number } | null>(null);
+  const drawDraftRef = useRef<DrawDraft | null>(null);
+  drawDraftRef.current = drawDraft;
+  const drawSpaceHeldRef = useRef(false);
+  const dragSessionRef = useRef<{ nodeId: string; origin: { x: number; y: number }; altDuplicated: boolean } | null>(null);
+  const opacityShortcutRef = useRef<{ digit: number | null; ts: number }>({ digit: null, ts: 0 });
 
   const imageActionRef = useRef<(nodeId: string, action: CanvasActionKind) => void>(() => {});
   const cropConfirmRef = useRef<(nodeId: string, rect: NormalizedCropRect) => void>(() => {});
@@ -271,7 +285,8 @@ const InfiniteCanvasWorkspace: React.FC = () => {
   const isDark = uiTheme === 'dark';
   const effectiveCanvasBg = customCanvasBg ?? DEFAULT_CANVAS_BG[uiTheme];
   const dotColor = useMemo(() => computeDotColorForBg(effectiveCanvasBg), [effectiveCanvasBg]);
-  const isDrawingMode = interactionMode !== 'select' && interactionMode !== 'pan' && !spacePanning;
+  const isDrawingMode =
+    interactionMode !== 'select' && interactionMode !== 'pan' && (!spacePanning || Boolean(drawDraft));
 
   const notify = useCallback((msg: string) => {
     setToast(msg);
@@ -1042,6 +1057,9 @@ const InfiniteCanvasWorkspace: React.FC = () => {
       startLocal: local,
       currentLocal: local,
       localPoints: [local],
+      lastClient: { x: e.clientX, y: e.clientY },
+      shiftKey: e.shiftKey,
+      altKey: e.altKey,
     });
   };
 
@@ -1059,6 +1077,22 @@ const InfiniteCanvasWorkspace: React.FC = () => {
     const local = { x: e.clientX - rect.left, y: e.clientY - rect.top };
     setDrawDraft((prev) => {
       if (!prev) return null;
+      if (drawSpaceHeldRef.current) {
+        const dx = e.clientX - prev.lastClient.x;
+        const dy = e.clientY - prev.lastClient.y;
+        return {
+          ...prev,
+          startScreen: { x: prev.startScreen.x + dx, y: prev.startScreen.y + dy },
+          currentScreen: { x: prev.currentScreen.x + dx, y: prev.currentScreen.y + dy },
+          screenPoints: prev.screenPoints.map((pt) => ({ x: pt.x + dx, y: pt.y + dy })),
+          startLocal: { x: prev.startLocal.x + dx, y: prev.startLocal.y + dy },
+          currentLocal: { x: prev.currentLocal.x + dx, y: prev.currentLocal.y + dy },
+          localPoints: prev.localPoints.map((pt) => ({ x: pt.x + dx, y: pt.y + dy })),
+          lastClient: { x: e.clientX, y: e.clientY },
+          shiftKey: e.shiftKey,
+          altKey: e.altKey,
+        };
+      }
       let nextScreenPts = prev.screenPoints;
       let nextLocalPts = prev.localPoints;
       if (prev.mode === 'pen') {
@@ -1074,6 +1108,9 @@ const InfiniteCanvasWorkspace: React.FC = () => {
         currentLocal: local,
         screenPoints: nextScreenPts,
         localPoints: nextLocalPts,
+        lastClient: { x: e.clientX, y: e.clientY },
+        shiftKey: e.shiftKey,
+        altKey: e.altKey,
       };
     });
   };
@@ -1090,6 +1127,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
+    drawSpaceHeldRef.current = false;
 
     const p1 = screenToFlowPosition(drawDraft.startScreen);
     const p2 = screenToFlowPosition(drawDraft.currentScreen);
@@ -1131,26 +1169,39 @@ const InfiniteCanvasWorkspace: React.FC = () => {
       return;
     }
 
-    const dx = Math.abs(p2.x - p1.x);
-    const dy = Math.abs(p2.y - p1.y);
-    const isClick = dx < 12 && dy < 12;
+    const rawDx = Math.abs(p2.x - p1.x);
+    const rawDy = Math.abs(p2.y - p1.y);
+    const isClick = rawDx < 12 && rawDy < 12;
+    const modRect = computeFigmaDrawRect(p1, p2, {
+      shiftKey: e.shiftKey || drawDraft.shiftKey,
+      altKey: e.altKey || drawDraft.altKey,
+    });
 
     if (drawDraft.mode === 'artboard') {
       const bounds = isClick
         ? { x: p1.x - 400, y: p1.y - 300, width: 800, height: 600 }
-        : { x: Math.min(p1.x, p2.x), y: Math.min(p1.y, p2.y), width: Math.max(160, dx), height: Math.max(120, dy) };
+        : {
+            x: modRect.x,
+            y: modRect.y,
+            width: Math.max(160, modRect.width),
+            height: Math.max(120, modRect.height),
+          };
       createArtboardNode(bounds);
       setDrawDraft(null);
       return;
     }
 
     if (drawDraft.mode === 'arrow') {
-      const minX = isClick ? p1.x : Math.min(p1.x, p2.x);
-      const minY = isClick ? p1.y : Math.min(p1.y, p2.y);
-      const w = isClick ? 180 : Math.max(32, dx);
-      const h = isClick ? 60 : Math.max(32, dy);
-      const endPt = isClick ? { x: p1.x + 180, y: p1.y } : p2;
-      const startPt = p1;
+      const modLine = computeFigmaDrawLine(p1, p2, {
+        shiftKey: e.shiftKey || drawDraft.shiftKey,
+        altKey: e.altKey || drawDraft.altKey,
+      });
+      const startPt = modLine.start;
+      const endPt = isClick ? { x: p1.x + 180, y: p1.y } : modLine.end;
+      const minX = isClick ? p1.x : Math.min(startPt.x, endPt.x);
+      const minY = isClick ? p1.y : Math.min(startPt.y, endPt.y);
+      const w = isClick ? 180 : Math.max(32, Math.abs(endPt.x - startPt.x));
+      const h = isClick ? 60 : Math.max(32, Math.abs(endPt.y - startPt.y));
       const normPts = [
         { x: ((startPt.x - minX) / w) * 100, y: ((startPt.y - minY) / h) * 100 },
         { x: ((endPt.x - minX) / w) * 100, y: ((endPt.y - minY) / h) * 100 },
@@ -1186,7 +1237,12 @@ const InfiniteCanvasWorkspace: React.FC = () => {
 
     const bounds = isClick
       ? { x: p1.x - 90, y: p1.y - 60, width: 180, height: 120 }
-      : { x: Math.min(p1.x, p2.x), y: Math.min(p1.y, p2.y), width: Math.max(28, dx), height: Math.max(28, dy) };
+      : {
+          x: modRect.x,
+          y: modRect.y,
+          width: Math.max(28, modRect.width),
+          height: Math.max(28, modRect.height),
+        };
     const id = `vec-${crypto.randomUUID().slice(0, 8)}`;
     const isEllipse = drawDraft.mode === 'ellipse';
     const node: VectorCanvasNode = {
@@ -1219,6 +1275,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
+    drawSpaceHeldRef.current = false;
     overlayPanRef.current = null;
     setDrawDraft(null);
   };
@@ -1288,15 +1345,74 @@ const InfiniteCanvasWorkspace: React.FC = () => {
     [notify]
   );
 
+  const handleNodeDragStart = useCallback(
+    (evt: MouseEvent | TouchEvent, dragged: Node) => {
+      const liveNode = nodesRef.current.find((n) => n.id === dragged.id);
+      if (!liveNode || liveNode.data.locked) {
+        dragSessionRef.current = null;
+        return;
+      }
+
+      if ('altKey' in evt && evt.altKey) {
+        // Figma Alt+Drag duplicate: leave an unselected clone at origin while dragging the live copy
+        const copy = {
+          ...cloneNodeWithOffset(liveNode, getNextLayerZIndex(nodesRef.current, liveNode.type === 'artboardNode'), 0),
+          selected: false,
+          zIndex: liveNode.zIndex ?? 1,
+          data: {
+            ...liveNode.data,
+            title: String(liveNode.data.title || '图层'),
+          },
+        } as CanvasNode;
+        setNodes((prev): CanvasNode[] => [
+          ...prev.map((n) =>
+            n.id === liveNode.id
+              ? ({
+                  ...n,
+                  zIndex: getNextLayerZIndex(prev, liveNode.type === 'artboardNode'),
+                } as CanvasNode)
+              : n
+          ),
+          copy,
+        ]);
+        dragSessionRef.current = { nodeId: dragged.id, origin: { ...dragged.position }, altDuplicated: true };
+      } else {
+        dragSessionRef.current = { nodeId: dragged.id, origin: { ...dragged.position }, altDuplicated: false };
+      }
+    },
+    [cloneNodeWithOffset, getNextLayerZIndex, setNodes]
+  );
+
   const handleNodeDrag = useCallback(
-    (_evt: unknown, dragged: Node) => {
+    (evt: MouseEvent | TouchEvent, dragged: Node) => {
+      const session = dragSessionRef.current;
+      let targetPos = dragged.position;
+
+      if ('shiftKey' in evt && evt.shiftKey && session && session.nodeId === dragged.id) {
+        targetPos = computeAxisConstrainedPoint(session.origin, dragged.position);
+      }
+
       if (!snapEnabled) {
         if (snapGuides.length > 0) setSnapGuides([]);
+        if (targetPos.x !== dragged.position.x || targetPos.y !== dragged.position.y) {
+          setNodes((prev) =>
+            prev.map((n) =>
+              n.id === dragged.id ? ({ ...n, position: targetPos } as CanvasNode) : n
+            )
+          );
+        }
         return;
       }
       const selectedCount = nodesRef.current.filter((n) => n.selected).length;
       if (selectedCount > 1) {
         if (snapGuides.length > 0) setSnapGuides([]);
+        if (targetPos.x !== dragged.position.x || targetPos.y !== dragged.position.y) {
+          setNodes((prev) =>
+            prev.map((n) =>
+              n.id === dragged.id ? ({ ...n, position: targetPos } as CanvasNode) : n
+            )
+          );
+        }
         return;
       }
 
@@ -1314,7 +1430,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
 
       const threshold = 6 / Math.max(0.2, getZoom());
       const snap = computeSmartSnap(
-        { id: dragged.id, x: dragged.position.x, y: dragged.position.y, width: w, height: h },
+        { id: dragged.id, x: targetPos.x, y: targetPos.y, width: w, height: h },
         peers,
         threshold
       );
@@ -1332,6 +1448,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
   );
 
   const handleNodeDragStop = useCallback(() => {
+    dragSessionRef.current = null;
     setSnapGuides([]);
   }, []);
 
@@ -1373,6 +1490,19 @@ const InfiniteCanvasWorkspace: React.FC = () => {
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (fullOverlay || isEditable(e.target)) return;
+
+      if (drawDraftRef.current) {
+        if (e.code === 'Space') {
+          e.preventDefault();
+          drawSpaceHeldRef.current = true;
+          return;
+        }
+        if (e.key === 'Shift' || e.key === 'Alt') {
+          if (e.key === 'Alt') e.preventDefault();
+          setDrawDraft((prev) => (prev ? { ...prev, shiftKey: e.shiftKey, altKey: e.altKey } : null));
+          return;
+        }
+      }
 
       if (e.code === 'Space' && !croppingNodeId) {
         e.preventDefault();
@@ -1439,6 +1569,44 @@ const InfiniteCanvasWorkspace: React.FC = () => {
         return;
       }
 
+      if (e.altKey && selectedNodes.length >= 2) {
+        if (e.code === 'KeyA') {
+          e.preventDefault();
+          handleAlignSelected('left');
+          return;
+        }
+        if (e.code === 'KeyD') {
+          e.preventDefault();
+          handleAlignSelected('right');
+          return;
+        }
+        if (e.code === 'KeyH') {
+          e.preventDefault();
+          handleAlignSelected('center-x');
+          return;
+        }
+        if (e.code === 'KeyW') {
+          e.preventDefault();
+          handleAlignSelected('top');
+          return;
+        }
+        if (e.code === 'KeyS') {
+          e.preventDefault();
+          handleAlignSelected('bottom');
+          return;
+        }
+        if (e.code === 'KeyV') {
+          e.preventDefault();
+          handleAlignSelected('center-y');
+          return;
+        }
+      }
+
+      if (e.shiftKey && (e.code === 'Digit0' || e.key === ')')) {
+        e.preventDefault();
+        void zoomTo(1, { duration: 200 });
+        return;
+      }
       if (e.shiftKey && (key === '!' || e.key === '1' || e.code === 'Digit1')) {
         e.preventDefault();
         void fitView({ padding: 0.25, duration: 280 });
@@ -1459,6 +1627,46 @@ const InfiniteCanvasWorkspace: React.FC = () => {
       if (e.shiftKey && key === 'g') {
         e.preventDefault();
         setShowDotGrid((v) => !v);
+        return;
+      }
+      if (e.shiftKey && key === 'h' && selectedImageNodes.length > 0) {
+        e.preventDefault();
+        selectedImageNodes.forEach((n) => patchNodeData(n.id, { flipH: !n.data.flipH }));
+        return;
+      }
+      if (e.shiftKey && key === 'v' && selectedImageNodes.length > 0) {
+        e.preventDefault();
+        selectedImageNodes.forEach((n) => patchNodeData(n.id, { flipV: !n.data.flipV }));
+        return;
+      }
+
+      if (!e.altKey && !e.shiftKey && /^Digit[0-9]$/.test(e.code) && selectedNodes.length > 0 && !croppingNodeId) {
+        e.preventDefault();
+        const digit = Number(e.code.slice(5));
+        const now = performance.now();
+        const res = resolveFigmaOpacityShortcut(
+          digit,
+          opacityShortcutRef.current.digit,
+          now - opacityShortcutRef.current.ts
+        );
+        opacityShortcutRef.current = { digit: res.nextPrevDigit, ts: now };
+        selectedNodes.forEach((n) => {
+          if (n.type === 'imageNode' || n.type === 'artboardNode' || n.type === 'vectorNode') {
+            patchNodeData(n.id, { opacity: res.opacity });
+          }
+        });
+        notify(`不透明度 ${Math.round(res.opacity * 100)}%`);
+        return;
+      }
+
+      if (e.key === '=' || e.key === '+') {
+        e.preventDefault();
+        void zoomIn({ duration: 150 });
+        return;
+      }
+      if (e.key === '-') {
+        e.preventDefault();
+        void zoomOut({ duration: 150 });
         return;
       }
       if (e.key === ']' || e.key === '[') {
@@ -1491,7 +1699,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
 
       if (key === 'v') toggleTool('select');
       else if (key === 'h') toggleTool('pan');
-      else if (key === 'f') toggleTool('artboard');
+      else if (key === 'f' || key === 'a') toggleTool('artboard');
       else if (key === 'r') toggleTool('rect');
       else if (key === 'o') toggleTool('ellipse');
       else if (key === 'l') toggleTool('arrow');
@@ -1509,9 +1717,18 @@ const InfiniteCanvasWorkspace: React.FC = () => {
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
-      if (e.code === 'Space') setSpacePanning(false);
+      if (e.code === 'Space') {
+        drawSpaceHeldRef.current = false;
+        setSpacePanning(false);
+      }
+      if (drawDraftRef.current && (e.key === 'Shift' || e.key === 'Alt')) {
+        setDrawDraft((prev) => (prev ? { ...prev, shiftKey: e.shiftKey, altKey: e.altKey } : null));
+      }
     };
-    const onBlur = () => setSpacePanning(false);
+    const onBlur = () => {
+      drawSpaceHeldRef.current = false;
+      setSpacePanning(false);
+    };
 
     window.addEventListener('paste', onPaste);
     window.addEventListener('keydown', onKeyDown);
@@ -1533,8 +1750,10 @@ const InfiniteCanvasWorkspace: React.FC = () => {
     selectedImageNodes,
     croppingNodeId,
     handleDuplicateCommonNode,
+    handleAlignSelected,
     handleReorderLayer,
     handleToggleLockById,
+    patchNodeData,
     deleteNodesByIds,
     toggleTool,
     setNodes,
@@ -1611,6 +1830,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
         }
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
+        onNodeDragStart={handleNodeDragStart}
         onNodeDrag={handleNodeDrag}
         onNodeDragStop={handleNodeDragStop}
         onNodeContextMenu={(e, node) => {
@@ -1693,59 +1913,69 @@ const InfiniteCanvasWorkspace: React.FC = () => {
             onContextMenu={(e) => e.preventDefault()}
             className="absolute inset-0 z-[15] cursor-crosshair touch-none"
           >
-            {drawDraft && (
-              <svg className="w-full h-full pointer-events-none">
-                {drawDraft.mode === 'pen' && drawDraft.localPoints.length >= 2 && (
-                  <path
-                    d={buildSmoothSvgPath(drawDraft.localPoints)}
-                    fill="none"
-                    stroke={penStrokeColor}
-                    strokeWidth={Math.max(1, penStrokeWidth * getZoom())}
-                    strokeOpacity={penOpacity}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                )}
-                {(drawDraft.mode === 'rect' || drawDraft.mode === 'artboard') && (
-                  <rect
-                    x={Math.min(drawDraft.startLocal.x, drawDraft.currentLocal.x)}
-                    y={Math.min(drawDraft.startLocal.y, drawDraft.currentLocal.y)}
-                    width={Math.abs(drawDraft.currentLocal.x - drawDraft.startLocal.x)}
-                    height={Math.abs(drawDraft.currentLocal.y - drawDraft.startLocal.y)}
-                    fill={
-                      drawDraft.mode === 'artboard'
-                        ? 'rgba(255,255,255,0.45)'
-                        : 'rgba(13, 153, 255, 0.12)'
-                    }
-                    stroke="#0d99ff"
-                    strokeWidth={2}
-                    strokeDasharray={drawDraft.mode === 'artboard' ? '6 4' : undefined}
-                  />
-                )}
-                {drawDraft.mode === 'ellipse' && (
-                  <ellipse
-                    cx={(drawDraft.startLocal.x + drawDraft.currentLocal.x) / 2}
-                    cy={(drawDraft.startLocal.y + drawDraft.currentLocal.y) / 2}
-                    rx={Math.abs(drawDraft.currentLocal.x - drawDraft.startLocal.x) / 2}
-                    ry={Math.abs(drawDraft.currentLocal.y - drawDraft.startLocal.y) / 2}
-                    fill="rgba(13, 153, 255, 0.12)"
-                    stroke="#0d99ff"
-                    strokeWidth={2}
-                  />
-                )}
-                {drawDraft.mode === 'arrow' && (
-                  <line
-                    x1={drawDraft.startLocal.x}
-                    y1={drawDraft.startLocal.y}
-                    x2={drawDraft.currentLocal.x}
-                    y2={drawDraft.currentLocal.y}
-                    stroke="#0d99ff"
-                    strokeWidth={3}
-                    strokeDasharray="6 4"
-                  />
-                )}
-              </svg>
-            )}
+            {drawDraft && (() => {
+              const previewRect = computeFigmaDrawRect(drawDraft.startLocal, drawDraft.currentLocal, {
+                shiftKey: drawDraft.shiftKey,
+                altKey: drawDraft.altKey,
+              });
+              const previewLine = computeFigmaDrawLine(drawDraft.startLocal, drawDraft.currentLocal, {
+                shiftKey: drawDraft.shiftKey,
+                altKey: drawDraft.altKey,
+              });
+              return (
+                <svg className="w-full h-full pointer-events-none">
+                  {drawDraft.mode === 'pen' && drawDraft.localPoints.length >= 2 && (
+                    <path
+                      d={buildSmoothSvgPath(drawDraft.localPoints)}
+                      fill="none"
+                      stroke={penStrokeColor}
+                      strokeWidth={Math.max(1, penStrokeWidth * getZoom())}
+                      strokeOpacity={penOpacity}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  )}
+                  {(drawDraft.mode === 'rect' || drawDraft.mode === 'artboard') && (
+                    <rect
+                      x={previewRect.x}
+                      y={previewRect.y}
+                      width={previewRect.width}
+                      height={previewRect.height}
+                      fill={
+                        drawDraft.mode === 'artboard'
+                          ? 'rgba(255,255,255,0.45)'
+                          : 'rgba(13, 153, 255, 0.12)'
+                      }
+                      stroke="#0d99ff"
+                      strokeWidth={2}
+                      strokeDasharray={drawDraft.mode === 'artboard' ? '6 4' : undefined}
+                    />
+                  )}
+                  {drawDraft.mode === 'ellipse' && (
+                    <ellipse
+                      cx={previewRect.x + previewRect.width / 2}
+                      cy={previewRect.y + previewRect.height / 2}
+                      rx={previewRect.width / 2}
+                      ry={previewRect.height / 2}
+                      fill="rgba(13, 153, 255, 0.12)"
+                      stroke="#0d99ff"
+                      strokeWidth={2}
+                    />
+                  )}
+                  {drawDraft.mode === 'arrow' && (
+                    <line
+                      x1={previewLine.start.x}
+                      y1={previewLine.start.y}
+                      x2={previewLine.end.x}
+                      y2={previewLine.end.y}
+                      stroke="#0d99ff"
+                      strokeWidth={3}
+                      strokeDasharray="6 4"
+                    />
+                  )}
+                </svg>
+              );
+            })()}
           </div>
         )}
 

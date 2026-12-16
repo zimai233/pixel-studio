@@ -1,6 +1,7 @@
 import React, { memo, useState } from 'react';
-import { NodeResizer, type NodeProps } from '@xyflow/react';
+import { type NodeProps } from '@xyflow/react';
 import type { CanvasTextNodeData } from '../types/canvas';
+import { FigmaNodeResizer } from './FigmaNodeResizer';
 
 export const CanvasTextNode: React.FC<NodeProps> = memo(({ id, data, selected }) => {
   const txt = data as CanvasTextNodeData;
@@ -8,12 +9,11 @@ export const CanvasTextNode: React.FC<NodeProps> = memo(({ id, data, selected })
 
   return (
     <div className="relative w-full h-full group select-none">
-      <NodeResizer
+      <FigmaNodeResizer
+        nodeId={id}
         isVisible={Boolean(selected && !txt.locked && !editing)}
         minWidth={80}
         minHeight={36}
-        lineClassName="!border-[#0d99ff]"
-        handleClassName="!w-2.5 !h-2.5 !bg-white !border-2 !border-[#0d99ff] !rounded-sm"
       />
 
       <div

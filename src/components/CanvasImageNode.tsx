@@ -1,12 +1,12 @@
 import React, { memo, useEffect, useRef, useState } from 'react';
 import {
   Handle,
-  NodeResizer,
   NodeToolbar,
   Position,
   useNodesStore,
   type NodeProps,
 } from '@xyflow/react';
+import { FigmaNodeResizer } from './FigmaNodeResizer';
 import {
   Check,
   Crop,
@@ -165,13 +165,11 @@ export const CanvasImageNode: React.FC<NodeProps> = memo(({ id, data, selected }
 
   return (
     <div className="relative w-full h-full group select-none">
-      <NodeResizer
+      <FigmaNodeResizer
+        nodeId={id}
         isVisible={Boolean(selected && !nodeData.locked && !isCropping)}
-        keepAspectRatio
-        minWidth={120}
-        minHeight={90}
-        lineClassName="!border-[#0d99ff]"
-        handleClassName="!w-2.5 !h-2.5 !bg-white !border-2 !border-[#0d99ff] !rounded-sm"
+        minWidth={60}
+        minHeight={40}
       />
 
       {/* Figma-style screen-space floating action toolbar */}

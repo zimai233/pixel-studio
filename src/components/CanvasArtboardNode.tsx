@@ -1,6 +1,7 @@
 import React, { memo, useState } from 'react';
-import { NodeResizer, type NodeProps } from '@xyflow/react';
+import { type NodeProps } from '@xyflow/react';
 import { Frame, Lock } from 'lucide-react';
+import { FigmaNodeResizer } from './FigmaNodeResizer';
 import type { CanvasArtboardNodeData } from '../types/canvas';
 
 export const CanvasArtboardNode: React.FC<NodeProps> = memo(
@@ -16,12 +17,11 @@ export const CanvasArtboardNode: React.FC<NodeProps> = memo(
 
     return (
       <div className="relative w-full h-full group select-none">
-        <NodeResizer
+        <FigmaNodeResizer
+          nodeId={id}
           isVisible={Boolean(selected && !ab.locked)}
           minWidth={160}
           minHeight={120}
-          lineClassName="!border-[#0d99ff]"
-          handleClassName="!w-2.5 !h-2.5 !bg-white !border-2 !border-[#0d99ff] !rounded-sm"
         />
 
         {/* Top-left Figma Frame Title */}
