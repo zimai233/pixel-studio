@@ -4,6 +4,7 @@ import JSZip from 'jszip';
 import {
   Archive,
   Brush,
+  Check,
   ChevronDown,
   ChevronUp,
   Download,
@@ -871,8 +872,9 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
                     {progress.message}
                   </span>
                 ) : hasMatted ? (
-                  <span className="px-2.5 py-1 rounded-full bg-emerald-700/10 text-emerald-700 border border-emerald-700/20 font-medium">
-                    ✓ 已抠图{matteDurationMs !== null ? ` (${(matteDurationMs / 1000).toFixed(1)}s)` : ''}
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-700/10 text-emerald-700 border border-emerald-700/20 font-medium">
+                    <Check className="w-3.5 h-3.5" />
+                    已抠图{matteDurationMs !== null ? ` (${(matteDurationMs / 1000).toFixed(1)}s)` : ''}
                   </span>
                 ) : (
                   <span className="px-2.5 py-1 rounded-full bg-[#eeedff] text-[#5952ce] border border-[#e2e3ec] font-medium">

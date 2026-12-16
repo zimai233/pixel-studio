@@ -2,14 +2,18 @@ import React, { useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  Boxes,
   Circle,
   Eye,
   EyeOff,
   Frame,
   Image as ImageIcon,
   Lock,
+  Minus,
+  MoveUpRight,
   PanelLeftClose,
   PenTool,
+  Plus,
   Square,
   Trash2,
   Type,
@@ -96,6 +100,8 @@ export const CanvasLayersPanel: React.FC<CanvasLayersPanelProps> = ({
       const v = node.data as CanvasVectorNodeData;
       if (v.shape === 'ellipse') return <Circle className="w-3.5 h-3.5 text-[#6c65f2] shrink-0" />;
       if (v.shape === 'freehand') return <PenTool className="w-3.5 h-3.5 text-[#6c65f2] shrink-0" />;
+      if (v.shape === 'arrow') return <MoveUpRight className="w-3.5 h-3.5 text-[#6c65f2] shrink-0" />;
+      if (v.shape === 'line') return <Minus className="w-3.5 h-3.5 text-[#6c65f2] shrink-0" />;
       return <Square className="w-3.5 h-3.5 text-[#6c65f2] shrink-0" />;
     }
     return <ImageIcon className="w-3.5 h-3.5 text-[#6c65f2] shrink-0" />;
@@ -127,7 +133,9 @@ export const CanvasLayersPanel: React.FC<CanvasLayersPanelProps> = ({
       {/* Brand Header */}
       <div className={`px-3 py-2.5 border-b flex items-center justify-between gap-2 shrink-0 ${dividerCls}`}>
         <div className="flex items-center gap-2 min-w-0">
-          <img src="./pixel.svg" alt="" className="size-6 shrink-0" />
+          <span className="w-6 h-6 rounded-lg bg-gradient-to-br from-[#7772ff] to-[#564be0] text-white flex items-center justify-center shrink-0">
+            <Boxes className="w-3.5 h-3.5" />
+          </span>
           <div className="min-w-0">
             <span className="text-xs font-semibold tracking-tight block truncate">Pixel Studio</span>
             <span className={`text-[10px] block truncate ${mutedCls}`}>Figma 无限画布</span>
@@ -151,21 +159,23 @@ export const CanvasLayersPanel: React.FC<CanvasLayersPanelProps> = ({
             type="button"
             onClick={onAddArtboard}
             title="新建画板"
-            className={`px-1.5 py-0.5 rounded text-[10px] border ${
+            className={`px-1.5 py-0.5 rounded text-[10px] border flex items-center gap-0.5 ${
               isDark ? 'border-[#383d58] hover:bg-[#2a2e45]' : 'border-[#e2e3ec] hover:bg-[#eeedff]'
             }`}
           >
-            +画板
+            <Plus className="w-2.5 h-2.5" />
+            画板
           </button>
           <button
             type="button"
             onClick={onAddText}
             title="新建文字"
-            className={`px-1.5 py-0.5 rounded text-[10px] border ${
+            className={`px-1.5 py-0.5 rounded text-[10px] border flex items-center gap-0.5 ${
               isDark ? 'border-[#383d58] hover:bg-[#2a2e45]' : 'border-[#e2e3ec] hover:bg-[#eeedff]'
             }`}
           >
-            +文字
+            <Plus className="w-2.5 h-2.5" />
+            文字
           </button>
           <label
             title="上传图片"

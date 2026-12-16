@@ -21,6 +21,8 @@ import {
   Frame,
   GitBranch,
   Grid2x2,
+  Group,
+  Image as ImageIcon,
   ImagePlus,
   Layers,
   LayoutGrid,
@@ -35,6 +37,7 @@ import {
   Plus,
   RotateCcw,
   Settings2,
+  Shapes,
   Smartphone,
   Sun,
   Trash2,
@@ -705,7 +708,10 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
             return (
               <>
                 <div className="space-y-2">
-                  <span className="font-semibold text-xs">矢量图形属性</span>
+                  <span className="font-semibold text-xs flex items-center gap-1.5">
+                    <Shapes className="w-3.5 h-3.5 text-[#6c65f2]" />
+                    矢量图形属性
+                  </span>
                   <div className="grid grid-cols-2 gap-1.5">
                     {renderNumberField('X', singleX, (x) => onUpdateGeometry(single.id, { x }))}
                     {renderNumberField('Y', singleY, (y) => onUpdateGeometry(single.id, { y }))}
@@ -992,7 +998,10 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
               <>
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="font-semibold text-xs">图片属性</span>
+                    <span className="font-semibold text-xs flex items-center gap-1.5">
+                      <ImageIcon className="w-3.5 h-3.5 text-[#6c65f2]" />
+                      图片属性
+                    </span>
                     <span className="px-1.5 py-0.5 rounded bg-[#eeedff] text-[#554cca] text-[10px] font-medium">
                       {img.sourceTag}
                     </span>
@@ -1037,7 +1046,8 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
           {selectedNodes.length >= 2 && (
             <>
               <div className="space-y-2.5">
-                <span className="font-semibold text-xs">
+                <span className="font-semibold text-xs flex items-center gap-1.5">
+                  <Group className="w-3.5 h-3.5 text-[#6c65f2]" />
                   多选对齐（已选 {selectedNodes.length} 项）
                 </span>
                 <div className="grid grid-cols-6 gap-1">

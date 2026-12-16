@@ -22,6 +22,7 @@ import {
   Undo2,
   Unlock,
   Upload,
+  X,
 } from 'lucide-react';
 import {
   computeEffectiveRect,
@@ -749,7 +750,7 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
                   <input type="file" aria-label={'上传'+label} accept="image/*,video/*" className="hidden"
                     onChange={e=>{upload(e.target.files?.[0]); e.target.value='';}}/>
                 </label>
-                {state.name && <button aria-label={'清除'+label} onClick={state.clear}>×</button>}
+                {state.name && <button aria-label={'清除'+label} onClick={state.clear} className="inline-flex items-center justify-center"><X className="w-3.5 h-3.5" /></button>}
                 {state.error && <span role="alert">{state.error}</span>}
               </div>;
             })}

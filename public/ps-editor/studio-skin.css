@@ -52,3 +52,23 @@ body.theme-dark .submenu .logo {
   outline: 2px solid #847afa;
   outline-offset: 2px;
 }
+
+/* Harmonize PS editor toolbar & gradient/external icons with crisp Lucide SVGs */
+.sidebar_left .item:after {
+  background-size: 18px 18px;
+}
+
+.sidebar_left .gradient:after {
+  background-image: url('images/icons/blend.svg');
+  background-size: 18px 18px;
+  filter: var(--menu-icons-filter);
+}
+
+.sidebar_left .gradient.active:after {
+  filter: var(--menu-icons-filter-active);
+}
+
+.external {
+  background-image: url('images/icons/external-link.svg') !important;
+  background-size: 10px 10px !important;
+}

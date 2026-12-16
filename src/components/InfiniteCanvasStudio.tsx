@@ -16,14 +16,15 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import {
-  ArrowUpRight,
+  Boxes,
   Circle,
   Frame,
   Hand,
   ImagePlus,
   Layers,
   Moon,
-  MousePointer,
+  MousePointer2,
+  MoveUpRight,
   Palette,
   PanelRightOpen,
   PenTool,
@@ -1523,7 +1524,9 @@ const InfiniteCanvasWorkspace: React.FC = () => {
               onClick={() => setLeftSidebarOpen(true)}
               className={`flex items-center gap-2 px-3 py-2 rounded-2xl border backdrop-blur text-xs font-semibold ${chromeCardCls}`}
             >
-              <img src="./pixel.svg" alt="" className="size-5" />
+              <span className="w-5 h-5 rounded-md bg-gradient-to-br from-[#7772ff] to-[#564be0] text-white flex items-center justify-center shrink-0">
+                <Boxes className="w-3.5 h-3.5" />
+              </span>
               <span>Pixel Studio</span>
               <span className="px-1.5 py-0.5 rounded bg-[#eeedff] text-[#554cca] text-[10px] flex items-center gap-1">
                 <Layers className="w-3 h-3" />
@@ -1680,7 +1683,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
                 onClick={() => toggleTool('select')}
                 className="p-2 rounded-xl border border-transparent aria-pressed:bg-[#eeedff] aria-pressed:text-[#554cca] hover:bg-[#eeedff]/40"
               >
-                <MousePointer className="w-4 h-4" />
+                <MousePointer2 className="w-4 h-4" />
               </button>
               <button
                 type="button"
@@ -1728,7 +1731,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
                 onClick={() => toggleTool('arrow')}
                 className="p-2 rounded-xl border border-transparent aria-pressed:bg-[#eeedff] aria-pressed:text-[#554cca] hover:bg-[#eeedff]/40"
               >
-                <ArrowUpRight className="w-4 h-4" />
+                <MoveUpRight className="w-4 h-4" />
               </button>
               <button
                 type="button"

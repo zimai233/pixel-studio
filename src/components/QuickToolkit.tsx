@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import JSZip from 'jszip';
 import {
   Archive,
+  ArrowUp,
   Check,
   Crop,
   Download,
@@ -890,12 +891,12 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
                     <span className="truncate text-[#202132]">
                       {idx + 1}. {it.name}
                     </span>
-                    <button disabled={!idx} aria-label="向前移动" className="ml-auto mr-2 px-2 disabled:opacity-30"
+                    <button disabled={!idx} aria-label="向前移动" className="ml-auto mr-2 p-1 rounded hover:bg-[#eeedff] text-[#676b82] hover:text-[#5952ce] disabled:opacity-30"
                       onClick={() => setCollageImgs(images => {
                         const next = [...images];
                         [next[idx-1], next[idx]] = [next[idx], next[idx-1]];
                         return next;
-                      })}>↑</button>
+                      })}><ArrowUp className="w-3.5 h-3.5" /></button>
                     <button
                       onClick={() => {
                         URL.revokeObjectURL(it.url);

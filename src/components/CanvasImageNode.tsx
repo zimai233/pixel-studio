@@ -14,10 +14,10 @@ import {
   Lock,
   Palette,
   Scissors,
+  SlidersHorizontal,
   Smartphone,
   Sparkles,
-  Wand2,
-  Wrench,
+  WandSparkles,
   X,
 } from 'lucide-react';
 import type { CanvasActionKind, CanvasImageNodeData, NormalizedCropRect } from '../types/canvas';
@@ -256,7 +256,7 @@ export const CanvasImageNode: React.FC<NodeProps> = memo(({ id, data, selected }
               onClick={() => trigger('quick')}
               className={pillCls(activeTool === 'quick')}
             >
-              <Wrench className={`w-3.5 h-3.5 ${activeTool === 'quick' ? 'text-white' : 'text-[#6c65f2]'}`} />
+              <SlidersHorizontal className={`w-3.5 h-3.5 ${activeTool === 'quick' ? 'text-white' : 'text-[#6c65f2]'}`} />
               快捷工具
             </button>
             <button
@@ -268,7 +268,7 @@ export const CanvasImageNode: React.FC<NodeProps> = memo(({ id, data, selected }
                   : 'px-2 py-1 rounded-lg bg-gradient-to-r from-[#6e67f5] to-[#8a5cf6] text-white font-medium flex items-center gap-1 shadow-sm hover:brightness-105 transition'
               }
             >
-              <Wand2 className="w-3.5 h-3.5" />
+              <WandSparkles className="w-3.5 h-3.5" />
               AI 衍生
             </button>
 

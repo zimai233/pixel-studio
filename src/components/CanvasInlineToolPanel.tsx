@@ -13,9 +13,9 @@ import {
   RotateCcw,
   RotateCw,
   Scissors,
+  SlidersHorizontal,
   Sparkles,
-  Wand2,
-  Wrench,
+  WandSparkles,
   X,
 } from 'lucide-react';
 import { aiMattingClient } from '../services/aiMattingClient';
@@ -411,11 +411,11 @@ export const CanvasInlineToolPanel: React.FC<CanvasInlineToolPanelProps> = ({
     matting: { title: '悬浮 AI 抠图', icon: <Scissors className="w-4 h-4 text-[#5952ce]" /> },
     restore: { title: '悬浮高清修复', icon: <Sparkles className="w-4 h-4 text-[#5952ce]" /> },
     compress: { title: '悬浮压缩 / 转换', icon: <FileDown className="w-4 h-4 text-[#5952ce]" /> },
-    quick: { title: '悬浮快捷编辑', icon: <Wrench className="w-4 h-4 text-[#5952ce]" /> },
+    quick: { title: '悬浮快捷编辑', icon: <SlidersHorizontal className="w-4 h-4 text-[#5952ce]" /> },
     collage: { title: '多图拼接排版', icon: <Grid2x2 className="w-4 h-4 text-[#5952ce]" /> },
     ai: {
       title: panel.kind === 'ai' && panel.mode === 'img2img' ? 'AI 图生图衍生' : 'AI 文生图',
-      icon: <Wand2 className="w-4 h-4 text-[#5952ce]" />,
+      icon: <WandSparkles className="w-4 h-4 text-[#5952ce]" />,
     },
     'ai-settings': { title: 'AI 生图接口配置', icon: <Palette className="w-4 h-4 text-[#5952ce]" /> },
   };
