@@ -1,0 +1,54 @@
+html,
+body {
+  height: 100%;
+}
+
+.wrapper {
+  top: 28px;
+  bottom: 0;
+}
+
+.submenu .logo {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+  cursor: default;
+  user-select: none;
+}
+
+/* Harmonize miniPaint light theme with Pixel Studio's indigo accent */
+body.theme-light {
+  --background: #fafafe;
+  --section-background-color: #f3f4fa;
+  --area-background-color: #e6e7f2;
+  --block-background-color: #ffffff;
+  --header-background-color: #f0f1fa;
+  --button-background-color: #ffffff;
+  --button-background-color-hover: #eeedff;
+  --button-background-color-active: #eeedff;
+  --button-text-color-active: #554cca;
+  --input-border-color-active: #5f56da;
+  --menu-background-color: #ffffff;
+  --menu-dropdown-hover-background-color: #eeedff;
+  --menu-dropdown-border-color: #5f56da;
+  --background-color-active: #eeedff;
+  --background-color-hover: #e4e3f6;
+  --text-color-active: #554cca;
+  --border-color: #dfe1ee;
+  --scrollbar-track-color: #f4f5fb;
+  --scrollbar-thumb-color: #c9cbe0;
+}
+
+body.theme-light .submenu .logo {
+  color: #554cca;
+}
+
+body.theme-dark .submenu .logo {
+  color: #a6a1ff;
+}
+
+/* Prevent unintended navigation outline clutter */
+.submenu .logo:focus-visible {
+  outline: 2px solid #847afa;
+  outline-offset: 2px;
+}

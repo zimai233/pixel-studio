@@ -6,11 +6,12 @@ import { ImageCompare } from './ImageCompare';
 interface Props {
   externalFile: File | null;
   active: boolean;
+  onSendToEditor?: (file: File) => void;
   onSendToCompress: (file: File) => void;
   onSendToMockup: (file: File) => void;
 }
 
-export function RestoreStudio({ externalFile, active, onSendToCompress, onSendToMockup }: Props) {
+export function RestoreStudio({ externalFile, active, onSendToEditor, onSendToCompress, onSendToMockup }: Props) {
   const [file, setFile] = useState<File | null>(externalFile);
   const [source, setSource] = useState<{ url: string; width: number; height: number }>();
   const [result, setResult] = useState<{url: string; file: File}>();
@@ -133,6 +134,7 @@ export function RestoreStudio({ externalFile, active, onSendToCompress, onSendTo
           href={result.url} download={result.file.name}><Download size={16}/>下载高清 PNG</a>
         <button className="studio-option" onClick={()=>onSendToCompress(result.file)}>发送到压缩</button>
         <button className="studio-option" onClick={()=>onSendToMockup(result.file)}>发送到样机</button>
+        {onSendToEditor && <button className="studio-option col-span-2" onClick={()=>onSendToEditor(result.file)}>发送到 PS 编辑</button>}
       </div>}
       <p className="text-xs text-[#5952ce]">仅在此设备处理 · <a href="./upscaler-license.txt" target="_blank" rel="noreferrer" className="underline">模型许可</a></p>
     </section>

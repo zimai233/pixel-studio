@@ -1,4 +1,5 @@
 import { StartPanel } from './StartPanel';
+import { PsEditorStudio } from './PsEditorStudio';
 import React, { useEffect, useRef, useState } from 'react';
 import JSZip from 'jszip';
 import {
@@ -10,6 +11,7 @@ import {
   FlipHorizontal,
   FlipVertical,
   Grid2x2,
+  Layers,
   Palette,
   RotateCw,
   Smartphone,
@@ -17,14 +19,18 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
+import type { PsEditorIncoming, PsEditorLoadMode } from '../utils/psEditorBridge';
 
 export interface QuickToolkitProps {
+  active?: boolean;
+  externalFile?: PsEditorIncoming | null;
+  onSendToMatting?: (file: File) => void;
   onSendToRestore: (file: File) => void;
   onSendToMockup?: (file: File) => void;
   onSendToCompress?: (file: File) => void;
 }
 
-type ToolTab = 'single' | 'collage' | 'icons';
+type ToolTab = 'ps' | 'single' | 'collage' | 'icons';
 type CropRatioId = 'original' | '1:1' | '4:3' | '16:9' | '9:16';
 
 const CROP_RATIOS: Array<{ id: CropRatioId; label: string; ratio: number | null }> = [
@@ -106,11 +112,32 @@ async function buildIcoFromPngs(
 }
 
 export const QuickToolkit: React.FC<QuickToolkitProps> = ({
+  active = true,
+  externalFile,
+  onSendToMatting,
   onSendToRestore,
   onSendToMockup,
   onSendToCompress,
 }) => {
-  const [toolTab, setToolTab] = useState<ToolTab>('single');
+  const [toolTab, setToolTab] = useState<ToolTab>('ps');
+  const [psMounted, setPsMounted] = useState<boolean>(true);
+  const [localPsIncoming, setLocalPsIncoming] = useState<PsEditorIncoming | null>(null);
+  const lastExternalTokenRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (externalFile && externalFile.token !== lastExternalTokenRef.current) {
+      lastExternalTokenRef.current = externalFile.token;
+      setLocalPsIncoming(externalFile);
+      setPsMounted(true);
+      setToolTab('ps');
+    }
+  }, [externalFile]);
+
+  useEffect(() => {
+    if (toolTab === 'ps' && !psMounted) {
+      setPsMounted(true);
+    }
+  }, [toolTab, psMounted]);
 
   // --- Single Image Editor State ---
   const [imgEl, setImgEl] = useState<HTMLImageElement | null>(null);
@@ -386,12 +413,18 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
     }, 'image/png');
   };
 
-  const handleSendTo = (target: 'mockup' | 'compress' | 'restore') => {
+  const handleSendTo = (target: 'ps' | 'mockup' | 'compress' | 'restore', mode: PsEditorLoadMode = 'replace') => {
     const canvas = getActiveCanvas();
     if (!canvas) return;
     canvas.toBlob((blob) => {
       if (!blob) return;
       const file = new File([blob], `edited-${Date.now()}.png`, { type: 'image/png' });
+      if (target === 'ps') {
+        setLocalPsIncoming({ file, mode, token: Date.now() });
+        setPsMounted(true);
+        setToolTab('ps');
+        return;
+      }
       if (target === 'restore') return onSendToRestore(file);
       if (target === 'mockup') onSendToMockup?.(file);
       else onSendToCompress?.(file);
@@ -469,37 +502,92 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
     }
   };
 
-  if (!imgEl && !collageImgs.length && !iconImg) return <StartPanel title="图片编辑工具" multiple={toolTab==='collage'}
-    steps={['选择工具',toolTab==='single'?'上传并裁剪、加水印或打码':toolTab==='collage'?'添加多张图片并排版':'上传原图并设置圆角','导出成品']}
-    onFiles={files=>toolTab==='single'?loadFile(files[0]):toolTab==='icons'?loadIconFile(files[0]):addCollageFiles(files)}>
-    {(['single','collage','icons'] as const).map((id,i)=><button key={id} aria-pressed={toolTab===id} onClick={()=>setToolTab(id)}>{['单图精修','多图拼接','图标生成'][i]}</button>)}
-  </StartPanel>;
+  const toolTabs = [
+    { id: 'ps', label: 'PS 专业编辑' },
+    { id: 'single', label: '快捷精修' },
+    { id: 'collage', label: '多图拼接' },
+    { id: 'icons', label: '图标生成' },
+  ] as const;
+
+  const renderModeBar = () => (
+    <div className="inline-flex flex-wrap items-center gap-1 bg-[#ffffff] p-1 rounded-xl border border-[#e2e3ec] shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+      {toolTabs.map((t) => (
+        <button
+          key={t.id}
+          type="button"
+          onClick={() => setToolTab(t.id)}
+          className={`px-3 py-1.5 rounded-lg text-xs font-medium transition ${
+            toolTab === t.id
+              ? 'bg-[#635bdf] text-white shadow-sm'
+              : 'text-[#45485f] hover:text-[#202132] hover:bg-[#f8f8fc]'
+          }`}
+        >
+          {t.label}
+        </button>
+      ))}
+    </div>
+  );
+
+  const showQuickStartPanel =
+    toolTab !== 'ps' &&
+    ((toolTab === 'single' && !imgEl) ||
+      (toolTab === 'collage' && !collageImgs.length) ||
+      (toolTab === 'icons' && !iconImg));
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-full">
-      <div className="lg:col-span-4 bg-[#ffffff] border border-[#e2e3ec] rounded-xl p-4 space-y-4 flex flex-col shadow-[0_1px_3px_rgba(0,0,0,0.06)]">
-        {/* Sub-mode Switcher */}
-        <div className="grid grid-cols-3 gap-1 bg-[#f8f8fc] p-1 rounded-xl border border-[#e2e3ec]">
-          {(
-            [
-              { id: 'single', label: '单图精修' },
-              { id: 'collage', label: '多图拼接' },
-              { id: 'icons', label: '图标生成' },
-            ] as const
-          ).map((t) => (
-            <button
-              key={t.id}
-              onClick={() => setToolTab(t.id)}
-              className={`py-1.5 rounded-lg text-xs font-medium transition ${
-                toolTab === t.id
-                  ? 'bg-[#635bdf] text-white shadow-sm'
-                  : 'text-[#45485f] hover:text-[#202132]'
-              }`}
-            >
-              {t.label}
+    <div className="space-y-3 h-full">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {renderModeBar()}
+        {toolTab === 'ps' && (
+          <span className="text-[11px] text-[#676b82]">
+            内置开源 PS 引擎（miniPaint · MIT）：多图层 / 混合模式 / 魔棒 / 克隆图章 / 30+ 滤镜 / 本地处理
+          </span>
+        )}
+      </div>
+
+      {psMounted && (
+        <div className={toolTab === 'ps' ? 'block' : 'hidden'}>
+          <PsEditorStudio
+            active={active && toolTab === 'ps'}
+            externalFile={localPsIncoming}
+            onSendToMatting={onSendToMatting}
+            onSendToRestore={onSendToRestore}
+            onSendToMockup={onSendToMockup}
+            onSendToCompress={onSendToCompress}
+          />
+        </div>
+      )}
+
+      {showQuickStartPanel ? (
+        <StartPanel
+          title="图片编辑工具"
+          multiple={toolTab === 'collage'}
+          steps={[
+            '选择工具',
+            toolTab === 'single'
+              ? '上传并裁剪、加水印或打码'
+              : toolTab === 'collage'
+                ? '添加多张图片并排版'
+                : '上传原图并设置圆角',
+            '导出成品',
+          ]}
+          onFiles={(files) =>
+            toolTab === 'single'
+              ? loadFile(files[0])
+              : toolTab === 'icons'
+                ? loadIconFile(files[0])
+                : addCollageFiles(files)
+          }
+        >
+          {(['single', 'collage', 'icons'] as const).map((id, i) => (
+            <button key={id} aria-pressed={toolTab === id} onClick={() => setToolTab(id)}>
+              {['快捷精修', '多图拼接', '图标生成'][i]}
             </button>
           ))}
-        </div>
+        </StartPanel>
+      ) : toolTab !== 'ps' ? (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-full">
+          <div className="lg:col-span-4 bg-[#ffffff] border border-[#e2e3ec] rounded-xl p-4 space-y-4 flex flex-col shadow-[0_1px_3px_rgba(0,0,0,0.06)]">
 
         {toolTab === 'single' && (
           <>
@@ -810,38 +898,49 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
 
         {toolTab !== 'icons' && (
           <>
-            {(onSendToMockup || onSendToCompress) && (
-              <div className="grid grid-cols-2 gap-2 mt-auto">
-                <button className="studio-option col-span-2 disabled:opacity-40" disabled={toolTab === 'single' ? !imgEl : !collageImgs.length} onClick={() => void handleSendTo('restore')}>高清修复</button>
-                {onSendToMockup && (
-                  <button
-                    disabled={toolTab === 'single' ? !imgEl : collageImgs.length === 0}
-                    onClick={() => handleSendTo('mockup')}
-                    className="py-2 px-2.5 rounded-xl border border-[#e2e3ec] bg-[#f8f8fc] hover:bg-[#eeedff] disabled:opacity-40 text-xs font-medium text-[#5952ce] flex items-center justify-center gap-1 transition"
-                  >
-                    <Smartphone className="w-3.5 h-3.5" />
-                    发到样机
-                  </button>
-                )}
-                {onSendToCompress && (
-                  <button
-                    disabled={toolTab === 'single' ? !imgEl : collageImgs.length === 0}
-                    onClick={() => handleSendTo('compress')}
-                    className="py-2 px-2.5 rounded-xl border border-[#e2e3ec] bg-[#f8f8fc] hover:bg-[#eeedff] disabled:opacity-40 text-xs font-medium text-[#5952ce] flex items-center justify-center gap-1 transition"
-                  >
-                    <FileDown className="w-3.5 h-3.5" />
-                    去压缩
-                  </button>
-                )}
-              </div>
-            )}
+            <div className="grid grid-cols-2 gap-2 mt-auto">
+              <button
+                type="button"
+                disabled={toolTab === 'single' ? !imgEl : !collageImgs.length}
+                onClick={() => handleSendTo('ps', 'replace')}
+                className="studio-option col-span-2 disabled:opacity-40 flex items-center justify-center gap-1.5 font-medium text-[#5952ce] hover:bg-[#eeedff]"
+              >
+                <Layers className="w-3.5 h-3.5" />
+                发送到 PS 精修
+              </button>
+              <button
+                className="studio-option col-span-2 disabled:opacity-40"
+                disabled={toolTab === 'single' ? !imgEl : !collageImgs.length}
+                onClick={() => void handleSendTo('restore')}
+              >
+                高清修复
+              </button>
+              {onSendToMockup && (
+                <button
+                  disabled={toolTab === 'single' ? !imgEl : collageImgs.length === 0}
+                  onClick={() => handleSendTo('mockup')}
+                  className="py-2 px-2.5 rounded-xl border border-[#e2e3ec] bg-[#f8f8fc] hover:bg-[#eeedff] disabled:opacity-40 text-xs font-medium text-[#5952ce] flex items-center justify-center gap-1 transition"
+                >
+                  <Smartphone className="w-3.5 h-3.5" />
+                  发到样机
+                </button>
+              )}
+              {onSendToCompress && (
+                <button
+                  disabled={toolTab === 'single' ? !imgEl : collageImgs.length === 0}
+                  onClick={() => handleSendTo('compress')}
+                  className="py-2 px-2.5 rounded-xl border border-[#e2e3ec] bg-[#f8f8fc] hover:bg-[#eeedff] disabled:opacity-40 text-xs font-medium text-[#5952ce] flex items-center justify-center gap-1 transition"
+                >
+                  <FileDown className="w-3.5 h-3.5" />
+                  去压缩
+                </button>
+              )}
+            </div>
 
             <button
               disabled={toolTab === 'single' ? !imgEl : collageImgs.length === 0}
               onClick={handleDownload}
-              className={`btn-tactile-dark w-full py-2.5 px-4 rounded-xl disabled:opacity-40 text-sm font-medium flex items-center justify-center gap-2 ${
-                onSendToMockup || onSendToCompress ? '' : 'mt-auto'
-              }`}
+              className="btn-tactile-dark w-full py-2.5 px-4 rounded-xl disabled:opacity-40 text-sm font-medium flex items-center justify-center gap-2"
             >
               <Download className="w-4 h-4" />
               导出图片
@@ -988,6 +1087,8 @@ export const QuickToolkit: React.FC<QuickToolkitProps> = ({
           </>
         )}
       </div>
+    </div>
+      ) : null}
     </div>
   );
 };

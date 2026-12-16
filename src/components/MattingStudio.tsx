@@ -65,6 +65,8 @@ function drawCutout(ctx: CanvasRenderingContext2D, cut: HTMLCanvasElement, setti
 
 export interface MattingStudioProps {
   active: boolean;
+  externalFile?: { file: File; token: number } | null;
+  onSendToEditor?: (file: File) => void;
   onSendToRestore: (file: File) => void;
   onSendToMockup?: (file: File) => void;
   onSendToCompress?: (file: File) => void;
@@ -72,6 +74,8 @@ export interface MattingStudioProps {
 
 export const MattingStudio: React.FC<MattingStudioProps> = ({
   active,
+  externalFile,
+  onSendToEditor,
   onSendToRestore,
   onSendToMockup,
   onSendToCompress,
@@ -295,6 +299,15 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
     };
     img.src = url;
   }, [batchRunning]);
+
+  const lastExternalTokenRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (!externalFile || externalFile.token === lastExternalTokenRef.current) return;
+    lastExternalTokenRef.current = externalFile.token;
+    setMattingTab('single');
+    loadImageFile(externalFile.file);
+  }, [externalFile, loadImageFile]);
 
   useEffect(() => {
     if (!active || mattingTab !== 'single') return;
@@ -653,10 +666,11 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
     URL.revokeObjectURL(url);
   };
 
-  const handleSendTo = async (target: 'mockup' | 'compress' | 'restore') => {
+  const handleSendTo = async (target: 'editor' | 'mockup' | 'compress' | 'restore') => {
     const blob = await buildExportBlob();
     if (!blob) return;
     const file = new File([blob], `cutout-${Date.now()}.png`, { type: 'image/png' });
+    if (target === 'editor') return onSendToEditor?.(file);
     if (target === 'restore') return onSendToRestore(file);
     if (target === 'mockup') onSendToMockup?.(file);
     else onSendToCompress?.(file);
@@ -885,6 +899,16 @@ export const MattingStudio: React.FC<MattingStudioProps> = ({
               <SplitSquareHorizontal className="w-3.5 h-3.5" />
               对比
             </button>
+            {onSendToEditor && (
+              <button
+                onClick={() => void handleSendTo('editor')}
+                disabled={!imgSize}
+                title="直接发送到 PS 专业编辑器"
+                className="studio-option disabled:opacity-40 text-[#5952ce] font-medium"
+              >
+                PS 编辑
+              </button>
+            )}
             <button className="studio-option disabled:opacity-40" disabled={!imgSize} onClick={() => void handleSendTo('restore')}>高清修复</button>
             {onSendToMockup && (
               <button

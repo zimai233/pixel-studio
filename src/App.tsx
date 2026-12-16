@@ -3,6 +3,7 @@ import React, { Suspense, lazy, useState } from 'react';
 import { Sparkles, FileDown, Scissors, Smartphone, Wrench } from 'lucide-react';
 import { MattingStudio } from './components/MattingStudio';
 import type { StudioTab } from './types/studio';
+import type { PsEditorIncoming, PsEditorLoadMode } from './utils/psEditorBridge';
 
 const MockupStudio = lazy(() =>
   import('./components/MockupStudio').then((m) => ({ default: m.MockupStudio }))
@@ -17,7 +18,7 @@ const QuickToolkit = lazy(() =>
 const RestoreStudio = lazy(() => import('./components/RestoreStudio').then(m => ({ default: m.RestoreStudio })));
 const tabs = [
   ['matting', '抠图', Scissors], ['mockup', '3D 样机', Smartphone],
-  ['compress', '压缩 / 转换', FileDown], ['restore', '高清修复', Sparkles], ['toolkit', '编辑工具', Wrench],
+  ['compress', '压缩 / 转换', FileDown], ['restore', '高清修复', Sparkles], ['toolkit', 'PS 编辑', Wrench],
 ] as const;
 function initialTab(): StudioTab {
   if (requestedDevice()) return 'mockup';
@@ -32,6 +33,8 @@ export const App: React.FC = () => {
     toolkit: activeTab === 'toolkit', restore: activeTab === 'restore',
   });
   const [restoreIncoming, setRestoreIncoming] = useState<File | null>(null);
+  const [mattingIncoming, setMattingIncoming] = useState<{ file: File; token: number } | null>(null);
+  const [editorIncoming, setEditorIncoming] = useState<PsEditorIncoming | null>(null);
   const [mockupIncoming, setMockupIncoming] = useState<{ file: File; token: number } | null>(null);
   const [compressIncoming, setCompressIncoming] = useState<{ file: File; token: number } | null>(null);
 
@@ -64,6 +67,16 @@ export const App: React.FC = () => {
     switchTab('compress');
   };
 
+  const handleSendToEditor = (file: File, mode: PsEditorLoadMode = 'replace') => {
+    setEditorIncoming({ file, mode, token: Date.now() });
+    switchTab('toolkit');
+  };
+
+  const handleSendToMatting = (file: File) => {
+    setMattingIncoming({ file, token: Date.now() });
+    switchTab('matting');
+  };
+
   return (
     <div className="min-h-screen flex flex-col workspace text-[#202132]">
       <header className="border-b border-[#e2e3ec] bg-[#ffffff]/95 backdrop-blur sticky top-0 z-20">
@@ -89,7 +102,9 @@ export const App: React.FC = () => {
 
       <main className="flex-1 max-w-[1520px] w-full mx-auto p-4 sm:p-5">
         <div className={activeTab === 'matting' ? 'block h-full' : 'hidden'}>
-          <MattingStudio active={activeTab === 'matting'} onSendToRestore={handleSendToRestore}
+          <MattingStudio active={activeTab === 'matting'} externalFile={mattingIncoming}
+            onSendToEditor={handleSendToEditor}
+            onSendToRestore={handleSendToRestore}
             onSendToMockup={handleSendToMockup}
             onSendToCompress={handleSendToCompress}
           />
@@ -124,6 +139,7 @@ export const App: React.FC = () => {
           <div className={activeTab === 'restore' ? 'block h-full' : 'hidden'}>
             <Suspense fallback={<p>正在加载高清修复工具…</p>}>
               <RestoreStudio active={activeTab === 'restore'} externalFile={restoreIncoming}
+                onSendToEditor={handleSendToEditor}
                 onSendToCompress={handleSendToCompress} onSendToMockup={handleSendToMockup}/>
             </Suspense>
           </div>
@@ -133,11 +149,15 @@ export const App: React.FC = () => {
             <Suspense
               fallback={
                 <div className="h-[460px] flex items-center justify-center text-xs text-[#676b82]">
-                  正在加载编辑工具...
+                  正在加载 PS 编辑器...
                 </div>
               }
             >
-              <QuickToolkit onSendToRestore={handleSendToRestore}
+              <QuickToolkit
+                active={activeTab === 'toolkit'}
+                externalFile={editorIncoming}
+                onSendToMatting={handleSendToMatting}
+                onSendToRestore={handleSendToRestore}
                 onSendToMockup={handleSendToMockup}
                 onSendToCompress={handleSendToCompress}
               />
