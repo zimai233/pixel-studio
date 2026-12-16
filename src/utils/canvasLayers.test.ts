@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { getNextLayerZIndex, reorderLayerZIndex, sortNodesByLayerOrder } from './canvasLayers';
+import {
+  getNextLayerZIndex,
+  reorderLayerByDrop,
+  reorderLayerZIndex,
+  sortNodesByLayerOrder,
+} from './canvasLayers';
 
 describe('canvasLayers', () => {
   it('sorts highest zIndex first for layers panel', () => {
@@ -32,5 +37,20 @@ describe('canvasLayers', () => {
     expect(getNextLayerZIndex([], true)).toBe(0);
     expect(getNextLayerZIndex([{ type: 'artboardNode', zIndex: 0 }], false)).toBe(10);
     expect(getNextLayerZIndex([{ type: 'imageNode', zIndex: 14 }], false)).toBe(15);
+  });
+
+  it('reorders layers via drag-and-drop before/after target', () => {
+    const base = [
+      { id: 'top', zIndex: 30 },
+      { id: 'mid', zIndex: 20 },
+      { id: 'bot', zIndex: 10 },
+    ];
+    // Drag bottom above top
+    const d1 = reorderLayerByDrop(base, 'bot', 'top', 'before');
+    expect(sortNodesByLayerOrder(d1).map((n) => n.id)).toEqual(['bot', 'top', 'mid']);
+
+    // Drag top below bot
+    const d2 = reorderLayerByDrop(base, 'top', 'bot', 'after');
+    expect(sortNodesByLayerOrder(d2).map((n) => n.id)).toEqual(['mid', 'bot', 'top']);
   });
 });

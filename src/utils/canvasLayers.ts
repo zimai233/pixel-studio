@@ -75,3 +75,37 @@ export function reorderLayerZIndex<T extends { id: string; zIndex?: number; type
     zIndex: zMap.get(n.id) ?? getNodeZIndex(n),
   }));
 }
+
+/**
+ * Reorders nodes via drag-and-drop in the top-to-bottom Layers panel.
+ * `position: 'before'` places `sourceId` visually above `targetId` (higher zIndex);
+ * `position: 'after'` places `sourceId` visually below `targetId` (lower zIndex).
+ */
+export function reorderLayerByDrop<T extends { id: string; zIndex?: number; type?: string }>(
+  nodes: T[],
+  sourceId: string,
+  targetId: string,
+  position: 'before' | 'after'
+): T[] {
+  if (nodes.length <= 1 || sourceId === targetId) return nodes;
+  const desc = sortNodesByLayerOrder(nodes);
+  const srcIdx = desc.findIndex((n) => n.id === sourceId);
+  const tgtIdx = desc.findIndex((n) => n.id === targetId);
+  if (srcIdx === -1 || tgtIdx === -1) return nodes;
+
+  const [item] = desc.splice(srcIdx, 1);
+  const adjustedTargetIdx = srcIdx < tgtIdx ? tgtIdx - 1 : tgtIdx;
+  const insertIdx = position === 'before' ? adjustedTargetIdx : adjustedTargetIdx + 1;
+  desc.splice(insertIdx, 0, item);
+
+  const zMap = new Map<string, number>();
+  const total = desc.length;
+  desc.forEach((n, index) => {
+    zMap.set(n.id, total - index);
+  });
+
+  return nodes.map((n) => ({
+    ...n,
+    zIndex: zMap.get(n.id) ?? getNodeZIndex(n),
+  }));
+}

@@ -9,15 +9,12 @@ import {
   AlignRight,
   AlignStartHorizontal,
   AlignStartVertical,
-  ArrowDown,
-  ArrowDownToLine,
   ArrowLeft,
-  ArrowUp,
-  ArrowUpToLine,
   Bold,
   ChevronDown,
   Copy,
   Download,
+  Droplets,
   Eye,
   EyeOff,
   FileDown,
@@ -41,12 +38,14 @@ import {
   Plus,
   RotateCcw,
   RotateCw,
+  Scan,
   Shapes,
   Smartphone,
   Sparkles,
   Trash2,
   Type,
   Unlock,
+  Wind,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
@@ -69,7 +68,6 @@ import type {
   StrokeAlignKind,
   StrokeStyleKind,
 } from '../types/canvas';
-import type { LayerOrderMove } from '../utils/canvasLayers';
 import type { AlignDirection } from '../utils/canvasLayout';
 import {
   CANVAS_BG_PRESETS,
@@ -81,7 +79,7 @@ import {
   type InlineTargetNode,
 } from './CanvasInlineToolPanel';
 import { FigmaColorField } from './FigmaColorField';
-import { UiSlider } from './ui/Slider';
+import { FigmaNumberInput } from './ui/FigmaNumberInput';
 import { UiSelect } from './ui/Select';
 
 export interface InspectableNode {
@@ -124,7 +122,6 @@ export interface CanvasPropertiesPanelProps {
     patch: { x?: number; y?: number; width?: number; height?: number }
   ) => void;
   onPatchNodeData: (nodeId: string, patch: Record<string, unknown>) => void;
-  onReorderLayer: (nodeId: string, move: LayerOrderMove) => void;
   onToggleLock: (nodeId: string) => void;
   onDuplicate: (nodeId: string) => void;
   onDelete: (ids: string[]) => void;
@@ -186,7 +183,6 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
   onArrangeGrid,
   onUpdateGeometry,
   onPatchNodeData,
-  onReorderLayer,
   onToggleLock,
   onDuplicate,
   onDelete,
@@ -264,43 +260,20 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
     min?: number,
     max?: number
   ) => (
-    <label className={`flex items-center gap-1.5 px-2 py-1 rounded-lg border text-[11px] ${inputCls}`}>
-      <span className={`font-mono text-[10px] shrink-0 ${mutedCls}`}>{label}</span>
-      <input
-        type="number"
-        value={value}
-        onChange={(e) => {
-          const parsed = Number(e.target.value);
-          if (!Number.isFinite(parsed)) return;
-          let next = Math.round(parsed);
-          if (min !== undefined) next = Math.max(min, next);
-          if (max !== undefined) next = Math.min(max, next);
-          onCommit(next);
-        }}
-        className="w-full bg-transparent outline-none font-mono text-[11px] tabular-nums"
-      />
-    </label>
+    <FigmaNumberInput
+      icon={label}
+      value={value}
+      onChange={onCommit}
+      min={min}
+      max={max}
+      uiTheme={uiTheme}
+      ariaLabel={label}
+      title={`拖拽 ${label} 调整或直接输入`}
+    />
   );
 
   const renderLayerOrderRow = (nodeId: string, locked: boolean) => (
-    <div className={`space-y-2 pt-3 border-t ${dividerCls}`}>
-      <span className={`block text-[10px] font-semibold uppercase tracking-wide ${mutedCls}`}>
-        图层顺序与操作
-      </span>
-      <div className="grid grid-cols-4 gap-1">
-        <button type="button" onClick={() => onReorderLayer(nodeId, 'top')} className="studio-option py-1 flex items-center justify-center gap-0.5 text-[10px]" title="置于顶层 (Ctrl+])">
-          <ArrowUpToLine className="w-3 h-3" />置顶
-        </button>
-        <button type="button" onClick={() => onReorderLayer(nodeId, 'up')} className="studio-option py-1 flex items-center justify-center gap-0.5 text-[10px]" title="上移一层 (])">
-          <ArrowUp className="w-3 h-3" />上移
-        </button>
-        <button type="button" onClick={() => onReorderLayer(nodeId, 'down')} className="studio-option py-1 flex items-center justify-center gap-0.5 text-[10px]" title="下移一层 ([)">
-          <ArrowDown className="w-3 h-3" />下移
-        </button>
-        <button type="button" onClick={() => onReorderLayer(nodeId, 'bottom')} className="studio-option py-1 flex items-center justify-center gap-0.5 text-[10px]" title="置于底层 (Ctrl+[)">
-          <ArrowDownToLine className="w-3 h-3" />置底
-        </button>
-      </div>
+    <div className={`pt-3 border-t ${dividerCls}`}>
       <div className="grid grid-cols-3 gap-1.5">
         <button type="button" onClick={() => onDuplicate(nodeId)} className="studio-option py-1.5 flex items-center justify-center gap-1 text-[11px]">
           <Copy className="w-3 h-3" />复制
@@ -473,7 +446,7 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                   </span>
 
                   <div className="space-y-1.5">
-                    <span className="block font-medium text-[11px]">描边颜色 (Stroke)</span>
+                    <span className="block font-medium text-[11px]">描边 (Stroke)</span>
                     <FigmaColorField
                       value={penStrokeColor}
                       onChange={(hex) => onSetPenStrokeColor?.(hex)}
@@ -484,36 +457,16 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                       ariaLabel="画笔描边颜色"
                       popoverTitle="Stroke"
                     />
-                  </div>
-
-                  <div className="space-y-1">
-                    <div className="flex justify-between text-[11px]">
-                      <span>线条粗细</span>
-                      <span className="font-mono">{penStrokeWidth} px</span>
-                    </div>
-                    <UiSlider
-                      min={1}
-                      max={18}
+                    <FigmaNumberInput
+                      icon={<Minus className="w-3 h-3" />}
                       value={penStrokeWidth}
                       onChange={(v) => onSetPenStrokeWidth?.(v)}
+                      min={1}
+                      max={18}
+                      suffix="px"
                       uiTheme={uiTheme}
                       ariaLabel="线条粗细"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <div className="flex justify-between text-[11px]">
-                      <span>不透明度</span>
-                      <span className="font-mono">{Math.round(penOpacity * 100)}%</span>
-                    </div>
-                    <UiSlider
-                      min={0.2}
-                      max={1}
-                      step={0.05}
-                      value={penOpacity}
-                      onChange={(v) => onSetPenOpacity?.(v)}
-                      uiTheme={uiTheme}
-                      ariaLabel="画笔不透明度"
+                      title="拖拽图标调整线条粗细"
                     />
                   </div>
                 </div>
@@ -578,33 +531,27 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                   <span className={`block text-[10px] font-semibold uppercase ${mutedCls}`}>
                     外观 (Appearance)
                   </span>
-                  <div className="space-y-1">
-                    <div className="flex justify-between text-[11px]">
-                      <span>不透明度</span>
-                      <span className="font-mono">{Math.round((ab.opacity ?? 1) * 100)}%</span>
-                    </div>
-                    <UiSlider
-                      min={0.1}
-                      max={1}
-                      step={0.05}
-                      value={ab.opacity ?? 1}
-                      onChange={(v) => onPatchNodeData(single.id, { opacity: v })}
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <FigmaNumberInput
+                      icon={<Droplets className="w-3 h-3" />}
+                      value={Math.round((ab.opacity ?? 1) * 100)}
+                      onChange={(v) => onPatchNodeData(single.id, { opacity: v / 100 })}
+                      min={10}
+                      max={100}
+                      suffix="%"
                       uiTheme={uiTheme}
                       ariaLabel="画板不透明度"
+                      title="不透明度"
                     />
-                  </div>
-                  <div className="space-y-1">
-                    <div className="flex justify-between text-[11px]">
-                      <span>圆角 (Radius)</span>
-                      <span className="font-mono">{ab.cornerRadius ?? 0} px</span>
-                    </div>
-                    <UiSlider
-                      min={0}
-                      max={64}
+                    <FigmaNumberInput
+                      icon={<Scan className="w-3 h-3" />}
                       value={ab.cornerRadius ?? 0}
                       onChange={(v) => onPatchNodeData(single.id, { cornerRadius: v })}
+                      min={0}
+                      max={64}
                       uiTheme={uiTheme}
                       ariaLabel="画板圆角"
+                      title="圆角"
                     />
                   </div>
                 </div>
@@ -655,17 +602,16 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                         ariaLabel="画板描边颜色"
                         popoverTitle="Stroke"
                       />
-                      <div className="flex justify-between text-[11px]">
-                        <span>粗细</span>
-                        <span className="font-mono">{ab.strokeWidth ?? 2} px</span>
-                      </div>
-                      <UiSlider
-                        min={1}
-                        max={12}
+                      <FigmaNumberInput
+                        icon={<Minus className="w-3 h-3" />}
                         value={ab.strokeWidth ?? 2}
                         onChange={(v) => onPatchNodeData(single.id, { strokeWidth: v })}
+                        min={1}
+                        max={12}
+                        suffix="px"
                         uiTheme={uiTheme}
                         ariaLabel="画板描边粗细"
+                        title="描边粗细"
                       />
                     </>
                   )}
@@ -747,19 +693,34 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                 </div>
 
                 <div className={`pt-3 border-t space-y-2 ${dividerCls}`}>
-                  <div className="flex justify-between text-[11px]">
-                    <span className="font-medium">不透明度 (Opacity)</span>
-                    <span className="font-mono">{Math.round((vec.opacity ?? 1) * 100)}%</span>
+                  <span className={`block text-[10px] font-semibold uppercase ${mutedCls}`}>
+                    外观 (Appearance)
+                  </span>
+                  <div className={vec.shape === 'rect' ? 'grid grid-cols-2 gap-1.5' : ''}>
+                    <FigmaNumberInput
+                      icon={<Droplets className="w-3 h-3" />}
+                      value={Math.round((vec.opacity ?? 1) * 100)}
+                      onChange={(v) => onPatchNodeData(single.id, { opacity: v / 100 })}
+                      min={10}
+                      max={100}
+                      suffix="%"
+                      uiTheme={uiTheme}
+                      ariaLabel="矢量不透明度"
+                      title="不透明度"
+                    />
+                    {vec.shape === 'rect' && (
+                      <FigmaNumberInput
+                        icon={<Scan className="w-3 h-3" />}
+                        value={vec.cornerRadius ?? 0}
+                        onChange={(v) => onPatchNodeData(single.id, { cornerRadius: v })}
+                        min={0}
+                        max={64}
+                        uiTheme={uiTheme}
+                        ariaLabel="矩形圆角"
+                        title="圆角"
+                      />
+                    )}
                   </div>
-                  <UiSlider
-                    min={0.1}
-                    max={1}
-                    step={0.05}
-                    value={vec.opacity ?? 1}
-                    onChange={(v) => onPatchNodeData(single.id, { opacity: v })}
-                    uiTheme={uiTheme}
-                    ariaLabel="矢量不透明度"
-                  />
                 </div>
 
                 {isClosed && (
@@ -789,32 +750,17 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                     ariaLabel="矢量描边颜色"
                     popoverTitle="Stroke"
                   />
-                  <div className="flex justify-between text-[11px] pt-1">
-                    <span>描边粗细</span>
-                    <span className="font-mono">{vec.strokeWidth ?? 3} px</span>
-                  </div>
-                  <UiSlider
-                    min={1}
-                    max={16}
+                  <FigmaNumberInput
+                    icon={<Minus className="w-3 h-3" />}
                     value={vec.strokeWidth ?? 3}
                     onChange={(v) => onPatchNodeData(single.id, { strokeWidth: v })}
+                    min={1}
+                    max={16}
+                    suffix="px"
                     uiTheme={uiTheme}
                     ariaLabel="矢量描边粗细"
+                    title="描边粗细"
                   />
-                  {vec.shape === 'rect' && (
-                    <div className="flex items-center justify-between pt-1">
-                      <span>矩形圆角</span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onPatchNodeData(single.id, { cornerRadius: vec.cornerRadius ? 0 : 12 })
-                        }
-                        className="studio-option py-1 px-2 text-[11px]"
-                      >
-                        {vec.cornerRadius ? '已开启 (12px)' : '直角 (0px)'}
-                      </button>
-                    </div>
-                  )}
                   {isLineLike && (
                     <div className="flex items-center justify-between pt-1">
                       <span>末端箭头</span>
@@ -869,31 +815,19 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                 </div>
 
                 <div className={`pt-3 border-t space-y-2 ${dividerCls}`}>
-                  <div className="flex justify-between text-[11px]">
-                    <span className="font-medium">字号 (Font Size)</span>
-                    <span className="font-mono">{txt.fontSize} px</span>
-                  </div>
-                  <div className="grid grid-cols-4 gap-1">
-                    {[16, 24, 36, 56].map((sz) => (
-                      <button
-                        key={sz}
-                        type="button"
-                        onClick={() => onPatchNodeData(single.id, { fontSize: sz })}
-                        className={`py-1 rounded-md border text-[11px] ${
-                          txt.fontSize === sz ? 'bg-[#0d99ff] border-[#0d99ff] text-white font-semibold' : 'studio-option'
-                        }`}
-                      >
-                        {sz}
-                      </button>
-                    ))}
-                  </div>
-                  <UiSlider
-                    min={12}
-                    max={120}
+                  <span className={`block text-[10px] font-semibold uppercase ${mutedCls}`}>
+                    排版 (Typography)
+                  </span>
+                  <FigmaNumberInput
+                    icon={<Type className="w-3 h-3" />}
                     value={txt.fontSize}
                     onChange={(v) => onPatchNodeData(single.id, { fontSize: v })}
+                    min={12}
+                    max={120}
+                    suffix="px"
                     uiTheme={uiTheme}
                     ariaLabel="字号"
+                    title="拖拽图标调整字号"
                   />
 
                   <div className="grid grid-cols-4 gap-1 pt-1">
@@ -1091,37 +1025,31 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                 </div>
 
                 {/* Appearance */}
-                <div className={`pt-3 border-t space-y-2.5 ${dividerCls}`}>
+                <div className={`pt-3 border-t space-y-2 ${dividerCls}`}>
                   <span className={`block text-[10px] font-semibold uppercase ${mutedCls}`}>
                     外观 (Appearance)
                   </span>
-                  <div className="space-y-1">
-                    <div className="flex justify-between text-[11px]">
-                      <span>不透明度 (Opacity)</span>
-                      <span className="font-mono">{Math.round(imgOpacity * 100)}%</span>
-                    </div>
-                    <UiSlider
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <FigmaNumberInput
+                      icon={<Droplets className="w-3 h-3" />}
+                      value={Math.round(imgOpacity * 100)}
+                      onChange={(v) => onPatchNodeData(single.id, { opacity: v / 100 })}
                       min={0}
-                      max={1}
-                      step={0.05}
-                      value={imgOpacity}
-                      onChange={(v) => onPatchNodeData(single.id, { opacity: v })}
+                      max={100}
+                      suffix="%"
                       uiTheme={uiTheme}
                       ariaLabel="图像不透明度"
+                      title="不透明度"
                     />
-                  </div>
-                  <div className="space-y-1">
-                    <div className="flex justify-between text-[11px]">
-                      <span>圆角 (Corner Radius)</span>
-                      <span className="font-mono">{imgRadius} px</span>
-                    </div>
-                    <UiSlider
-                      min={0}
-                      max={120}
+                    <FigmaNumberInput
+                      icon={<Scan className="w-3 h-3" />}
                       value={imgRadius}
                       onChange={(v) => onPatchNodeData(single.id, { cornerRadius: v })}
+                      min={0}
+                      max={120}
                       uiTheme={uiTheme}
                       ariaLabel="图像圆角"
+                      title="圆角"
                     />
                   </div>
                   <div className="flex items-center justify-between gap-2 text-[11px]">
@@ -1134,7 +1062,7 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                       options={BLEND_MODES.map((m) => ({ value: m.id, label: m.label }))}
                       uiTheme={uiTheme}
                       ariaLabel="混合模式"
-                      className="w-28"
+                      className="w-32"
                     />
                   </div>
                 </div>
@@ -1269,40 +1197,31 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                         popoverTitle="Stroke"
                       />
 
-                      <div className="space-y-1">
-                        <div className="flex justify-between text-[11px]">
-                          <span>粗细 (Weight)</span>
-                          <span className="font-mono">{img.strokeWidth ?? 2} px</span>
-                        </div>
-                        <UiSlider
-                          min={1}
-                          max={24}
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <FigmaNumberInput
+                          icon={<Minus className="w-3 h-3" />}
                           value={img.strokeWidth ?? 2}
                           onChange={(v) => onPatchNodeData(single.id, { strokeWidth: v })}
+                          min={1}
+                          max={24}
+                          suffix="px"
                           uiTheme={uiTheme}
                           ariaLabel="图像描边粗细"
+                          title="描边粗细"
                         />
-                      </div>
-
-                      <div className="grid grid-cols-3 gap-1">
-                        {(
-                          [
-                            { id: 'inside', label: '内侧' },
-                            { id: 'center', label: '居中' },
-                            { id: 'outside', label: '外侧' },
-                          ] as Array<{ id: StrokeAlignKind; label: string }>
-                        ).map((a) => (
-                          <button
-                            key={a.id}
-                            type="button"
-                            onClick={() => onPatchNodeData(single.id, { strokeAlign: a.id })}
-                            className={`py-1 rounded-md border text-[10px] ${
-                              (img.strokeAlign ?? 'inside') === a.id ? activeSoftBtnCls : 'studio-option'
-                            }`}
-                          >
-                            {a.label}
-                          </button>
-                        ))}
+                        <UiSelect
+                          value={img.strokeAlign ?? 'inside'}
+                          onValueChange={(v) =>
+                            onPatchNodeData(single.id, { strokeAlign: v as StrokeAlignKind })
+                          }
+                          options={[
+                            { value: 'inside', label: '内侧 Inside' },
+                            { value: 'center', label: '居中 Center' },
+                            { value: 'outside', label: '外侧 Outside' },
+                          ]}
+                          uiTheme={uiTheme}
+                          ariaLabel="描边对齐"
+                        />
                       </div>
 
                       <div className="grid grid-cols-3 gap-1">
@@ -1317,7 +1236,7 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                             key={s.id}
                             type="button"
                             onClick={() => onPatchNodeData(single.id, { strokeStyle: s.id })}
-                            className={`py-1 rounded-md border text-[10px] ${
+                            className={`py-1 rounded-lg border text-[10px] ${
                               (img.strokeStyle ?? 'solid') === s.id ? activeSoftBtnCls : 'studio-option'
                             }`}
                           >
@@ -1382,20 +1301,17 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                     </div>
                   )}
 
-                  <div className="space-y-1">
-                    <div className="flex justify-between text-[11px]">
-                      <span>图层模糊 (Layer Blur)</span>
-                      <span className="font-mono">{blurPx} px</span>
-                    </div>
-                    <UiSlider
-                      min={0}
-                      max={24}
-                      value={blurPx}
-                      onChange={(v) => onPatchNodeData(single.id, { blur: v })}
-                      uiTheme={uiTheme}
-                      ariaLabel="图层模糊"
-                    />
-                  </div>
+                  <FigmaNumberInput
+                    icon={<Wind className="w-3 h-3" />}
+                    value={blurPx}
+                    onChange={(v) => onPatchNodeData(single.id, { blur: v })}
+                    min={0}
+                    max={24}
+                    suffix="px"
+                    uiTheme={uiTheme}
+                    ariaLabel="图层模糊"
+                    title="拖拽图标调整图层模糊"
+                  />
                 </div>
 
                 {/* Export */}

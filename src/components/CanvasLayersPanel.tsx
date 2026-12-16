@@ -1,7 +1,5 @@
 import React, { useState } from 'react';
 import {
-  ArrowDown,
-  ArrowUp,
   Boxes,
   Circle,
   Eye,
@@ -27,7 +25,7 @@ import type {
   CanvasVectorNodeData,
 } from '../types/canvas';
 import type { CanvasUiTheme } from '../utils/canvasTheme';
-import { sortNodesByLayerOrder, type LayerOrderMove } from '../utils/canvasLayers';
+import { sortNodesByLayerOrder } from '../utils/canvasLayers';
 
 export interface LayerItemInput {
   id: string;
@@ -43,7 +41,7 @@ export interface CanvasLayersPanelProps {
   uiTheme: CanvasUiTheme;
   settingsMenu?: React.ReactNode;
   onSelect: (id: string) => void;
-  onReorder: (id: string, move: LayerOrderMove) => void;
+  onDropReorder: (sourceId: string, targetId: string, position: 'before' | 'after') => void;
   onToggleVisibility: (id: string) => void;
   onToggleLock: (id: string) => void;
   onRename: (id: string, title: string) => void;
@@ -59,7 +57,7 @@ export const CanvasLayersPanel: React.FC<CanvasLayersPanelProps> = ({
   uiTheme,
   settingsMenu,
   onSelect,
-  onReorder,
+  onDropReorder,
   onToggleVisibility,
   onToggleLock,
   onRename,
@@ -72,6 +70,11 @@ export const CanvasLayersPanel: React.FC<CanvasLayersPanelProps> = ({
   const isDark = uiTheme === 'dark';
   const [editingId, setEditingId] = useState<string | null>(null);
   const [titleDraft, setTitleDraft] = useState('');
+  const [dragSourceId, setDragSourceId] = useState<string | null>(null);
+  const [dropIndicator, setDropIndicator] = useState<{
+    targetId: string;
+    position: 'before' | 'after';
+  } | null>(null);
 
   const sorted = sortNodesByLayerOrder(nodes);
 
@@ -144,7 +147,6 @@ export const CanvasLayersPanel: React.FC<CanvasLayersPanelProps> = ({
           </span>
           <div className="min-w-0">
             <span className="text-xs font-semibold tracking-tight block truncate">Pixel Studio</span>
-            <span className={`text-[10px] block truncate ${mutedCls}`}>Figma 无限画布</span>
           </div>
         </div>
         <div className="flex items-center gap-0.5 shrink-0">
@@ -217,15 +219,51 @@ export const CanvasLayersPanel: React.FC<CanvasLayersPanelProps> = ({
             使用下方工具栏画图或拖入图片
           </div>
         ) : (
-          sorted.map((node, index) => {
+          sorted.map((node) => {
             const meta = getLayerMeta(node);
+            const showBeforeLine =
+              dropIndicator?.targetId === node.id && dropIndicator.position === 'before';
+            const showAfterLine =
+              dropIndicator?.targetId === node.id && dropIndicator.position === 'after';
+            const isDragging = dragSourceId === node.id;
             return (
               <div
                 key={node.id}
+                draggable={editingId !== node.id}
+                onDragStart={(e) => {
+                  setDragSourceId(node.id);
+                  e.dataTransfer.effectAllowed = 'move';
+                  e.dataTransfer.setData('text/plain', node.id);
+                }}
+                onDragOver={(e) => {
+                  if (!dragSourceId || dragSourceId === node.id) return;
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = 'move';
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const position = e.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+                  setDropIndicator((prev) =>
+                    prev?.targetId === node.id && prev.position === position
+                      ? prev
+                      : { targetId: node.id, position }
+                  );
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const srcId = dragSourceId || e.dataTransfer.getData('text/plain');
+                  if (srcId && srcId !== node.id && dropIndicator) {
+                    onDropReorder(srcId, node.id, dropIndicator.position);
+                  }
+                  setDragSourceId(null);
+                  setDropIndicator(null);
+                }}
+                onDragEnd={() => {
+                  setDragSourceId(null);
+                  setDropIndicator(null);
+                }}
                 onClick={() => onSelect(node.id)}
-                className={`group flex items-center gap-1.5 px-2 py-1.5 rounded-lg cursor-pointer border text-xs transition ${
+                className={`relative group flex items-center gap-1.5 h-8 px-2 rounded-lg cursor-grab active:cursor-grabbing border text-xs transition ${
                   node.hidden ? 'opacity-45 ' : ''
-                }${
+                }${isDragging ? 'opacity-40 ' : ''}${
                   node.selected
                     ? isDark
                       ? 'bg-[#1f3952] border-[#0d99ff]/60 text-[#f5f5f5]'
@@ -235,7 +273,18 @@ export const CanvasLayersPanel: React.FC<CanvasLayersPanelProps> = ({
                       : 'bg-transparent border-transparent hover:bg-[#f5f5f5]'
                 }`}
               >
-                <div className="w-6 h-6 flex items-center justify-center shrink-0">
+                {showBeforeLine && (
+                  <div className="pointer-events-none absolute -top-[2px] left-1 right-1 h-[2px] bg-[#0d99ff] rounded-full z-10">
+                    <span className="absolute -left-1 -top-[2px] w-1.5 h-1.5 rounded-full border-[1.5px] border-[#0d99ff] bg-white" />
+                  </div>
+                )}
+                {showAfterLine && (
+                  <div className="pointer-events-none absolute -bottom-[2px] left-1 right-1 h-[2px] bg-[#0d99ff] rounded-full z-10">
+                    <span className="absolute -left-1 -top-[2px] w-1.5 h-1.5 rounded-full border-[1.5px] border-[#0d99ff] bg-white" />
+                  </div>
+                )}
+
+                <div className="w-5 h-5 flex items-center justify-center shrink-0">
                   {renderThumb(node)}
                 </div>
 
@@ -261,47 +310,37 @@ export const CanvasLayersPanel: React.FC<CanvasLayersPanelProps> = ({
                       className="w-full px-1 py-0.5 rounded bg-white text-[#1e1e1e] border border-[#0d99ff] text-[11px] outline-none"
                     />
                   ) : (
-                    <>
-                      <p
-                        onDoubleClick={(e) => {
-                          e.stopPropagation();
-                          setEditingId(node.id);
-                          setTitleDraft(meta.title);
-                        }}
-                        title="双击重命名"
-                        className="font-medium truncate text-[11px]"
-                      >
-                        {meta.title}
-                      </p>
-                      <p className={`text-[9.5px] truncate ${mutedCls}`}>{meta.subtitle}</p>
-                    </>
+                    <p
+                      onDoubleClick={(e) => {
+                        e.stopPropagation();
+                        setEditingId(node.id);
+                        setTitleDraft(meta.title);
+                      }}
+                      title="双击重命名，拖拽调整顺序"
+                      className="font-medium truncate text-[11px]"
+                    >
+                      {meta.title}
+                    </p>
                   )}
                 </div>
 
-                <div className="flex items-center gap-0.5 shrink-0 opacity-70 group-hover:opacity-100">
+                <div
+                  className={`flex items-center gap-0.5 shrink-0 transition-opacity ${
+                    meta.locked || node.hidden
+                      ? 'opacity-90'
+                      : 'opacity-0 group-hover:opacity-100'
+                  }`}
+                >
                   <button
                     type="button"
-                    disabled={index === 0}
-                    title="上移图层"
+                    title={meta.locked ? '解锁' : '锁定'}
                     onClick={(e) => {
                       e.stopPropagation();
-                      onReorder(node.id, 'up');
+                      onToggleLock(node.id);
                     }}
-                    className={`p-0.5 disabled:opacity-25 ${mutedCls} hover:text-[#0d99ff]`}
+                    className={`p-0.5 ${mutedCls}`}
                   >
-                    <ArrowUp className="w-3 h-3" />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={index === sorted.length - 1}
-                    title="下移图层"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onReorder(node.id, 'down');
-                    }}
-                    className={`p-0.5 disabled:opacity-25 ${mutedCls} hover:text-[#0d99ff]`}
-                  >
-                    <ArrowDown className="w-3 h-3" />
+                    {meta.locked ? <Lock className="w-3 h-3 text-amber-500" /> : <Unlock className="w-3 h-3" />}
                   </button>
                   <button
                     type="button"
@@ -313,17 +352,6 @@ export const CanvasLayersPanel: React.FC<CanvasLayersPanelProps> = ({
                     className={`p-0.5 ${mutedCls}`}
                   >
                     {node.hidden ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
-                  </button>
-                  <button
-                    type="button"
-                    title={meta.locked ? '解锁' : '锁定'}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onToggleLock(node.id);
-                    }}
-                    className={`p-0.5 ${mutedCls}`}
-                  >
-                    {meta.locked ? <Lock className="w-3 h-3 text-amber-500" /> : <Unlock className="w-3 h-3" />}
                   </button>
                   <button
                     type="button"

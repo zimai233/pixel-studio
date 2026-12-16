@@ -68,6 +68,7 @@ import type {
 import { exportArtboardToPngFile } from '../utils/artboardExport';
 import {
   getNextLayerZIndex,
+  reorderLayerByDrop,
   reorderLayerZIndex,
   type LayerOrderMove,
 } from '../utils/canvasLayers';
@@ -719,6 +720,13 @@ const InfiniteCanvasWorkspace: React.FC = () => {
   const handleReorderLayer = useCallback(
     (nodeId: string, move: LayerOrderMove) => {
       setNodes((prev) => reorderLayerZIndex(prev, nodeId, move));
+    },
+    [setNodes]
+  );
+
+  const handleDropReorderLayer = useCallback(
+    (sourceId: string, targetId: string, position: 'before' | 'after') => {
+      setNodes((prev) => reorderLayerByDrop(prev, sourceId, targetId, position));
     },
     [setNodes]
   );
@@ -2015,7 +2023,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
                   duration: 300,
                 });
               }}
-              onReorder={handleReorderLayer}
+              onDropReorder={handleDropReorderLayer}
               onToggleVisibility={(id) =>
                 setNodes((prev) =>
                   prev.map((n) => (n.id === id ? { ...n, hidden: !n.hidden } : n))
@@ -2113,7 +2121,6 @@ const InfiniteCanvasWorkspace: React.FC = () => {
               onArrangeGrid={handleArrangeGrid}
               onUpdateGeometry={handleUpdateGeometry}
               onPatchNodeData={patchNodeData}
-              onReorderLayer={handleReorderLayer}
               onToggleLock={handleToggleLockById}
               onDuplicate={handleDuplicateCommonNode}
               onDelete={deleteNodesByIds}
