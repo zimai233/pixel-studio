@@ -17,6 +17,7 @@ export interface PsEditorInfo {
 }
 
 export interface PsEditorBridgeApi {
+  command: (key:string)=>string|undefined;
   isReady: () => boolean;
   getInfo: () => PsEditorInfo;
   setTheme: (theme: PsEditorTheme) => void;

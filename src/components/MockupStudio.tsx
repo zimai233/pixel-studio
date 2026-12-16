@@ -724,15 +724,15 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
         };
 
   return (
-    <div className={`grid grid-cols-1 lg:grid-cols-12 gap-4 h-full ${uiTheme === 'dark' ? 'canvas-dark' : ''}`}>
-      {recorded !== null && <div className="fixed inset-0 z-50 bg-black/5 flex items-end justify-center pb-12">
+    <div className={`mock-grid grid grid-cols-1 lg:grid-cols-12 gap-4 h-full ${uiTheme === 'dark' ? 'canvas-dark' : ''}`}>
+      {recorded !== null && <div className="record-progress fixed inset-0 z-50 bg-black/5 flex items-end justify-center pb-12">
         <div role="status" className="flex gap-4 text-sm items-center bg-[#e5f4ff] shadow-lg rounded-xl px-5 py-3">
           正在导出视频 {recorded}% · 请保持页面可见
           <button className="studio-option" onClick={()=>recorder.current?.abort()}>取消</button>
         </div>
       </div>}
       {/* 3D Interactive Viewport */}
-      <div className="lg:col-span-8 xl:col-span-9 min-w-0 lg:sticky lg:top-[72px] self-start h-[92svh] min-h-[730px] lg:min-h-[670px] lg:h-[calc(100svh-96px)] flex flex-col bg-[#ffffff] border border-[#e6e6e6] rounded-xl shadow-[0_1px_3px_rgba(0,0,0,0.06)] overflow-hidden">
+      <div className="mock-stage lg:col-span-8 xl:col-span-9 min-w-0 lg:sticky lg:top-[72px] self-start h-[92svh] min-h-[730px] lg:min-h-[670px] lg:h-[calc(100svh-96px)] flex flex-col bg-[#ffffff] border border-[#e6e6e6] rounded-xl shadow-[0_1px_3px_rgba(0,0,0,0.06)] overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-[#e6e6e6] bg-[#ffffff]">
           <div className="sources flex flex-wrap items-center gap-2 text-xs">
             <select aria-label="选择设备型号" className="studio-option font-semibold" value={deviceId} onChange={e=>selectDevice(e.target.value as DeviceId)}>
@@ -866,7 +866,7 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
       </div>
 
       {/* Right Control Panel */}
-      <div className="lg:col-span-4 xl:col-span-3 flex flex-col gap-4 bg-[#ffffff] border border-[#e6e6e6] rounded-xl p-4 shadow-[0_1px_3px_rgba(0,0,0,0.06)] overflow-y-auto">
+      <div className="mock-settings lg:col-span-4 xl:col-span-3 flex flex-col gap-4 bg-[#ffffff] border border-[#e6e6e6] rounded-xl p-4 shadow-[0_1px_3px_rgba(0,0,0,0.06)] overflow-y-auto">
         <div className="text-xs">
           <div className="flex items-center justify-between mb-2">
             <h3 className="font-semibold">全片构图</h3>
@@ -1108,7 +1108,7 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({ externalFile, active
       {/* Flat 2D Screen Viewport Editor (No 3D phone — edit & stretch image inside visible bounds with 4-corner handles & grid) */}
       {screenEditorOpen && (
         <div
-          className="fixed inset-0 z-50 bg-[#f5f5f5]/97 backdrop-blur-sm flex flex-col select-none"
+          className="screen-editor fixed inset-0 z-50 bg-[#f5f5f5]/97 backdrop-blur-sm flex flex-col select-none"
           onPointerMove={handleEditorPointerMove}
           onPointerUp={() => {
             dragStateRef.current = null;

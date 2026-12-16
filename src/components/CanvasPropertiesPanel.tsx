@@ -126,7 +126,7 @@ export interface CanvasPropertiesPanelProps {
   onDuplicate: (nodeId: string) => void;
   onDelete: (ids: string[]) => void;
   onAlignSelected: (direction: AlignDirection) => void;
-  onArtboardAction: (nodeId: string, action: ArtboardActionKind) => void;
+  onArtboardAction: (nodeId: string, action: ArtboardActionKind, scale?:number) => void;
   onImageAction: (nodeId: string, action: CanvasActionKind) => void;
   onExportStyledImage: (
     nodeId: string,
@@ -200,6 +200,7 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
   onCollapse,
 }) => {
   const isDark = uiTheme === 'dark';
+  const [scale,setScale] = useState(2);
   const [zoomMenuOpen, setZoomMenuOpen] = useState(false);
   const [lockAspect, setLockAspect] = useState(true);
   const [exportScale, setExportScale] = useState<1 | 2 | 3>(2);
@@ -637,15 +638,19 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
 
                 <div className={`pt-3 border-t space-y-1.5 ${dividerCls}`}>
                   <span className={`block text-[10px] font-semibold uppercase ${mutedCls}`}>
-                    画板导出 (Export)
+                    画板导出
                   </span>
+                  <div className="flex gap-1 items-center">
+                    {[1,2,3].map(x=><button key={x} className="studio-option" aria-pressed={scale===x} onClick={()=>setScale(x)}>{x}×</button>)}
+                    <span className="ml-auto text-[11px] tabular-nums">{singleW*scale} × {singleH*scale} px</span>
+                  </div>
                   <button
                     type="button"
-                    onClick={() => onArtboardAction(single.id, 'export-png')}
+                    onClick={() => onArtboardAction(single.id, 'export-png',scale)}
                     className="btn-tactile-primary w-full py-2 rounded-xl font-semibold flex items-center justify-center gap-1.5"
                   >
                     <Download className="w-3.5 h-3.5" />
-                    导出画板 2× PNG
+                    导出画板 {scale}× PNG
                   </button>
                   <div className="grid grid-cols-2 gap-1.5">
                     <button
@@ -816,14 +821,25 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
 
                 <div className={`pt-3 border-t space-y-2 ${dividerCls}`}>
                   <span className={`block text-[10px] font-semibold uppercase ${mutedCls}`}>
-                    排版 (Typography)
+                    文字排版
                   </span>
+                  <select aria-label="字体" className={`w-full border rounded-lg px-2 py-1.5 text-xs ${inputCls}`} value={txt.fontFamily??''} onChange={e=>onPatchNodeData(single.id,{fontFamily:e.target.value})}>
+                    <option value="">系统默认</option>
+                    <option value='Arial, "Microsoft YaHei", sans-serif'>Arial / 微软雅黑</option>
+                    <option value='Georgia, "Songti SC", SimSun, serif'>Georgia / 宋体</option>
+                    <option value='Consolas, monospace'>等宽字体</option>
+                    <option value='Impact, sans-serif'>Impact</option>
+                  </select>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {renderNumberField('行高%',txt.lineHeight??135,lineHeight=>onPatchNodeData(single.id,{lineHeight}),80,300)}
+                    {renderNumberField('字距',txt.letterSpacing??0,letterSpacing=>onPatchNodeData(single.id,{letterSpacing}),-20,120)}
+                  </div>
                   <FigmaNumberInput
                     icon={<Type className="w-3 h-3" />}
                     value={txt.fontSize}
                     onChange={(v) => onPatchNodeData(single.id, { fontSize: v })}
-                    min={12}
-                    max={120}
+                    min={8}
+                    max={512}
                     suffix="px"
                     uiTheme={uiTheme}
                     ariaLabel="字号"
@@ -1396,6 +1412,10 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                   </button>
                 </div>
 
+                {selectedNodes.length>=3 && <div className="grid grid-cols-2 gap-2">
+                  <button className="studio-option" onClick={()=>onAlignSelected('space-x')}>水平等距</button>
+                  <button className="studio-option" onClick={()=>onAlignSelected('space-y')}>垂直等距</button>
+                </div>}
                 <button
                   type="button"
                   onClick={() => onArrangeGrid(true)}

@@ -235,6 +235,19 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
     }
   };
 
+  const command=(key:string)=>{
+    try {
+      const result=getPsEditorBridge(iframeRef.current)?.command(key);
+      if(key==='project' && result){
+        const link=document.createElement('a');
+        link.href=URL.createObjectURL(new Blob([result],{type:'application/json'}));
+        link.download='Pixel-Studio-'+Date.now()+'.json';
+        link.click();
+        setTimeout(()=>URL.revokeObjectURL(link.href),5000);
+        showStatus('已保存分层工程，可通过「打开」继续编辑');
+      }
+    } catch { showStatus('操作失败，请检查当前图层'); }
+  };
   const handleToggleTheme = () => {
     const next: PsEditorTheme = theme === 'light' ? 'dark' : 'light';
     setTheme(next);
@@ -327,7 +340,7 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
           )}
           <label className="studio-option flex items-center gap-1.5 font-medium text-[#1e1e1e] hover:bg-[#e5f4ff]">
             <FileUp className="w-3.5 h-3.5 text-[#007be5]" />
-            <span>打开图片</span>
+            <span>打开图片 / 工程</span>
             <input
               type="file"
               accept="image/*,.json"
@@ -504,6 +517,10 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
         </div>
       </div>
 
+      <div className="ps-actions" role="toolbar" aria-label="PS 常用操作">
+        {Object.entries({undo:'撤销',redo:'重做',fit:'适应窗口',resize:'调整尺寸',rotate:'旋转',brightness:'亮度',sharpen:'锐化',project:'保存分层工程'}).map(([key,label])=>
+          <button key={key} disabled={!ready||busy} onClick={()=>command(key)}>{label}</button>)}
+      </div>
       {/* Isolated miniPaint PS Engine Container */}
       <div
         className={

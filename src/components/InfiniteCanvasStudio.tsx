@@ -88,9 +88,14 @@ import {
   saveCustomCanvasBg,
   type CanvasUiTheme,
 } from '../utils/canvasTheme';
-import { computeSmartSnap, type AlignmentGuide } from '../utils/canvasSnap';
+import {draft} from '../utils/canvasDraft';
+import {designKit} from '../utils/designKits';
+import {useCanvasHistory} from '../utils/useCanvasHistory';
+import {moveSession, moveDelta, movingLayers} from '../utils/canvasMove';
+import {Undo2,Redo2} from 'lucide-react';
+import { type AlignmentGuide } from '../utils/canvasSnap';
 import {
-  computeAxisConstrainedPoint,
+
   computeFigmaDrawLine,
   computeFigmaDrawRect,
   resolveFigmaOpacityShortcut,
@@ -245,7 +250,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
   const [showDotGrid, setShowDotGrid] = useState(true);
   const [showRulers, setShowRulers] = useState(false);
   const [snapEnabled, setSnapEnabled] = useState(true);
-  const [showMinimap, setShowMinimap] = useState(true);
+  const [showMinimap, setShowMinimap] = useState(false);
   const [showEdges, setShowEdges] = useState(true);
   const [spacePanning, setSpacePanning] = useState(false);
   const [snapGuides, setSnapGuides] = useState<AlignmentGuide[]>([]);
@@ -262,6 +267,17 @@ const InfiniteCanvasWorkspace: React.FC = () => {
   const [penOpacity, setPenOpacity] = useState(1);
   const [inlinePanel, setInlinePanel] = useState<InlinePanelState | null>(null);
   const [fullOverlay, setFullOverlay] = useState<FullOverlay>(initialFullOverlayFromUrl);
+  useEffect(()=>{
+    if(fullOverlay)return;
+    const url=new URL(window.location.href);
+    if(url.searchParams.get('tool')==='toolkit')url.searchParams.delete('tool');
+    url.searchParams.delete('device');
+    url.searchParams.delete('angle');
+    window.history.replaceState(null,'',url);
+  },[fullOverlay]);
+  const [psDraft,setPsDraft]=useState<Extract<FullOverlay,{kind:'ps'}>|null>(null);
+  const currentPs=fullOverlay?.kind==='ps'?fullOverlay:psDraft;
+  useEffect(()=>{if(fullOverlay?.kind==='ps')setPsDraft(fullOverlay)},[fullOverlay]);
   const [aiConfig, setAiConfig] = useState<AiImageProviderConfig>(() => loadAiProviderConfig());
   const [toast, setToast] = useState<string | null>(null);
 
@@ -274,7 +290,9 @@ const InfiniteCanvasWorkspace: React.FC = () => {
   const drawDraftRef = useRef<DrawDraft | null>(null);
   drawDraftRef.current = drawDraft;
   const drawSpaceHeldRef = useRef(false);
-  const dragSessionRef = useRef<{ nodeId: string; origin: { x: number; y: number }; altDuplicated: boolean } | null>(null);
+  const pendingAlt = useRef<CanvasNode[]>([]);
+  const dragSessionRef = useRef<ReturnType<typeof moveSession>|null>(null);
+  const {travel,canUndo,canRedo}=useCanvasHistory(nodes,edges,setNodes,setEdges);
   const opacityShortcutRef = useRef<{ digit: number | null; ts: number }>({ digit: null, ts: 0 });
 
   const imageActionRef = useRef<(nodeId: string, action: CanvasActionKind) => void>(() => {});
@@ -303,6 +321,32 @@ const InfiniteCanvasWorkspace: React.FC = () => {
       urls.clear();
     };
   }, []);
+
+  const saveDraft=useCallback(async()=>{
+    if(!nodes.length){notify('先添加图层再保存');return}
+    try{
+      await draft({nodes,edges,viewport:getViewport()});
+      notify('已更新本机草稿，可从「设计」恢复');
+    }catch{notify('保存失败，请检查浏览器存储权限和空间')}
+  },[nodes,edges,getViewport,notify]);
+  const restoreDraft=async()=>{
+    try{
+      const stored=await draft();
+      if(!stored){notify('此浏览器还没有保存的草稿');return}
+      const restored=stored.nodes.map(n=>{
+        const data={...n.data,uiTheme} as Record<string,unknown>;
+        if(n.type==='imageNode'){
+          const url=URL.createObjectURL(data.file as File);
+          createdUrlsRef.current.add(url);
+          Object.assign(data,{url,onAction:imageActionRef.current,onCropConfirm:cropConfirmRef.current,onCropCancel:()=>setCroppingNodeId(null)});
+        }else Object.assign(data,{onChange:nodeDataPatchRef.current,onAction:n.type==='artboardNode'?artboardActionRef.current:commonLayerActionRef.current});
+        return {...n,data,draggable:!data.locked} as CanvasNode;
+      });
+      setNodes(restored);setEdges(stored.edges);setInlinePanel(null);setCroppingNodeId(null);
+      void setViewport(stored.viewport);
+      notify('已恢复本机草稿，可撤销');
+    }catch{notify('草稿读取失败')}
+  };
 
   const selectedNodes = useMemo(() => nodes.filter((n) => n.selected), [nodes]);
   const selectedImageNodes = useMemo(
@@ -411,9 +455,16 @@ const InfiniteCanvasWorkspace: React.FC = () => {
 
   const handleUpdateGeometry = useCallback(
     (nodeId: string, patch: { x?: number; y?: number; width?: number; height?: number }) => {
+      const frame=nodesRef.current.find(n=>n.id===nodeId&&n.type==='artboardNode');
+      const contents=frame?new Set(movingLayers(nodesRef.current,new Set([nodeId])).map(n=>n.id)):null;
       setNodes((prev) =>
         prev.map((n) => {
-          if (n.id !== nodeId) return n;
+          if (n.id !== nodeId) {
+            if(!frame || !contents?.has(n.id))return n;
+            const dx=(patch.x??frame.position.x)-frame.position.x;
+            const dy=(patch.y??frame.position.y)-frame.position.y;
+            return {...n,position:{x:n.position.x+dx,y:n.position.y+dy}};
+          }
           const nextPos = {
             x: patch.x !== undefined ? patch.x : n.position.x,
             y: patch.y !== undefined ? patch.y : n.position.y,
@@ -562,7 +613,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
       if (newEdges.length > 0) {
         setEdges((prev) => prev.concat(newEdges));
       }
-      if (currentNodes.length === 0) {
+      if (currentNodes.length === 0 && !options.anchorPoint) {
         window.setTimeout(() => {
           void fitView({ padding: 0.25, duration: 350 });
         }, 50);
@@ -596,9 +647,33 @@ const InfiniteCanvasWorkspace: React.FC = () => {
       setNodes((prev): CanvasNode[] => [...prev.map((n) => ({ ...n, selected: false })), node]);
       setInteractionMode('select');
       setShowArtboardMenu(false);
+      if(title || nodesRef.current.length===0){
+        const available=window.innerWidth-(leftSidebarOpen?268:0)-(rightSidebarOpen?302:0);
+        const zoom=Math.min(1,getZoom(),Math.max(160,available-50)/bounds.width,(innerHeight-180)/bounds.height);
+        void setCenter(bounds.x+bounds.width/2,bounds.y+bounds.height/2,{zoom:Math.max(.12,zoom)});
+      }
     },
-    [setNodes, uiTheme]
+    [setNodes, uiTheme,leftSidebarOpen,rightSidebarOpen,getZoom,setCenter]
   );
+
+  const insertDesign=(poster:boolean)=>{
+    const kit=designKit(poster);
+    const {width,height}=kit;
+    const origin=screenToFlowPosition({x:window.innerWidth/2,y:window.innerHeight/2});
+    const x=Math.round(nodes.length?Math.max(...nodes.map(n=>n.position.x+Number(n.style?.width??200)))+100:origin.x-width/2);
+    const y=Math.round(origin.y-height/2);
+    createArtboardNode({x,y,width,height},kit.title);
+    const base=getNextLayerZIndex(nodes,false);
+    const layers=kit.items.map(({x:left,y:top,w,h,data},i)=>({
+      id:crypto.randomUUID(),type:data.shape?'vectorNode':'textNode',position:{x:x+left,y:y+top},
+      style:{width:w,height:h},zIndex:base+i,
+      data:{...data,uiTheme,locked:false,onChange:(id:string,patch:Record<string,unknown>)=>nodeDataPatchRef.current(id,patch),
+        onAction:(id:string,act:CommonLayerActionKind)=>commonLayerActionRef.current(id,act)}
+    } as CanvasNode));
+    setNodes(prev=>[...prev.map(n=>n.selected&&n.type==='artboardNode'?{...n,data:{...n.data,backgroundColor:kit.background}}:n),...layers]);
+    const usable=window.innerWidth-(leftSidebarOpen?270:0)-(rightSidebarOpen?306:0);
+    void setCenter(x+width/2,y+height/2,{zoom:Math.min((window.innerHeight-174)/height,Math.max(180,usable-48)/width,1.5),duration:250});
+  };
 
   const createTextNode = useCallback(
     (pos: { x: number; y: number }) => {
@@ -735,21 +810,23 @@ const InfiniteCanvasWorkspace: React.FC = () => {
     (nodeId: string) => {
       const target = nodesRef.current.find((n) => n.id === nodeId);
       if (!target) return;
-      if (target.type === 'imageNode') {
-        void addFilesToCanvas([target.data.file], {
-          tag: target.data.sourceTag,
-          titlePrefix: `${target.data.title} 副本`,
-          sourceNodeId: target.id,
-          edgeLabel: '副本',
-        });
+      if(target.type==='artboardNode'){
+        const all=nodesRef.current;
+        const group=movingLayers(all,new Set([target.id]));
+        const dx=Number(target.style?.width??800)+80;
+        const copies=group.map(n=>({...n,id:crypto.randomUUID(),selected:n.id===target.id,
+          position:{x:n.position.x+dx,y:n.position.y},
+          data:n.id===target.id?{...n.data,title:n.data.title+' 副本'}:n.data} as CanvasNode));
+        setNodes(prev=>[...prev.map(n=>({...n,selected:false})),...copies]);
+        void setCenter(target.position.x+dx+Number(target.style?.width??800)/2,target.position.y+Number(target.style?.height??600)/2,{zoom:getZoom(),duration:220});
         return;
       }
-      const id = `${target.type === 'artboardNode' ? 'ab' : target.type === 'textNode' ? 'txt' : 'vec'}-${crypto.randomUUID().slice(0, 8)}`;
+      const id = `${target.type === 'textNode' ? 'txt' : target.type==='imageNode'?'img':'vec'}-${crypto.randomUUID().slice(0, 8)}`;
       const copy: CanvasNode = {
         ...target,
         id,
         position: { x: target.position.x + 36, y: target.position.y + 36 },
-        zIndex: getNextLayerZIndex(nodesRef.current, target.type === 'artboardNode'),
+        zIndex: getNextLayerZIndex(nodesRef.current, false),
         selected: true,
         data: {
           ...target.data,
@@ -758,7 +835,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
       } as CanvasNode;
       setNodes((prev): CanvasNode[] => [...prev.map((n) => ({ ...n, selected: false })), copy]);
     },
-    [addFilesToCanvas, setNodes]
+    [addFilesToCanvas, setNodes,setCenter,getZoom]
   );
 
   const handleCommonLayerAction = useCallback(
@@ -786,7 +863,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
   commonLayerActionRef.current = handleCommonLayerAction;
 
   const handleArtboardAction = useCallback(
-    async (nodeId: string, action: ArtboardActionKind) => {
+    async (nodeId: string, action: ArtboardActionKind, scale=2) => {
       const ab = nodesRef.current.find((n) => n.id === nodeId);
       if (!ab || ab.type !== 'artboardNode') return;
 
@@ -804,7 +881,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
       }
 
       try {
-        const file = await exportArtboardToPngFile(ab, nodesRef.current, 2);
+        const file = await exportArtboardToPngFile(ab, nodesRef.current, scale);
         if (action === 'export-png') {
           const url = URL.createObjectURL(file);
           const a = document.createElement('a');
@@ -820,7 +897,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
             sourceNodeId: ab.id,
           });
         } else if (action === 'send-to-mockup') {
-          setFullOverlay({ kind: 'mockup', nodeId: null, file, token: Date.now() });
+          setFullOverlay({ kind: 'mockup', nodeId: ab.id, file, token: Date.now() });
         }
       } catch (err) {
         notify(err instanceof Error ? err.message : '画板导出失败');
@@ -966,7 +1043,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
 
   const handleArrangeGrid = useCallback(
     (onlySelected = false) => {
-      const targets = onlySelected && selectedNodes.length > 1 ? selectedNodes : nodesRef.current;
+      const targets = (onlySelected && selectedNodes.length > 1 ? selectedNodes : nodesRef.current).filter(n=>!n.data.locked && !n.hidden);
       if (targets.length === 0) return;
       const layout = computeAutoGridLayout(
         targets.map((n) => ({
@@ -988,7 +1065,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
     (direction: AlignDirection) => {
       if (selectedNodes.length < 2) return;
       const layout = computeAlignedPositions(
-        selectedNodes.map((n) => ({
+        selectedNodes.filter(n=>!n.data.locked).map((n) => ({
           id: n.id,
           position: n.position,
           width: Number(n.style?.width ?? n.width ?? 200),
@@ -1004,6 +1081,10 @@ const InfiniteCanvasWorkspace: React.FC = () => {
   );
 
   const handleOpenTopMockup = () => {
+    if(selectedNodes.length===1 && selectedNodes[0].type==='artboardNode'){
+      void handleArtboardAction(selectedNodes[0].id,'send-to-mockup');
+      return;
+    }
     const selected = selectedImageNodes.length === 1 ? selectedImageNodes[0] : null;
     setFullOverlay({
       kind: 'mockup',
@@ -1353,112 +1434,41 @@ const InfiniteCanvasWorkspace: React.FC = () => {
     [notify]
   );
 
-  const handleNodeDragStart = useCallback(
-    (evt: MouseEvent | TouchEvent, dragged: Node) => {
-      const liveNode = nodesRef.current.find((n) => n.id === dragged.id);
-      if (!liveNode || liveNode.data.locked) {
-        dragSessionRef.current = null;
-        return;
-      }
+  const handleNodeDragStart = useCallback((evt:MouseEvent|TouchEvent, dragged:Node, group:Node[])=>{
+    const all=nodesRef.current;
+    const moving=movingLayers(all,new Set([dragged.id,...group.map(n=>n.id)]));
+    if(!moving.length)return;
+    dragSessionRef.current=moveSession(moving,all);
+    pendingAlt.current=evt.altKey?moving:[];
+  },[]);
 
-      if ('altKey' in evt && evt.altKey) {
-        // Figma Alt+Drag duplicate: leave an unselected clone at origin while dragging the live copy
-        const copy = {
-          ...cloneNodeWithOffset(liveNode, getNextLayerZIndex(nodesRef.current, liveNode.type === 'artboardNode'), 0),
-          selected: false,
-          zIndex: liveNode.zIndex ?? 1,
-          data: {
-            ...liveNode.data,
-            title: String(liveNode.data.title || '图层'),
-          },
-        } as CanvasNode;
-        setNodes((prev): CanvasNode[] => [
-          ...prev.map((n) =>
-            n.id === liveNode.id
-              ? ({
-                  ...n,
-                  zIndex: getNextLayerZIndex(prev, liveNode.type === 'artboardNode'),
-                } as CanvasNode)
-              : n
-          ),
-          copy,
-        ]);
-        dragSessionRef.current = { nodeId: dragged.id, origin: { ...dragged.position }, altDuplicated: true };
-      } else {
-        dragSessionRef.current = { nodeId: dragged.id, origin: { ...dragged.position }, altDuplicated: false };
-      }
-    },
-    [cloneNodeWithOffset, getNextLayerZIndex, setNodes]
-  );
+  const commitMove=useCallback((session:ReturnType<typeof moveSession>,done:boolean)=>{
+    const {origin,dx,dy}=session;
+    setNodes(prev=>prev.map(n=>{
+      const start=origin.get(n.id);
+      return start?{...n,dragging:!done,position:{x:start.x+dx,y:start.y+dy}}:n;
+    }));
+  },[setNodes]);
 
-  const handleNodeDrag = useCallback(
-    (evt: MouseEvent | TouchEvent, dragged: Node) => {
-      const session = dragSessionRef.current;
-      let targetPos = dragged.position;
+  const handleNodeDrag=useCallback((evt:MouseEvent|TouchEvent,dragged:Node)=>{
+    const session=dragSessionRef.current;
+    const start=session?.origin.get(dragged.id);
+    if(!session||!start)return;
+    if(pendingAlt.current.length){
+      const copies=pendingAlt.current.map(n=>({...cloneNodeWithOffset(n,n.zIndex??1,0),selected:false,dragging:false,data:n.data} as CanvasNode));
+      pendingAlt.current=[];
+      setNodes(prev=>[...copies,...prev]);
+    }
+    setSnapGuides(moveDelta(session,dragged.position.x-start.x,dragged.position.y-start.y,
+      evt.shiftKey,snapEnabled&&!evt.ctrlKey&&!evt.metaKey?5/getZoom():0));
+    commitMove(session,false);
+  },[commitMove,getZoom,snapEnabled,cloneNodeWithOffset,setNodes]);
 
-      if ('shiftKey' in evt && evt.shiftKey && session && session.nodeId === dragged.id) {
-        targetPos = computeAxisConstrainedPoint(session.origin, dragged.position);
-      }
-
-      if (!snapEnabled) {
-        if (snapGuides.length > 0) setSnapGuides([]);
-        if (targetPos.x !== dragged.position.x || targetPos.y !== dragged.position.y) {
-          setNodes((prev) =>
-            prev.map((n) =>
-              n.id === dragged.id ? ({ ...n, position: targetPos } as CanvasNode) : n
-            )
-          );
-        }
-        return;
-      }
-      const selectedCount = nodesRef.current.filter((n) => n.selected).length;
-      if (selectedCount > 1) {
-        if (snapGuides.length > 0) setSnapGuides([]);
-        if (targetPos.x !== dragged.position.x || targetPos.y !== dragged.position.y) {
-          setNodes((prev) =>
-            prev.map((n) =>
-              n.id === dragged.id ? ({ ...n, position: targetPos } as CanvasNode) : n
-            )
-          );
-        }
-        return;
-      }
-
-      const w = Number(dragged.style?.width ?? dragged.width ?? 200) || 200;
-      const h = Number(dragged.style?.height ?? dragged.height ?? 150) || 150;
-      const peers = nodesRef.current
-        .filter((n) => n.id !== dragged.id && !n.hidden)
-        .map((n) => ({
-          id: n.id,
-          x: n.position.x,
-          y: n.position.y,
-          width: Number(n.style?.width ?? n.width ?? 200) || 200,
-          height: Number(n.style?.height ?? n.height ?? 150) || 150,
-        }));
-
-      const threshold = 6 / Math.max(0.2, getZoom());
-      const snap = computeSmartSnap(
-        { id: dragged.id, x: targetPos.x, y: targetPos.y, width: w, height: h },
-        peers,
-        threshold
-      );
-      setSnapGuides(snap.guides);
-
-      if (snap.x !== dragged.position.x || snap.y !== dragged.position.y) {
-        setNodes((prev) =>
-          prev.map((n) =>
-            n.id === dragged.id ? ({ ...n, position: { x: snap.x, y: snap.y } } as CanvasNode) : n
-          )
-        );
-      }
-    },
-    [getZoom, setNodes, snapEnabled, snapGuides.length]
-  );
-
-  const handleNodeDragStop = useCallback(() => {
-    dragSessionRef.current = null;
+  const handleNodeDragStop=useCallback(()=>{
+    if(dragSessionRef.current)commitMove(dragSessionRef.current,true);
+    dragSessionRef.current=null;
     setSnapGuides([]);
-  }, []);
+  },[commitMove]);
 
   useEffect(() => {
     const isEditable = (target: EventTarget | null) => {
@@ -1486,7 +1496,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
       if (clipboardNodesRef.current.length > 0) {
         e.preventDefault();
         let nextZ = getNextLayerZIndex(nodesRef.current, false);
-        const clones = clipboardNodesRef.current.map((n) => cloneNodeWithOffset(n, nextZ++, 32));
+        const clones = clipboardNodesRef.current.map((n) => cloneNodeWithOffset(n, n.type==='artboardNode'?0:nextZ++, 32));
         clipboardNodesRef.current = clones;
         setNodes((prev): CanvasNode[] => [
           ...prev.map((n) => ({ ...n, selected: false })),
@@ -1528,6 +1538,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
       }
       if (key === 'escape') {
         setContextMenu(null);
+        document.querySelector('.studio-help')?.removeAttribute('open');
         setCroppingNodeId(null);
         setShowArtboardMenu(false);
         setInteractionMode('select');
@@ -1535,11 +1546,16 @@ const InfiniteCanvasWorkspace: React.FC = () => {
       }
 
       if (e.metaKey || e.ctrlKey) {
-        if (key === 'a') {
+        if(key==='s'){e.preventDefault();void saveDraft()} else if(key==='z'||key==='y'){
+          e.preventDefault();
+          setCroppingNodeId(null);
+          setInlinePanel(null);
+          travel(e.shiftKey||key==='y');
+        } else if (key === 'a') {
           e.preventDefault();
           setNodes((prev) => prev.map((n) => (n.hidden ? n : { ...n, selected: true })));
         } else if (key === 'c' && selectedNodes.length > 0) {
-          clipboardNodesRef.current = selectedNodes;
+          clipboardNodesRef.current = movingLayers(nodesRef.current,new Set(selectedNodes.map(n=>n.id)));
           notify(`已复制 ${selectedNodes.length} 个图层（Ctrl+V 粘贴）`);
         } else if (key === 'd' && selectedNodes.length > 0) {
           e.preventDefault();
@@ -1691,7 +1707,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
           const step = e.shiftKey ? 10 : 1;
           const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
           const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
-          const idSet = new Set(selectedNodes.filter((n) => !n.data.locked).map((n) => n.id));
+          const idSet = new Set(movingLayers(nodesRef.current,new Set(selectedNodes.map(n=>n.id))).map(n=>n.id));
           if (idSet.size > 0) {
             setNodes((prev) =>
               prev.map((n) =>
@@ -1749,7 +1765,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
       window.removeEventListener('blur', onBlur);
     };
   }, [
-    fullOverlay,
+    fullOverlay,saveDraft,travel,
     leftSidebarOpen,
     rightSidebarOpen,
     addFilesToCanvas,
@@ -1826,7 +1842,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
       }}
     >
       <ReactFlow
-        nodes={nodes}
+        nodes={spacePanning||interactionMode==='pan'?nodes.map(n=>({...n,draggable:false})):nodes}
         edges={showEdges ? edges : []}
         nodeTypes={nodeTypes}
         className={uiTheme}
@@ -1850,14 +1866,23 @@ const InfiniteCanvasWorkspace: React.FC = () => {
         }}
         onMoveEnd={(_evt, vp) => setZoomPct(Math.round(vp.zoom * 100))}
         onPaneClick={() => {
+          document.querySelector('.studio-help')?.removeAttribute('open');
           setShowArtboardMenu(false);
           setCroppingNodeId(null);
           setContextMenu(null);
         }}
         panOnDrag={interactionMode === 'pan' || spacePanning ? true : [1, 2]}
         selectionOnDrag={interactionMode === 'select' && !spacePanning}
+        elevateNodesOnSelect={false}
+        multiSelectionKeyCode="Shift"
+        selectionKeyCode={null}
+        nodesDraggable={!spacePanning && interactionMode==='select'}
+        zoomOnDoubleClick={false}
+        nodeDragThreshold={0}
         panOnScroll
-        zoomOnScroll
+        zoomOnScroll={false}
+        disableKeyboardA11y
+        zoomActivationKeyCode={['Meta','Control']}
         minZoom={0.12}
         maxZoom={4}
         fitViewOptions={{ padding: 0.25 }}
@@ -2005,17 +2030,19 @@ const InfiniteCanvasWorkspace: React.FC = () => {
 
         {/* LEFT SIDEBAR: Figma Layers Panel */}
         {leftSidebarOpen ? (
-          <Panel position="top-left" className="!m-0 !top-3 !left-3 !bottom-3 flex">
+          <Panel position="top-left" className="canvas-sidebar !m-0 !top-3 !left-3 !bottom-3 flex">
             <CanvasLayersPanel
               nodes={nodes}
               uiTheme={uiTheme}
               settingsMenu={settingsMenuNode}
-              onSelect={(id) => {
+              onSelect={(id,mode,range) => {
                 setDrawDraft(null);
                 setInteractionMode('select');
                 const target = nodesRef.current.find((n) => n.id === id);
                 if (!target) return;
-                setNodes((prev) => prev.map((n) => ({ ...n, selected: n.id === id })));
+                setNodes(prev=>prev.map(n=>({...n,selected:range?range.includes(n.id):
+                  mode==='toggle'?(n.id===id?!n.selected:n.selected):n.id===id})));
+                if(mode!=='focus')return;
                 const w = Number(target.style?.width ?? target.width ?? 300);
                 const h = Number(target.style?.height ?? target.height ?? 220);
                 void setCenter(target.position.x + w / 2, target.position.y + h / 2, {
@@ -2064,7 +2091,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
             <div className={`flex items-center gap-1.5 px-2 py-1.5 rounded-[14px] border backdrop-blur text-xs font-semibold ${chromeCardCls}`}>
               <button
                 type="button"
-                onClick={() => setLeftSidebarOpen(true)}
+                onClick={() => {setLeftSidebarOpen(true);if(innerWidth<800)setRightSidebarOpen(false)}}
                 className="flex items-center gap-2"
               >
                 <span
@@ -2074,7 +2101,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
                 >
                   <Boxes className="w-3.5 h-3.5" />
                 </span>
-                <span>Pixel Studio</span>
+                <span className="hidden sm:inline">Pixel Studio</span>
                 <span
                   className={`px-1.5 py-0.5 rounded text-[10px] flex items-center gap-1 ${
                     isDark ? 'bg-[#1f3952] text-[#7cc4fa]' : 'bg-[#e5f4ff] text-[#007be5]'
@@ -2091,7 +2118,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
 
         {/* RIGHT SIDEBAR: Figma UI3 Properties Inspector */}
         {rightSidebarOpen ? (
-          <Panel position="top-right" className="!m-0 !top-3 !right-3 !bottom-3 flex">
+          <Panel position="top-right" className="canvas-sidebar !m-0 !top-3 !right-3 !bottom-3 flex">
             <CanvasPropertiesPanel
               selectedNodes={selectedNodes}
               uiTheme={uiTheme}
@@ -2125,7 +2152,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
               onDuplicate={handleDuplicateCommonNode}
               onDelete={deleteNodesByIds}
               onAlignSelected={handleAlignSelected}
-              onArtboardAction={(nid, act) => void handleArtboardAction(nid, act)}
+              onArtboardAction={(nid, act, scale) => void handleArtboardAction(nid, act, scale)}
               onImageAction={handleImageAction}
               onExportStyledImage={(nid, opts) => void handleExportStyledImage(nid, opts)}
               onOpenPsBatch={(files) =>
@@ -2162,7 +2189,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={() => setRightSidebarOpen(true)}
+                onClick={() => {setRightSidebarOpen(true);if(innerWidth<800)setLeftSidebarOpen(false)}}
                 className="studio-option flex items-center gap-1"
               >
                 <PanelRightOpen className="w-3.5 h-3.5 text-[#0d99ff]" />
@@ -2173,7 +2200,25 @@ const InfiniteCanvasWorkspace: React.FC = () => {
         )}
 
         {/* BOTTOM CENTER PERSISTENT FIGMA UI3 TOOLBAR */}
-        <Panel position="bottom-center" className="!mb-3">
+        <Panel position="top-center" className="canvas-history !mt-3">
+          <div className={`flex gap-1 items-center p-1 rounded-xl border ${chromeCardCls}`}>
+            <details className="studio-help">
+              <summary>设计</summary>
+              <div className={`absolute left-0 top-full mt-2 w-56 border rounded-xl p-3 ${chromeCardCls}`} onClick={e=>{if(e.target instanceof HTMLButtonElement)e.currentTarget.parentElement?.removeAttribute('open')}}>
+                <button onClick={()=>void saveDraft()}>保存本机草稿　Ctrl S</button>
+                <button onClick={()=>void restoreDraft()}>恢复本机草稿</button>
+                <hr className="my-2 opacity-20"/>
+                <button onClick={()=>insertDesign(false)}>插入移动端 UI</button>
+                <button onClick={()=>insertDesign(true)}>插入展览海报</button>
+                <hr className="my-2 opacity-20"/>
+                {['空格拖动　平移画布','Ctrl / ⌘ + 滚轮　缩放','Shift + 点击　多选','Shift + 拖动　锁定方向','Alt + 拖动　复制','Ctrl / ⌘ + 拖动　临时关闭吸附','Shift + 1　查看全部','Shift + 2　聚焦所选'].map(t=><p key={t}>{t}</p>)}
+              </div>
+            </details>
+            <button className="p-2 rounded-lg hover:bg-black/5" disabled={!canUndo} title="撤销 (Ctrl Z)" onClick={()=>travel()}><Undo2 size={15}/></button>
+            <button className="p-2 rounded-lg hover:bg-black/5" disabled={!canRedo} title="重做 (Ctrl Shift Z)" onClick={()=>travel(true)}><Redo2 size={15}/></button>
+          </div>
+        </Panel>
+        <Panel position="bottom-center" className="canvas-tools !mb-3">
           <div className="relative flex flex-col items-center">
             {showArtboardMenu && (
               <div
@@ -2347,12 +2392,12 @@ const InfiniteCanvasWorkspace: React.FC = () => {
                   setDrawDraft(null);
                   setInteractionMode('select');
                   setShowArtboardMenu(false);
-                  setFullOverlay({ kind: 'ps', nodeId: null, nodeIds: [], files: [], token: Date.now() });
+                  setFullOverlay(psDraft ?? { kind: 'ps', nodeId: null, nodeIds: [], files: [], token: Date.now() });
                 }}
                 className={`px-2.5 py-1.5 rounded-lg flex items-center gap-1 font-medium ${isDark ? 'hover:bg-[#3c3c3c]' : 'hover:bg-[#f0f0f0]'}`}
               >
                 <Palette className="w-4 h-4 text-[#0d99ff]" />
-                <span className="hidden sm:inline">PS 空白画布</span>
+                <span className="hidden sm:inline">{psDraft?'继续精修':'PS 画布'}</span>
               </button>
             </div>
           </div>
@@ -2361,7 +2406,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
 
       {/* Empty Canvas Onboarding Card */}
       {nodes.length === 0 && !inlinePanel && !fullOverlay && !isDrawingMode && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-4">
+        <div className="canvas-welcome pointer-events-none absolute inset-0 flex items-center justify-center p-4">
           <div
             className={`pointer-events-auto max-w-md w-full backdrop-blur border rounded-2xl p-5 text-center space-y-4 ${chromeCardCls}`}
           >
@@ -2377,8 +2422,12 @@ const InfiniteCanvasWorkspace: React.FC = () => {
                 Pixel Studio
               </h1>
               <p className={`text-xs leading-relaxed ${mutedTextCls}`}>
-                拖入图片或新建画板
+                拖入图片、新建画板，或从可编辑模板开始
               </p>
+            </div>
+            <div className="design-kits">
+              <button onClick={()=>insertDesign(false)}><span className="kit-ui"><i>山野漫步</i></span>移动端 UI <small>390 × 844</small></button>
+              <button onClick={()=>insertDesign(true)}><span className="kit-poster">Offset<i/></span>展览海报 <small>720 × 960</small></button>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <label className="btn-tactile-primary py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer">
@@ -2513,7 +2562,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
       </StudioModal>
 
       {/* Fullscreen PS Editor Page */}
-      {fullOverlay?.kind === 'ps' && (
+      {currentPs && <div hidden={fullOverlay?.kind!=='ps'}>
         <Suspense
           fallback={
             <div
@@ -2526,22 +2575,22 @@ const InfiniteCanvasWorkspace: React.FC = () => {
           }
         >
           <PsEditorStudio
-            active
+            active={fullOverlay?.kind==='ps'}
             uiTheme={uiTheme}
             externalFiles={
-              fullOverlay.files.length > 0
-                ? { files: fullOverlay.files, token: fullOverlay.token }
+              currentPs.files.length > 0
+                ? { files: currentPs.files, token: currentPs.token }
                 : null
             }
-            canReplaceCanvasNode={Boolean(fullOverlay.nodeId && activeNodeForOverlay)}
-            onApplyToCanvas={(payload) => void handleApplyFromTool(fullOverlay.nodeId, payload)}
+            canReplaceCanvasNode={Boolean(currentPs.nodeId && activeNodeForOverlay)}
+            onApplyToCanvas={(payload) => void handleApplyFromTool(currentPs.nodeId, payload)}
             onClose={() => setFullOverlay(null)}
             onSendToMockup={(file) =>
-              setFullOverlay({ kind: 'mockup', nodeId: fullOverlay.nodeId, file, token: Date.now() })
+              setFullOverlay({ kind: 'mockup', nodeId: currentPs.nodeId, file, token: Date.now() })
             }
           />
         </Suspense>
-      )}
+      </div>}
     </div>
   );
 };

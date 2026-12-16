@@ -142,8 +142,9 @@ export async function exportArtboardToPngFile(
           ctx.fill();
         }
         if (vec.stroke && vec.stroke !== 'transparent' && sw > 0) {
+          ctx.clip();
           ctx.strokeStyle = vec.stroke;
-          ctx.lineWidth = sw;
+          ctx.lineWidth = 2*sw;
           ctx.stroke();
         }
       } else if (vec.shape === 'ellipse') {
@@ -162,8 +163,9 @@ export async function exportArtboardToPngFile(
           ctx.fill();
         }
         if (vec.stroke && vec.stroke !== 'transparent' && sw > 0) {
+          ctx.clip();
           ctx.strokeStyle = vec.stroke;
-          ctx.lineWidth = sw;
+          ctx.lineWidth = 2*sw;
           ctx.stroke();
         }
       } else if (vec.shape === 'arrow' || vec.shape === 'line') {
@@ -195,20 +197,7 @@ export async function exportArtboardToPngFile(
         drawSmoothFreehandOnCanvas(ctx, vec.points, rel);
         ctx.stroke();
       }
-      if (abData.stroke && abData.stroke !== 'transparent' && (abData.strokeWidth ?? 0) > 0) {
-    const sw = abData.strokeWidth ?? 1;
-    ctx.strokeStyle = abData.stroke;
-    ctx.lineWidth = sw;
-    ctx.beginPath();
-    if (radius > 0) {
-      ctx.roundRect(sw / 2, sw / 2, abRect.width - sw, abRect.height - sw, Math.max(0, radius - sw / 2));
-    } else {
-      ctx.rect(sw / 2, sw / 2, abRect.width - sw, abRect.height - sw);
-    }
-    ctx.stroke();
-  }
-
-  ctx.restore();
+      ctx.restore();
     } else if (child.type === 'textNode') {
       const txt = child.data as CanvasTextNodeData;
       ctx.save();
@@ -218,10 +207,14 @@ export async function exportArtboardToPngFile(
         ctx.roundRect(rel.x, rel.y, rel.width, rel.height, 8);
         ctx.fill();
       }
-      const fs = Math.max(10, txt.fontSize || 24);
-      ctx.font = `${txt.fontWeight === 'bold' ? 'bold ' : ''}${fs}px Inter, "Segoe UI", "Microsoft YaHei", sans-serif`;
+      const fs = Math.max(8, txt.fontSize || 24);
+      ctx.font = `${txt.fontWeight === 'bold' ? 'bold ' : ''}${fs}px ${txt.fontFamily||'Inter, "Segoe UI", "Microsoft YaHei", sans-serif'}`;
+      ctx.letterSpacing=(txt.letterSpacing??0)+'px';
+      ctx.beginPath();
+      ctx.rect(rel.x,rel.y,rel.width,rel.height);
+      ctx.clip();
       ctx.fillStyle = txt.color || '#1e1e1e';
-      ctx.textBaseline = 'top';
+      ctx.textBaseline = 'alphabetic';
       ctx.textAlign = txt.align || 'left';
       const pad = 8;
       const anchorX =
@@ -230,24 +223,23 @@ export async function exportArtboardToPngFile(
           : txt.align === 'right'
             ? rel.x + rel.width - pad
             : rel.x + pad;
-      const lines = (txt.text || '').split(/\r?\n/);
-      lines.forEach((line, i) => {
-        ctx.fillText(line, anchorX, rel.y + pad + i * (fs * 1.35));
-      });
-      if (abData.stroke && abData.stroke !== 'transparent' && (abData.strokeWidth ?? 0) > 0) {
-    const sw = abData.strokeWidth ?? 1;
-    ctx.strokeStyle = abData.stroke;
-    ctx.lineWidth = sw;
-    ctx.beginPath();
-    if (radius > 0) {
-      ctx.roundRect(sw / 2, sw / 2, abRect.width - sw, abRect.height - sw, Math.max(0, radius - sw / 2));
-    } else {
-      ctx.rect(sw / 2, sw / 2, abRect.width - sw, abRect.height - sw);
-    }
-    ctx.stroke();
-  }
-
-  ctx.restore();
+      const lineHeight=fs*(txt.lineHeight??135)/100;
+      const metrics=ctx.measureText('Mg');
+      const baseline=(lineHeight+metrics.fontBoundingBoxAscent-metrics.fontBoundingBoxDescent)/2;
+      let y=rel.y+pad+baseline;
+      const draw=(line:string)=>{ctx.fillText(line,anchorX,y);y+=lineHeight};
+      for(const paragraph of (txt.text||'').split(/\r?\n/)){
+        let line='';
+        for(const char of paragraph){
+          if(line && ctx.measureText(line+char).width>rel.width-2*pad+.1){
+            draw(line);
+            line='';
+          }
+          line+=char;
+        }
+        draw(line);
+      }
+      ctx.restore();
     }
   }
 

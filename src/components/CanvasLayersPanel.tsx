@@ -40,7 +40,7 @@ export interface CanvasLayersPanelProps {
   nodes: LayerItemInput[];
   uiTheme: CanvasUiTheme;
   settingsMenu?: React.ReactNode;
-  onSelect: (id: string) => void;
+  onSelect: (id: string,mode:'select'|'toggle'|'focus',range?:string[]) => void;
   onDropReorder: (sourceId: string, targetId: string, position: 'before' | 'after') => void;
   onToggleVisibility: (id: string) => void;
   onToggleLock: (id: string) => void;
@@ -76,6 +76,7 @@ export const CanvasLayersPanel: React.FC<CanvasLayersPanelProps> = ({
     position: 'before' | 'after';
   } | null>(null);
 
+  const anchor=React.useRef<string|null>(null);
   const sorted = sortNodesByLayerOrder(nodes);
 
   const cardCls = isDark
@@ -260,7 +261,17 @@ export const CanvasLayersPanel: React.FC<CanvasLayersPanelProps> = ({
                   setDragSourceId(null);
                   setDropIndicator(null);
                 }}
-                onClick={() => onSelect(node.id)}
+                onClick={e=>{
+                    const from=sorted.findIndex(n=>n.id===anchor.current),to=sorted.indexOf(node);
+                    if(e.shiftKey&&from>=0){
+                      onSelect(node.id,'select',sorted.slice(Math.min(from,to),Math.max(from,to)+1).map(n=>n.id));
+                    }else{
+                      anchor.current=node.id;
+                      onSelect(node.id,e.ctrlKey||e.metaKey?'toggle':'select');
+                    }
+                  }}
+                  onDoubleClick={e=>{if(!(e.target as HTMLElement).closest('button,input'))onSelect(node.id,'focus')}}
+                  title="Shift 连选 · Ctrl / ⌘ 多选 · 双击定位"
                 className={`relative group flex items-center gap-1.5 h-8 px-2 rounded-lg cursor-grab active:cursor-grabbing border text-xs transition ${
                   node.hidden ? 'opacity-45 ' : ''
                 }${isDragging ? 'opacity-40 ' : ''}${

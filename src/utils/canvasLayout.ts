@@ -138,7 +138,7 @@ export function computeRowAlignLayout(nodes: LayoutNodeInput[], gap = 48): Recor
   return result;
 }
 
-export type AlignDirection = 'left' | 'center-x' | 'right' | 'top' | 'center-y' | 'bottom';
+export type AlignDirection = 'left' | 'center-x' | 'right' | 'top' | 'center-y' | 'bottom' | 'space-x' | 'space-y';
 
 /**
  * Computes Figma-style 6-way alignment positions for multi-selected nodes.
@@ -148,6 +148,19 @@ export function computeAlignedPositions(
   direction: AlignDirection
 ): Record<string, Point2D> {
   if (nodes.length < 2) return {};
+  if(direction==='space-x'||direction==='space-y'){
+    if(nodes.length<3)return {};
+    const axis=direction==='space-x'?'x':'y',size=axis==='x'?'width':'height';
+    const sorted=[...nodes].sort((a,b)=>a.position[axis]-b.position[axis]);
+    const first=sorted[0],last=sorted[sorted.length-1];
+    let cursor=first.position[axis];
+    const gap=(last.position[axis]+last[size]-cursor-sorted.reduce((sum,n)=>sum+n[size],0))/(sorted.length-1);
+    return Object.fromEntries(sorted.map(n=>{
+      const pos={...n.position,[axis]:cursor};
+      cursor+=n[size]+gap;
+      return [n.id,pos];
+    }));
+  }
 
   const minX = Math.min(...nodes.map((n) => n.position.x));
   const maxX = Math.max(...nodes.map((n) => n.position.x + n.width));

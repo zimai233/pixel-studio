@@ -25,7 +25,7 @@ export const StudioModal: React.FC<StudioModalProps> = ({
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape' && !document.querySelector('.curve-editor, .screen-editor, .record-progress')) onClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -41,7 +41,7 @@ export const StudioModal: React.FC<StudioModalProps> = ({
       }}
       role="dialog"
       aria-modal="true"
-      aria-label={title}
+      aria-label={title} data-studio={title}
     >
       <div
         className={`w-[96vw] ${maxWidthClass} max-h-[92vh] flex flex-col border rounded-2xl shadow-[0_24px_64px_rgba(0,0,0,0.28)] overflow-hidden ${

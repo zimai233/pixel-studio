@@ -6,6 +6,9 @@ import { FigmaNodeResizer } from './FigmaNodeResizer';
 export const CanvasTextNode: React.FC<NodeProps> = memo(({ id, data, selected }) => {
   const txt = data as CanvasTextNodeData;
   const [editing, setEditing] = useState(false);
+  React.useEffect(()=>{
+    if(!selected)setEditing(false);
+  },[selected]);
 
   return (
     <div className="relative w-full h-full group select-none">
@@ -19,12 +22,17 @@ export const CanvasTextNode: React.FC<NodeProps> = memo(({ id, data, selected })
       <div
         onDoubleClick={(e) => {
           e.stopPropagation();
-          setEditing(true);
+          if(!txt.locked)setEditing(true);
         }}
         title="双击直接编辑文字"
         style={{
           backgroundColor: txt.backgroundColor === 'transparent' ? 'transparent' : txt.backgroundColor,
           color: txt.color,
+          fontFamily:txt.fontFamily||undefined,
+          letterSpacing:txt.letterSpacing??0,
+          lineHeight:(txt.lineHeight??135)/100,
+          overflow:'hidden',
+          wordBreak:'break-all',
           fontSize: `${txt.fontSize}px`,
           fontWeight: txt.fontWeight,
           textAlign: txt.align,
@@ -35,7 +43,7 @@ export const CanvasTextNode: React.FC<NodeProps> = memo(({ id, data, selected })
       >
         {editing ? (
           <textarea
-            autoFocus
+            autoFocus onFocus={e=>e.currentTarget.select()}
             value={txt.text}
             onPointerDown={(e) => e.stopPropagation()}
             onChange={(e) =>
@@ -51,6 +59,7 @@ export const CanvasTextNode: React.FC<NodeProps> = memo(({ id, data, selected })
               fontSize: `${txt.fontSize}px`,
               fontWeight: txt.fontWeight,
               color: txt.color,
+              fontFamily:'inherit',letterSpacing:'inherit',lineHeight:'inherit',
               textAlign: txt.align,
             }}
             className="nodrag nopan w-full h-full bg-transparent outline-none resize-none leading-snug"

@@ -157,6 +157,7 @@
       var curLayers = window.AppConfig.layers || [];
       var latest = curLayers[curLayers.length - 1];
       if (curLayers.length > prevCount && latest && latest.type != null) break;
+      if (loadMode === 'replace' && curLayers.some(function(l){return l && l.type==='image' && l.link;})) break;
       await new Promise(function (r) { setTimeout(r, 30); });
     }
 
@@ -217,6 +218,15 @@
   }
 
   var bridge = {
+    command: function (key) {
+      var modules=getGui().modules;
+      var actions={undo:'edit/undo',redo:'edit/redo',resize:'image/resize',rotate:'image/rotate',
+        brightness:'effects/common/brightness',sharpen:'effects/sharpen'};
+      if (key === 'fit') document.getElementById('zoom_fit').click();
+      else if (key === 'project') return window.FileSave.export_as_json();
+      else if (actions[key]) modules[actions[key]][key]();
+      scheduleEmit();
+    },
     isReady: isReady,
     getInfo: getInfo,
     setTheme: setTheme,
@@ -242,6 +252,16 @@
       if (isReady()) {
         clearInterval(timer);
         applyQueryDefaults();
+        var pressure=document.getElementById('pressure');
+        if(pressure && pressure.nextSibling && pressure.nextSibling.nodeType===3) pressure.nextSibling.textContent=' 压感';
+        // Give layers priority on laptop displays.
+        var layerList=document.querySelector('.sidebar_right .layers.block');
+        if(layerList && layerList.querySelector('[id*=layer]')) layerList.parentNode.prepend(layerList);
+        var info=document.querySelector('#info_base h2.toggle-full');
+        if(info) info.click();
+        document.querySelectorAll('#tools_container .item').forEach(function(item){
+          item.setAttribute('aria-label',item.title || item.id);
+        });
         // Watch state changes from menu/layer/canvas actions
         document.addEventListener('mouseup', scheduleEmit, true);
         document.addEventListener('keyup', scheduleEmit, true);

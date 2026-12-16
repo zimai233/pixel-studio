@@ -95,3 +95,11 @@ body.theme-dark .submenu .logo {
   background-image: url('images/icons/external-link.svg') !important;
   background-size: 10px 10px !important;
 }
+body.theme-light .sidebar_left .item.active{background:#007be5;border-radius:5px}
+.sidebar_right .block{border-radius:7px;overflow:hidden}
+.sidebar_right h2.toggle{font-size:12px;font-weight:600;padding-block:5px}
+.sidebar_right #color_hex_label{min-width:60px;white-space:nowrap}
+.sidebar_right .layers.block{flex:0 0 auto!important;min-height:112px!important;height:auto!important;max-height:245px;overflow:auto}
+.sidebar_right #layers_base{height:auto!important;min-height:78px}
+.sidebar_right .block:not(.layers){flex-shrink:0}
+.sidebar_right{overflow-y:auto!important}

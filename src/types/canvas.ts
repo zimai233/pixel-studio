@@ -156,6 +156,9 @@ export interface CanvasTextNodeData extends Record<string, unknown> {
   title: string;
   text: string;
   fontSize: number;
+  fontFamily?: string;
+  lineHeight?: number;
+  letterSpacing?: number;
   fontWeight: 'normal' | 'bold';
   color: string;
   backgroundColor: string;
