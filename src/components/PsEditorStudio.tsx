@@ -72,7 +72,7 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
   const pendingBatchRef = useRef<{ files: File[]; token: number } | null>(null);
   const statusTimerRef = useRef<number | null>(null);
 
-  const [engine, setEngine] = useState<PsEngineKind>('photocraft');
+  const [engine, setEngine] = useState<PsEngineKind>('minipaint');
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [theme, setTheme] = useState<PsEditorTheme>(uiTheme);
@@ -433,25 +433,12 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
             </button>
           )}
 
-          {/* Engine switcher: ArtCraft PhotoCraft (default) vs Lite */}
+          {/* Engine switcher: Instant Standard PS (default) vs PhotoCraft WASM */}
           <div
             className={`inline-flex items-center p-0.5 rounded-lg border text-[11px] ${
               isDark ? 'bg-[#383838] border-[#4a4a4a]' : 'bg-[#f5f5f5] border-[#e6e6e6]'
             }`}
           >
-            <button
-              type="button"
-              onClick={() => handleSwitchEngine('photocraft')}
-              className={`px-2 py-1 rounded-[6px] font-medium transition ${
-                engine === 'photocraft'
-                  ? 'bg-[#0d99ff] text-white'
-                  : isDark
-                    ? 'text-[#d4d4d4] hover:text-white'
-                    : 'text-[#444444] hover:text-[#1e1e1e]'
-              }`}
-            >
-              PhotoCraft (PS)
-            </button>
             <button
               type="button"
               onClick={() => handleSwitchEngine('minipaint')}
@@ -463,7 +450,20 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
                     : 'text-[#444444] hover:text-[#1e1e1e]'
               }`}
             >
-              轻量版
+              标准 PS (秒开)
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSwitchEngine('photocraft')}
+              className={`px-2 py-1 rounded-[6px] font-medium transition ${
+                engine === 'photocraft'
+                  ? 'bg-[#0d99ff] text-white'
+                  : isDark
+                    ? 'text-[#d4d4d4] hover:text-white'
+                    : 'text-[#444444] hover:text-[#1e1e1e]'
+              }`}
+            >
+              PhotoCraft (PSD)
             </button>
           </div>
 

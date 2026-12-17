@@ -286,6 +286,27 @@ const InfiniteCanvasWorkspace: React.FC = () => {
   const [figDraft, setFigDraft] = useState<Extract<FullOverlay, { kind: 'figcraft' }> | null>(null);
   const currentFig = fullOverlay?.kind === 'figcraft' ? fullOverlay : figDraft;
   useEffect(() => { if (fullOverlay?.kind === 'figcraft') setFigDraft(fullOverlay); }, [fullOverlay]);
+
+  // Idle background warm-cache for PhotoCraft WASM chunks into Service Worker
+  useEffect(() => {
+    const warm = () => {
+      [
+        './photocraft/photocraft-web-boot-a84ceaca6ab37a7e.js',
+        './photocraft/photocraft-web-boot-a84ceaca6ab37a7e_bg.wasm',
+        './photocraft/app/parts.txt',
+        './photocraft/app/photocraft-web.js',
+        './photocraft/app/photocraft-web-546203b0e836c332.part-aa',
+        './photocraft/app/photocraft-web-546203b0e836c332.part-ab',
+      ].forEach((u) => {
+        fetch(u, { priority: 'low' } as RequestInit).catch(() => {});
+      });
+    };
+    const ric = (window as unknown as { requestIdleCallback?: (cb: () => void) => number }).requestIdleCallback;
+    const id = typeof ric === 'function' ? ric(warm) : window.setTimeout(warm, 2000);
+    return () => {
+      if (typeof ric !== 'function') window.clearTimeout(id);
+    };
+  }, []);
   const [aiConfig, setAiConfig] = useState<AiImageProviderConfig>(() => loadAiProviderConfig());
   const [toast, setToast] = useState<string | null>(null);
 
