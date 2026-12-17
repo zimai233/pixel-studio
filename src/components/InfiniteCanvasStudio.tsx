@@ -110,6 +110,9 @@ const MockupStudio = lazy(() =>
 const PsEditorStudio = lazy(() =>
   import('./PsEditorStudio').then((m) => ({ default: m.PsEditorStudio }))
 );
+const FigCraftStudio = lazy(() =>
+  import('./FigCraftStudio').then((m) => ({ default: m.FigCraftStudio }))
+);
 
 type ImageCanvasNode = Node<CanvasImageNodeData, 'imageNode'>;
 type ArtboardCanvasNode = Node<CanvasArtboardNodeData, 'artboardNode'>;
@@ -120,6 +123,7 @@ type CanvasNode = ImageCanvasNode | ArtboardCanvasNode | VectorCanvasNode | Text
 type FullOverlay =
   | { kind: 'mockup'; nodeId: string | null; file: File | null; token: number }
   | { kind: 'ps'; nodeId: string | null; nodeIds: string[]; files: File[]; token: number }
+  | { kind: 'figcraft'; file: File | null; token: number }
   | null;
 
 interface DrawDraft {
@@ -278,6 +282,9 @@ const InfiniteCanvasWorkspace: React.FC = () => {
   const [psDraft,setPsDraft]=useState<Extract<FullOverlay,{kind:'ps'}>|null>(null);
   const currentPs=fullOverlay?.kind==='ps'?fullOverlay:psDraft;
   useEffect(()=>{if(fullOverlay?.kind==='ps')setPsDraft(fullOverlay)},[fullOverlay]);
+  const [figDraft, setFigDraft] = useState<Extract<FullOverlay, { kind: 'figcraft' }> | null>(null);
+  const currentFig = fullOverlay?.kind === 'figcraft' ? fullOverlay : figDraft;
+  useEffect(() => { if (fullOverlay?.kind === 'figcraft') setFigDraft(fullOverlay); }, [fullOverlay]);
   const [aiConfig, setAiConfig] = useState<AiImageProviderConfig>(() => loadAiProviderConfig());
   const [toast, setToast] = useState<string | null>(null);
 
@@ -1789,7 +1796,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
   ]);
 
   const activeNodeForOverlay = useMemo(() => {
-    if (!fullOverlay || !fullOverlay.nodeId) return null;
+    if (!fullOverlay || !('nodeId' in fullOverlay) || !fullOverlay.nodeId) return null;
     return nodes.find((n) => n.id === fullOverlay.nodeId) ?? null;
   }, [fullOverlay, nodes]);
 
@@ -2027,6 +2034,87 @@ const InfiniteCanvasWorkspace: React.FC = () => {
             maskColor={isDark ? 'rgba(18, 18, 18, 0.68)' : 'rgba(240, 240, 240, 0.68)'}
           />
         )}
+
+        {/* TOP CENTER ENGINE SWITCHER: AI Canvas | FigCraft (Figma) | PhotoCraft (PS) | 3D Mockup */}
+        <Panel position="top-center" className="!m-3 hidden md:block">
+          <div
+            onPointerDown={(e) => e.stopPropagation()}
+            className={`nodrag nopan flex items-center gap-0.5 p-1 rounded-[12px] backdrop-blur-md border text-[11px] font-medium ${chromeCardCls}`}
+          >
+            <button
+              type="button"
+              onClick={() => setFullOverlay(null)}
+              className={`px-2.5 py-1 rounded-[8px] transition ${
+                !fullOverlay
+                  ? 'bg-[#0d99ff] text-white font-semibold'
+                  : isDark
+                    ? 'text-[#d4d4d4] hover:bg-[#383838]'
+                    : 'text-[#444444] hover:bg-[#f0f0f0]'
+              }`}
+            >
+              AI 无限画布
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const selectedImg = selectedNodes.find((n): n is ImageCanvasNode => n.type === 'imageNode');
+                setFullOverlay(
+                  selectedImg
+                    ? { kind: 'figcraft', file: selectedImg.data.file, token: Date.now() }
+                    : figDraft ?? { kind: 'figcraft', file: null, token: Date.now() }
+                );
+              }}
+              className={`px-2.5 py-1 rounded-[8px] transition ${
+                fullOverlay?.kind === 'figcraft'
+                  ? 'bg-[#0d99ff] text-white font-semibold'
+                  : isDark
+                    ? 'text-[#d4d4d4] hover:bg-[#383838]'
+                    : 'text-[#444444] hover:bg-[#f0f0f0]'
+              }`}
+            >
+              FigCraft
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const selectedImgs = selectedNodes.filter((n): n is ImageCanvasNode => n.type === 'imageNode');
+                setFullOverlay(
+                  selectedImgs.length > 0
+                    ? {
+                        kind: 'ps',
+                        nodeId: selectedImgs[0].id,
+                        nodeIds: selectedImgs.map((n) => n.id),
+                        files: selectedImgs.map((n) => n.data.file),
+                        token: Date.now(),
+                      }
+                    : psDraft ?? { kind: 'ps', nodeId: null, nodeIds: [], files: [], token: Date.now() }
+                );
+              }}
+              className={`px-2.5 py-1 rounded-[8px] transition ${
+                fullOverlay?.kind === 'ps'
+                  ? 'bg-[#0d99ff] text-white font-semibold'
+                  : isDark
+                    ? 'text-[#d4d4d4] hover:bg-[#383838]'
+                    : 'text-[#444444] hover:bg-[#f0f0f0]'
+              }`}
+            >
+              PhotoCraft (PS)
+            </button>
+            <button
+              type="button"
+              onClick={handleOpenTopMockup}
+              className={`px-2.5 py-1 rounded-[8px] transition ${
+                fullOverlay?.kind === 'mockup'
+                  ? 'bg-[#0d99ff] text-white font-semibold'
+                  : isDark
+                    ? 'text-[#d4d4d4] hover:bg-[#383838]'
+                    : 'text-[#444444] hover:bg-[#f0f0f0]'
+              }`}
+            >
+              3D 样机
+            </button>
+          </div>
+        </Panel>
 
         {/* LEFT SIDEBAR: Figma Layers Panel */}
         {leftSidebarOpen ? (
@@ -2387,7 +2475,27 @@ const InfiniteCanvasWorkspace: React.FC = () => {
 
               <button
                 type="button"
-                title="PS 画布"
+                title="FigCraft (Figma 引擎)"
+                onClick={() => {
+                  setDrawDraft(null);
+                  setInteractionMode('select');
+                  setShowArtboardMenu(false);
+                  const selectedImg = selectedNodes.find((n): n is ImageCanvasNode => n.type === 'imageNode');
+                  setFullOverlay(
+                    selectedImg
+                      ? { kind: 'figcraft', file: selectedImg.data.file, token: Date.now() }
+                      : figDraft ?? { kind: 'figcraft', file: null, token: Date.now() }
+                  );
+                }}
+                className={`px-2.5 py-1.5 rounded-lg flex items-center gap-1 font-medium ${isDark ? 'hover:bg-[#3c3c3c]' : 'hover:bg-[#f0f0f0]'}`}
+              >
+                <Layers className="w-4 h-4 text-[#0d99ff]" />
+                <span className="hidden sm:inline">FigCraft</span>
+              </button>
+
+              <button
+                type="button"
+                title="PhotoCraft (PS 引擎)"
                 onClick={() => {
                   setDrawDraft(null);
                   setInteractionMode('select');
@@ -2397,7 +2505,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
                 className={`px-2.5 py-1.5 rounded-lg flex items-center gap-1 font-medium ${isDark ? 'hover:bg-[#3c3c3c]' : 'hover:bg-[#f0f0f0]'}`}
               >
                 <Palette className="w-4 h-4 text-[#0d99ff]" />
-                <span className="hidden sm:inline">{psDraft?'继续精修':'PS 画布'}</span>
+                <span className="hidden sm:inline">{psDraft ? '继续 PS' : 'PhotoCraft'}</span>
               </button>
             </div>
           </div>
@@ -2585,9 +2693,66 @@ const InfiniteCanvasWorkspace: React.FC = () => {
             canReplaceCanvasNode={Boolean(currentPs.nodeId && activeNodeForOverlay)}
             onApplyToCanvas={(payload) => void handleApplyFromTool(currentPs.nodeId, payload)}
             onClose={() => setFullOverlay(null)}
+            onSendToFigCraft={(file) =>
+              setFullOverlay({ kind: 'figcraft', file, token: Date.now() })
+            }
             onSendToMockup={(file) =>
               setFullOverlay({ kind: 'mockup', nodeId: currentPs.nodeId, file, token: Date.now() })
             }
+          />
+        </Suspense>
+      </div>}
+
+      {/* Fullscreen FigCraft (Figma WASM) Workspace */}
+      {currentFig && <div hidden={fullOverlay?.kind !== 'figcraft'}>
+        <Suspense
+          fallback={
+            <div
+              className={`fixed inset-0 z-40 flex items-center justify-center text-xs ${
+                isDark ? 'bg-[#1e1e1e] text-[#a3a3a3]' : 'bg-[#f5f5f5] text-[#6e6e6e]'
+              }`}
+            >
+              正在加载 FigCraft (WASM)…
+            </div>
+          }
+        >
+          <FigCraftStudio
+            uiTheme={uiTheme}
+            incomingFile={
+              currentFig.file ? { file: currentFig.file, token: currentFig.token } : null
+            }
+            onClose={() => setFullOverlay(null)}
+            onOpenAiGenerate={() => {
+              setFullOverlay(null);
+              openInlinePanel({ kind: 'ai', mode: 'txt2img', node: null });
+            }}
+            onSendToCanvas={(file) => {
+              void addFilesToCanvas([file], { tag: 'FigCraft' });
+              setFullOverlay(null);
+            }}
+            onSendToPs={(file) =>
+              setFullOverlay({ kind: 'ps', nodeId: null, nodeIds: [], files: [file], token: Date.now() })
+            }
+            onSendToMockup={(file) =>
+              setFullOverlay({ kind: 'mockup', nodeId: null, file: file ?? null, token: Date.now() })
+            }
+            onSendToMatting={(file) => {
+              void decodeImageDimensions(file).then(({ width, height, url }) => {
+                createdUrlsRef.current.add(url);
+                openInlinePanel({
+                  kind: 'matting',
+                  node: {
+                    id: `fig-${Date.now()}`,
+                    title: file.name.replace(/\.[^.]+$/, '') || 'FigCraft 导出',
+                    file,
+                    url,
+                    naturalWidth: width,
+                    naturalHeight: height,
+                  },
+                });
+              });
+              setFullOverlay(null);
+            }}
           />
         </Suspense>
       </div>}

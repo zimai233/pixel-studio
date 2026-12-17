@@ -6,6 +6,8 @@ export type CanvasSourceTag =
   | 'AI 图生图'
   | 'AI 抠图'
   | 'PS 精修'
+  | 'PhotoCraft'
+  | 'FigCraft'
   | '高清修复'
   | '3D 样机'
   | '压缩转换'

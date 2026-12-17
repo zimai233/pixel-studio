@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   Check,
   Download,
+  FileDown,
   FilePlus2,
   FileUp,
   Layers,
@@ -14,7 +15,6 @@ import {
   Smartphone,
   Sparkles,
   Sun,
-  FileDown,
 } from 'lucide-react';
 import {
   buildExportFileName,
@@ -27,8 +27,14 @@ import {
   type PsEditorLoadMode,
   type PsEditorTheme,
 } from '../utils/psEditorBridge';
+import {
+  isArtCraftMessage,
+  sendFileToArtCraft,
+} from '../utils/artcraftBridge';
 import type { CanvasApplyMode, CanvasApplyPayload } from '../types/canvas';
 import type { CanvasUiTheme } from '../utils/canvasTheme';
+
+export type PsEngineKind = 'photocraft' | 'minipaint';
 
 export interface PsEditorStudioProps {
   active?: boolean;
@@ -38,6 +44,7 @@ export interface PsEditorStudioProps {
   canReplaceCanvasNode?: boolean;
   onApplyToCanvas?: (payload: CanvasApplyPayload) => void;
   onClose?: () => void;
+  onSendToFigCraft?: (file: File) => void;
   onSendToMatting?: (file: File) => void;
   onSendToRestore?: (file: File) => void;
   onSendToMockup?: (file: File) => void;
@@ -52,6 +59,7 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
   canReplaceCanvasNode,
   onApplyToCanvas,
   onClose,
+  onSendToFigCraft,
   onSendToMatting,
   onSendToRestore,
   onSendToMockup,
@@ -64,33 +72,36 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
   const pendingBatchRef = useRef<{ files: File[]; token: number } | null>(null);
   const statusTimerRef = useRef<number | null>(null);
 
+  const [engine, setEngine] = useState<PsEngineKind>('photocraft');
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [theme, setTheme] = useState<PsEditorTheme>(uiTheme);
   const [fullscreen, setFullscreen] = useState(false);
   const [canvasInfo, setCanvasInfo] = useState<PsEditorInfo | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [lastExportedFile, setLastExportedFile] = useState<File | null>(null);
 
-  const editorUrl = useMemo(
+  const miniPaintUrl = useMemo(
     () => buildPsEditorUrl('./ps-editor/index.html', { lang: 'zh', theme: uiTheme }),
-    // Keep initial URL stable so theme sync uses bridge without reloading iframe
     // eslint-disable-next-line react-hooks/exhaustive-deps
     []
   );
 
+  const iframeSrc = engine === 'photocraft' ? './photocraft/index.html' : miniPaintUrl;
+
   useEffect(() => {
     setTheme(uiTheme);
-    if (ready) {
+    if (engine === 'minipaint' && ready) {
       getPsEditorBridge(iframeRef.current)?.setTheme(uiTheme);
     }
-  }, [uiTheme, ready]);
+  }, [uiTheme, ready, engine]);
 
   const showStatus = useCallback((msg: string) => {
     setStatusMessage(msg);
     if (statusTimerRef.current) window.clearTimeout(statusTimerRef.current);
     statusTimerRef.current = window.setTimeout(() => {
       setStatusMessage(null);
-    }, 2800);
+    }, 3200);
   }, []);
 
   useEffect(() => {
@@ -101,12 +112,24 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
 
   const applyIncoming = useCallback(
     async (incoming: PsEditorIncoming) => {
+      if (incoming.token === lastHandledTokenRef.current) return;
+      if (engine === 'photocraft') {
+        if (!ready) {
+          pendingIncomingRef.current = incoming;
+          return;
+        }
+        lastHandledTokenRef.current = incoming.token;
+        pendingIncomingRef.current = null;
+        sendFileToArtCraft(iframeRef.current, incoming.file);
+        showStatus(`已导入到 PhotoCraft: ${incoming.file.name}`);
+        return;
+      }
+
       const bridge = getPsEditorBridge(iframeRef.current);
       if (!bridge) {
         pendingIncomingRef.current = incoming;
         return;
       }
-      if (incoming.token === lastHandledTokenRef.current) return;
       lastHandledTokenRef.current = incoming.token;
       pendingIncomingRef.current = null;
       setBusy(true);
@@ -124,17 +147,31 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
         setBusy(false);
       }
     },
-    [showStatus]
+    [engine, ready, showStatus]
   );
 
   const applyIncomingBatch = useCallback(
     async (batch: { files: File[]; token: number }) => {
+      if (batch.token === lastBatchTokenRef.current || batch.files.length === 0) return;
+      if (engine === 'photocraft') {
+        if (!ready) {
+          pendingBatchRef.current = batch;
+          return;
+        }
+        lastBatchTokenRef.current = batch.token;
+        pendingBatchRef.current = null;
+        for (const f of batch.files) {
+          sendFileToArtCraft(iframeRef.current, f);
+        }
+        showStatus(`已导入 ${batch.files.length} 个文件到 PhotoCraft`);
+        return;
+      }
+
       const bridge = getPsEditorBridge(iframeRef.current);
       if (!bridge) {
         pendingBatchRef.current = batch;
         return;
       }
-      if (batch.token === lastBatchTokenRef.current || batch.files.length === 0) return;
       lastBatchTokenRef.current = batch.token;
       pendingBatchRef.current = null;
       setBusy(true);
@@ -145,7 +182,7 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
         setCanvasInfo(bridge.getInfo());
         showStatus(
           batch.files.length > 1
-            ? `已载入 ${batch.files.length} 个图像图层`
+            ? `已叠加 ${batch.files.length} 个图像图层`
             : '已载入画布图像'
         );
       } catch (err) {
@@ -154,7 +191,7 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
         setBusy(false);
       }
     },
-    [showStatus]
+    [engine, ready, showStatus]
   );
 
   useEffect(() => {
@@ -162,22 +199,41 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
       const iframeWin = iframeRef.current?.contentWindow;
       if (!iframeWin || event.source !== iframeWin) return;
 
-      if (isPsEditorReadyMessage(event.data)) {
-        setReady(true);
-        setCanvasInfo(event.data.info);
-        if (pendingIncomingRef.current) {
-          void applyIncoming(pendingIncomingRef.current);
-        } else if (pendingBatchRef.current) {
-          void applyIncomingBatch(pendingBatchRef.current);
+      if (engine === 'photocraft' && isArtCraftMessage(event.data, 'photocraft')) {
+        if (event.data.type === 'artcraft:ready') {
+          setReady(true);
+          if (pendingIncomingRef.current) {
+            void applyIncoming(pendingIncomingRef.current);
+          } else if (pendingBatchRef.current) {
+            void applyIncomingBatch(pendingBatchRef.current);
+          }
+        } else if (event.data.type === 'artcraft:exported') {
+          setLastExportedFile(event.data.file);
+          showStatus(`已同步导出: ${event.data.filename}`);
+        } else if (event.data.type === 'artcraft:error') {
+          showStatus(event.data.message);
         }
-      } else if (isPsEditorStateMessage(event.data)) {
-        setCanvasInfo(event.data.info);
+        return;
+      }
+
+      if (engine === 'minipaint') {
+        if (isPsEditorReadyMessage(event.data)) {
+          setReady(true);
+          setCanvasInfo(event.data.info);
+          if (pendingIncomingRef.current) {
+            void applyIncoming(pendingIncomingRef.current);
+          } else if (pendingBatchRef.current) {
+            void applyIncomingBatch(pendingBatchRef.current);
+          }
+        } else if (isPsEditorStateMessage(event.data)) {
+          setCanvasInfo(event.data.info);
+        }
       }
     };
 
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [applyIncoming, applyIncomingBatch]);
+  }, [engine, applyIncoming, applyIncomingBatch, showStatus]);
 
   useEffect(() => {
     if (!externalFile) return;
@@ -212,8 +268,29 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
     if (!active && fullscreen) setFullscreen(false);
   }, [active, fullscreen]);
 
+  const handleSwitchEngine = (next: PsEngineKind) => {
+    if (next === engine) return;
+    setReady(false);
+    setCanvasInfo(null);
+    setLastExportedFile(null);
+    setEngine(next);
+  };
+
   const handleLoadFiles = async (files: FileList | null, mode: PsEditorLoadMode) => {
     if (!files || files.length === 0) return;
+    const list = Array.from(files);
+    if (engine === 'photocraft') {
+      if (!ready) {
+        showStatus('PhotoCraft 初始化中…');
+        return;
+      }
+      for (const f of list) {
+        sendFileToArtCraft(iframeRef.current, f);
+      }
+      showStatus(`已导入 ${list.length} 个文件`);
+      return;
+    }
+
     const bridge = getPsEditorBridge(iframeRef.current);
     if (!bridge) {
       showStatus('初始化中…');
@@ -221,13 +298,12 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
     }
     setBusy(true);
     try {
-      const list = Array.from(files);
       for (let i = 0; i < list.length; i++) {
         const effectiveMode: PsEditorLoadMode = mode === 'replace' && i === 0 ? 'replace' : 'layer';
         await bridge.loadImageFile(list[i], effectiveMode);
       }
       setCanvasInfo(bridge.getInfo());
-      showStatus(mode === 'layer' ? `已叠加 ${list.length} 个图层` : '已打开图片到 PS 画布');
+      showStatus(mode === 'layer' ? `已叠加 ${list.length} 个图层` : '已打开图片');
     } catch (err) {
       showStatus(err instanceof Error ? err.message : '导入失败');
     } finally {
@@ -235,39 +311,57 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
     }
   };
 
-  const command=(key:string)=>{
+  const handleCommand = (key: 'undo' | 'redo' | 'fit' | 'resize' | 'rotate' | 'brightness' | 'sharpen' | 'project') => {
+    const bridge = getPsEditorBridge(iframeRef.current);
+    if (!bridge || !ready) return;
     try {
-      const result=getPsEditorBridge(iframeRef.current)?.command(key);
-      if(key==='project' && result){
-        const link=document.createElement('a');
-        link.href=URL.createObjectURL(new Blob([result],{type:'application/json'}));
-        link.download='Pixel-Studio-'+Date.now()+'.json';
+      const json = bridge.command(key);
+      if (key === 'project' && json) {
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+        link.download = buildExportFileName('ps-project', 'json');
         link.click();
-        setTimeout(()=>URL.revokeObjectURL(link.href),5000);
+        setTimeout(() => URL.revokeObjectURL(link.href), 5000);
         showStatus('已保存分层工程，可通过「打开」继续编辑');
       }
-    } catch { showStatus('操作失败，请检查当前图层'); }
+    } catch {
+      showStatus('操作失败，请检查当前图层');
+    }
   };
+
   const handleToggleTheme = () => {
     const next: PsEditorTheme = theme === 'light' ? 'dark' : 'light';
     setTheme(next);
+    if (engine === 'minipaint') {
+      getPsEditorBridge(iframeRef.current)?.setTheme(next);
+    }
+  };
+
+  const resolveOutputFile = async (): Promise<File | null> => {
+    if (engine === 'photocraft') {
+      if (lastExportedFile) return lastExportedFile;
+      showStatus('请先在 PhotoCraft 菜单导出图片（File → Export），将自动同步到这里');
+      return null;
+    }
     const bridge = getPsEditorBridge(iframeRef.current);
-    bridge?.setTheme(next);
+    if (!bridge) return null;
+    const blob = await bridge.exportPngBlob();
+    return new File([blob], buildExportFileName('ps-edited', 'png'), { type: 'image/png' });
   };
 
   const handleExportPng = async () => {
-    const bridge = getPsEditorBridge(iframeRef.current);
-    if (!bridge || busy) return;
+    if (busy) return;
     setBusy(true);
     try {
-      const blob = await bridge.exportPngBlob();
-      const url = URL.createObjectURL(blob);
+      const file = await resolveOutputFile();
+      if (!file) return;
+      const url = URL.createObjectURL(file);
       const a = document.createElement('a');
       a.href = url;
-      a.download = buildExportFileName('ps-edited', 'png');
+      a.download = file.name;
       a.click();
       URL.revokeObjectURL(url);
-      showStatus('已导出透明合成 PNG');
+      showStatus('已导出 PNG');
     } catch (err) {
       showStatus(err instanceof Error ? err.message : '导出失败');
     } finally {
@@ -275,14 +369,14 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
     }
   };
 
-  const handleSendTo = async (target: 'matting' | 'restore' | 'mockup' | 'compress') => {
-    const bridge = getPsEditorBridge(iframeRef.current);
-    if (!bridge || busy) return;
+  const handleSendTo = async (target: 'figcraft' | 'matting' | 'restore' | 'mockup' | 'compress') => {
+    if (busy) return;
     setBusy(true);
     try {
-      const blob = await bridge.exportPngBlob();
-      const file = new File([blob], buildExportFileName('ps-edited', 'png'), { type: 'image/png' });
-      if (target === 'matting') onSendToMatting?.(file);
+      const file = await resolveOutputFile();
+      if (!file) return;
+      if (target === 'figcraft') onSendToFigCraft?.(file);
+      else if (target === 'matting') onSendToMatting?.(file);
       else if (target === 'restore') onSendToRestore?.(file);
       else if (target === 'mockup') onSendToMockup?.(file);
       else onSendToCompress?.(file);
@@ -294,37 +388,37 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
   };
 
   const handleApplyToCanvas = async (mode: CanvasApplyMode) => {
-    if (!onApplyToCanvas) return;
-    const bridge = getPsEditorBridge(iframeRef.current);
-    if (!bridge || busy) return;
+    if (!onApplyToCanvas || busy) return;
     setBusy(true);
     try {
-      const blob = await bridge.exportPngBlob();
-      const file = new File([blob], buildExportFileName('ps-edited', 'png'), { type: 'image/png' });
-      onApplyToCanvas({ file, mode, tag: 'PS 精修', title: 'PS 精修结果' });
+      const file = await resolveOutputFile();
+      if (!file) return;
+      onApplyToCanvas({ file, mode, tag: 'PhotoCraft', title: file.name.replace(/\.[^.]+$/, '') || 'PS 精修' });
     } catch (err) {
-      showStatus(err instanceof Error ? err.message : '保存回画布失败');
+      showStatus(err instanceof Error ? err.message : '放回画布失败');
     } finally {
       setBusy(false);
     }
   };
+
+  const isDark = theme === 'dark';
 
   return (
     <div
       className={
         fullscreen || onClose
           ? `fixed inset-0 z-50 flex flex-col p-2.5 gap-2 ${
-              theme === 'dark' ? 'canvas-dark bg-[#1e1e1e] text-[#f5f5f5]' : 'bg-[#f5f5f5] text-[#1e1e1e]'
+              isDark ? 'canvas-dark bg-[#1e1e1e] text-[#f5f5f5]' : 'bg-[#f5f5f5] text-[#1e1e1e]'
             }`
           : `flex flex-col border rounded-xl shadow-[0_1px_3px_rgba(0,0,0,0.06)] overflow-hidden ${
-              theme === 'dark' ? 'canvas-dark bg-[#2c2c2c] border-[#3e3e3e] text-[#f5f5f5]' : 'bg-[#ffffff] border-[#e6e6e6] text-[#1e1e1e]'
+              isDark ? 'canvas-dark bg-[#2c2c2c] border-[#3e3e3e] text-[#f5f5f5]' : 'bg-[#ffffff] border-[#e6e6e6] text-[#1e1e1e]'
             }`
       }
     >
       {/* Top Integrated Bar */}
       <div
         className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b rounded-t-xl ${
-          theme === 'dark' ? 'border-[#3e3e3e] bg-[#2c2c2c]' : 'border-[#e6e6e6] bg-[#ffffff]'
+          isDark ? 'border-[#3e3e3e] bg-[#2c2c2c]' : 'border-[#e6e6e6] bg-[#ffffff]'
         }`}
       >
         <div className="flex flex-wrap items-center gap-1.5">
@@ -332,18 +426,53 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="studio-option flex items-center gap-1 font-medium text-[#1e1e1e] hover:bg-[#e5f4ff]"
+              className="studio-option flex items-center gap-1 font-medium hover:bg-[#e5f4ff]"
             >
-              <ArrowLeft className="w-3.5 h-3.5 text-[#007be5]" />
+              <ArrowLeft className="w-3.5 h-3.5 text-[#0d99ff]" />
               <span>返回画布</span>
             </button>
           )}
-          <label className="studio-option flex items-center gap-1.5 font-medium text-[#1e1e1e] hover:bg-[#e5f4ff]">
-            <FileUp className="w-3.5 h-3.5 text-[#007be5]" />
-            <span>打开图片 / 工程</span>
+
+          {/* Engine switcher: ArtCraft PhotoCraft (default) vs Lite */}
+          <div
+            className={`inline-flex items-center p-0.5 rounded-lg border text-[11px] ${
+              isDark ? 'bg-[#383838] border-[#4a4a4a]' : 'bg-[#f5f5f5] border-[#e6e6e6]'
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => handleSwitchEngine('photocraft')}
+              className={`px-2 py-1 rounded-[6px] font-medium transition ${
+                engine === 'photocraft'
+                  ? 'bg-[#0d99ff] text-white'
+                  : isDark
+                    ? 'text-[#d4d4d4] hover:text-white'
+                    : 'text-[#444444] hover:text-[#1e1e1e]'
+              }`}
+            >
+              PhotoCraft (PS)
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSwitchEngine('minipaint')}
+              className={`px-2 py-1 rounded-[6px] font-medium transition ${
+                engine === 'minipaint'
+                  ? 'bg-[#0d99ff] text-white'
+                  : isDark
+                    ? 'text-[#d4d4d4] hover:text-white'
+                    : 'text-[#444444] hover:text-[#1e1e1e]'
+              }`}
+            >
+              轻量版
+            </button>
+          </div>
+
+          <label className="studio-option flex items-center gap-1.5 font-medium hover:bg-[#e5f4ff]">
+            <FileUp className="w-3.5 h-3.5 text-[#0d99ff]" />
+            <span>{engine === 'photocraft' ? '打开图片 / PSD' : '打开图片'}</span>
             <input
               type="file"
-              accept="image/*,.json"
+              accept={engine === 'photocraft' ? 'image/*,.psd' : 'image/*,.json'}
               className="hidden"
               onChange={(e) => {
                 void handleLoadFiles(e.target.files, 'replace');
@@ -352,32 +481,43 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
             />
           </label>
 
-          <label className="studio-option flex items-center gap-1.5 hover:bg-[#e5f4ff]">
-            <Layers className="w-3.5 h-3.5 text-[#007be5]" />
-            <span>叠加图层</span>
-            <input
-              type="file"
-              accept="image/*"
-              multiple
-              className="hidden"
-              onChange={(e) => {
-                void handleLoadFiles(e.target.files, 'layer');
-                e.currentTarget.value = '';
-              }}
-            />
-          </label>
+          {engine === 'minipaint' && (
+            <>
+              <label className="studio-option flex items-center gap-1.5 hover:bg-[#e5f4ff]">
+                <Layers className="w-3.5 h-3.5 text-[#0d99ff]" />
+                <span>叠加图层</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  className="hidden"
+                  onChange={(e) => {
+                    void handleLoadFiles(e.target.files, 'layer');
+                    e.currentTarget.value = '';
+                  }}
+                />
+              </label>
 
-          <button
-            type="button"
-            disabled={!ready}
-            onClick={() => getPsEditorBridge(iframeRef.current)?.openNewDialog()}
-            className="studio-option flex items-center gap-1.5 hover:bg-[#e5f4ff]"
-          >
-            <FilePlus2 className="w-3.5 h-3.5 text-[#007be5]" />
-            <span>新建画布</span>
-          </button>
+              <button
+                type="button"
+                disabled={!ready}
+                onClick={() => getPsEditorBridge(iframeRef.current)?.openNewDialog()}
+                className="studio-option flex items-center gap-1.5 hover:bg-[#e5f4ff]"
+              >
+                <FilePlus2 className="w-3.5 h-3.5 text-[#0d99ff]" />
+                <span>新建画布</span>
+              </button>
+            </>
+          )}
 
-          {canvasInfo && canvasInfo.width > 0 && (
+          {engine === 'photocraft' && lastExportedFile && (
+            <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-500/15 text-emerald-500 text-[11px] font-medium">
+              <Check className="w-3 h-3" />
+              已就绪: {lastExportedFile.name}
+            </span>
+          )}
+
+          {engine === 'minipaint' && canvasInfo && canvasInfo.width > 0 && (
             <span className="hidden xl:inline-flex items-center px-2 py-1 rounded-md bg-[#f5f5f5] border border-[#e6e6e6] text-[11px] font-mono text-[#6e6e6e]">
               {canvasInfo.width}×{canvasInfo.height} · {canvasInfo.layerCount} 图层
             </span>
@@ -414,12 +554,22 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
               )}
             </>
           )}
+          {onSendToFigCraft && (
+            <button
+              type="button"
+              disabled={!ready || busy}
+              onClick={() => void handleSendTo('figcraft')}
+              className="studio-option flex items-center gap-1 text-[#007be5] hover:bg-[#e5f4ff]"
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">送入 FigCraft</span>
+            </button>
+          )}
           {onSendToMatting && (
             <button
               type="button"
               disabled={!ready || busy}
               onClick={() => void handleSendTo('matting')}
-              title="将当前画布合成图发送到 AI 抠图"
               className="studio-option flex items-center gap-1 text-[#007be5] hover:bg-[#e5f4ff]"
             >
               <Scissors className="w-3.5 h-3.5" />
@@ -431,7 +581,6 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
               type="button"
               disabled={!ready || busy}
               onClick={() => void handleSendTo('restore')}
-              title="将当前画布合成图发送到高清修复"
               className="studio-option flex items-center gap-1 text-[#007be5] hover:bg-[#e5f4ff]"
             >
               <Sparkles className="w-3.5 h-3.5" />
@@ -443,7 +592,6 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
               type="button"
               disabled={!ready || busy}
               onClick={() => void handleSendTo('mockup')}
-              title="将当前画布合成图发送到 3D 样机"
               className="studio-option flex items-center gap-1 text-[#007be5] hover:bg-[#e5f4ff]"
             >
               <Smartphone className="w-3.5 h-3.5" />
@@ -455,7 +603,6 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
               type="button"
               disabled={!ready || busy}
               onClick={() => void handleSendTo('compress')}
-              title="将当前画布合成图发送到压缩/转换"
               className="studio-option flex items-center gap-1 text-[#007be5] hover:bg-[#e5f4ff]"
             >
               <FileDown className="w-3.5 h-3.5" />
@@ -463,26 +610,28 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
             </button>
           )}
 
-          <button
-            type="button"
-            disabled={!ready || busy}
-            onClick={() => void handleExportPng()}
-            className="btn-tactile-dark px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5"
-          >
-            <Download className="w-3.5 h-3.5" />
-            导出 PNG
-          </button>
-
-          <button
-            type="button"
-            disabled={!ready}
-            onClick={() => getPsEditorBridge(iframeRef.current)?.triggerSaveDialog()}
-            title="打开多格式导出（JPG / WebP / AVIF / GIF / TIFF / JSON 工程）"
-            className="studio-option flex items-center gap-1 hover:bg-[#e5f4ff]"
-          >
-            <Save className="w-3.5 h-3.5 text-[#007be5]" />
-            <span className="hidden md:inline">更多格式</span>
-          </button>
+          {engine === 'minipaint' && (
+            <>
+              <button
+                type="button"
+                disabled={!ready || busy}
+                onClick={() => void handleExportPng()}
+                className="btn-tactile-dark px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5"
+              >
+                <Download className="w-3.5 h-3.5" />
+                导出 PNG
+              </button>
+              <button
+                type="button"
+                disabled={!ready}
+                onClick={() => getPsEditorBridge(iframeRef.current)?.triggerSaveDialog()}
+                className="studio-option flex items-center gap-1 hover:bg-[#e5f4ff]"
+              >
+                <Save className="w-3.5 h-3.5 text-[#0d99ff]" />
+                <span className="hidden md:inline">更多格式</span>
+              </button>
+            </>
+          )}
 
           <button
             type="button"
@@ -492,7 +641,7 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
             className="studio-option flex items-center gap-1 hover:bg-[#e5f4ff]"
           >
             {theme === 'light' ? (
-              <Moon className="w-3.5 h-3.5 text-[#007be5]" />
+              <Moon className="w-3.5 h-3.5 text-[#0d99ff]" />
             ) : (
               <Sun className="w-3.5 h-3.5 text-amber-500" />
             )}
@@ -503,13 +652,12 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
             <button
               type="button"
               onClick={() => setFullscreen((v) => !v)}
-              title={fullscreen ? '退出全屏 (Esc)' : '全屏精修'}
               className="studio-option flex items-center gap-1 hover:bg-[#e5f4ff]"
             >
               {fullscreen ? (
-                <Minimize2 className="w-3.5 h-3.5 text-[#007be5]" />
+                <Minimize2 className="w-3.5 h-3.5 text-[#0d99ff]" />
               ) : (
-                <Maximize2 className="w-3.5 h-3.5 text-[#007be5]" />
+                <Maximize2 className="w-3.5 h-3.5 text-[#0d99ff]" />
               )}
               <span className="hidden md:inline">{fullscreen ? '退出' : '全屏'}</span>
             </button>
@@ -517,35 +665,42 @@ export const PsEditorStudio: React.FC<PsEditorStudioProps> = ({
         </div>
       </div>
 
-      <div className="ps-actions" role="toolbar" aria-label="PS 常用操作">
-        {Object.entries({undo:'撤销',redo:'重做',fit:'适应窗口',resize:'调整尺寸',rotate:'旋转',brightness:'亮度',sharpen:'锐化',project:'保存分层工程'}).map(([key,label])=>
-          <button key={key} disabled={!ready||busy} onClick={()=>command(key)}>{label}</button>)}
-      </div>
-      {/* Isolated miniPaint PS Engine Container */}
+      {engine === 'minipaint' && (
+        <div className="ps-actions" aria-label="快捷工具">
+          {([['撤销', 'undo'], ['重做', 'redo'], ['适配画布', 'fit'], ['尺寸', 'resize'], ['旋转', 'rotate'], ['亮度', 'brightness'], ['锐化', 'sharpen'], ['保存工程', 'project']] as const).map(([label, key]) => (
+            <button key={key} type="button" disabled={!ready} onClick={() => handleCommand(key)}>
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Isolated PS Engine Container */}
       <div
         className={
           fullscreen || onClose
             ? `relative flex-1 min-h-0 rounded-b-xl overflow-hidden border ${
-                theme === 'dark' ? 'border-[#3e3e3e] bg-[#1e1e1e]' : 'border-[#e6e6e6] bg-[#f5f5f5]'
+                isDark ? 'border-[#3e3e3e] bg-[#1e1e1e]' : 'border-[#e6e6e6] bg-[#f5f5f5]'
               }`
             : `relative w-full h-[calc(100vh-185px)] min-h-[640px] ${
-                theme === 'dark' ? 'bg-[#1e1e1e]' : 'bg-[#f5f5f5]'
+                isDark ? 'bg-[#1e1e1e]' : 'bg-[#f5f5f5]'
               }`
         }
       >
         {!ready && (
           <div
             className={`absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 text-xs ${
-              theme === 'dark' ? 'bg-[#1e1e1e]/95 text-[#a3a3a3]' : 'bg-[#f5f5f5]/95 text-[#6e6e6e]'
+              isDark ? 'bg-[#1e1e1e]/95 text-[#a3a3a3]' : 'bg-[#f5f5f5]/95 text-[#6e6e6e]'
             }`}
           >
             <div className="w-6 h-6 rounded-full border-2 border-[#0d99ff] border-t-transparent animate-spin" />
-            <span>正在加载 PS 编辑器…</span>
+            <span>{engine === 'photocraft' ? '正在加载 PhotoCraft (WASM)…' : '正在加载 PS 编辑器…'}</span>
           </div>
         )}
         <iframe
+          key={engine}
           ref={iframeRef}
-          src={editorUrl}
+          src={iframeSrc}
           title="PS 编辑器"
           className="w-full h-full border-0 block"
           allow="clipboard-read; clipboard-write"
