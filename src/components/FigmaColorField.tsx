@@ -42,7 +42,7 @@ export const FigmaColorField: React.FC<FigmaColorFieldProps> = ({
   presets,
   uiTheme = 'light',
   ariaLabel = '选择颜色',
-  popoverTitle = 'Custom',
+  popoverTitle = '自定义颜色',
 }) => {
   const isDark = uiTheme === 'dark';
   const isTransparent = value.trim().toLowerCase() === 'transparent';

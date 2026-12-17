@@ -39,6 +39,7 @@ export interface LayerItemInput {
 export interface CanvasLayersPanelProps {
   nodes: LayerItemInput[];
   uiTheme: CanvasUiTheme;
+  projectMenu?: React.ReactNode;
   settingsMenu?: React.ReactNode;
   onSelect: (id: string,mode:'select'|'toggle'|'focus',range?:string[]) => void;
   onDropReorder: (sourceId: string, targetId: string, position: 'before' | 'after') => void;
@@ -55,6 +56,7 @@ export interface CanvasLayersPanelProps {
 export const CanvasLayersPanel: React.FC<CanvasLayersPanelProps> = ({
   nodes,
   uiTheme,
+  projectMenu,
   settingsMenu,
   onSelect,
   onDropReorder,
@@ -136,19 +138,21 @@ export const CanvasLayersPanel: React.FC<CanvasLayersPanelProps> = ({
       onWheel={(e) => e.stopPropagation()}
       className={`nodrag nopan w-[244px] h-full flex flex-col backdrop-blur-md border rounded-[14px] overflow-hidden ${cardCls}`}
     >
-      {/* Brand Header */}
-      <div className={`px-3 py-2.5 border-b flex items-center justify-between gap-2 shrink-0 ${dividerCls}`}>
-        <div className="flex items-center gap-2 min-w-0">
-          <span
-            className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${
-              isDark ? 'bg-[#383838] text-white' : 'bg-[#1e1e1e] text-white'
-            }`}
-          >
-            <Boxes className="w-3.5 h-3.5" />
-          </span>
-          <div className="min-w-0">
-            <span className="text-xs font-semibold tracking-tight block truncate">Pixel Studio</span>
-          </div>
+      {/* Top-Left Project Header */}
+      <div className={`px-2 py-2 border-b flex items-center justify-between gap-1 shrink-0 ${dividerCls}`}>
+        <div className="flex items-center gap-1 min-w-0">
+          {projectMenu ?? (
+            <div className="flex items-center gap-2 min-w-0 px-1">
+              <span
+                className={`w-6 h-6 rounded-[6px] flex items-center justify-center shrink-0 ${
+                  isDark ? 'bg-[#383838] text-white' : 'bg-[#1e1e1e] text-white'
+                }`}
+              >
+                <Boxes className="w-3.5 h-3.5" />
+              </span>
+              <span className="text-xs font-semibold tracking-tight block truncate">项目管理</span>
+            </div>
+          )}
         </div>
         <div className="flex items-center gap-0.5 shrink-0">
           {settingsMenu}

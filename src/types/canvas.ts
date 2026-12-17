@@ -34,6 +34,7 @@ export type CanvasActionKind =
 export type ArtboardActionKind =
   | 'export-png'
   | 'flatten-to-canvas'
+  | 'send-to-ps'
   | 'send-to-mockup'
   | 'duplicate'
   | 'toggle-lock'

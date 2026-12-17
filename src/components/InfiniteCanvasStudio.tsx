@@ -103,6 +103,7 @@ import {
 import { exportStyledImageNode } from '../utils/nodeExport';
 import { cropImageFileNormalized } from '../utils/quickImageOps';
 import { buildSmoothSvgPath, normalizeFreehandPoints } from '../utils/vectorPath';
+import { ProjectMenuButton } from './ProjectMenuButton';
 
 const MockupStudio = lazy(() =>
   import('./MockupStudio').then((m) => ({ default: m.MockupStudio }))
@@ -903,6 +904,8 @@ const InfiniteCanvasWorkspace: React.FC = () => {
             titlePrefix: ab.data.title,
             sourceNodeId: ab.id,
           });
+        } else if (action === 'send-to-ps') {
+          setFullOverlay({ kind: 'ps', nodeId: null, nodeIds: [ab.id], files: [file], token: Date.now() });
         } else if (action === 'send-to-mockup') {
           setFullOverlay({ kind: 'mockup', nodeId: ab.id, file, token: Date.now() });
         }
@@ -2035,93 +2038,27 @@ const InfiniteCanvasWorkspace: React.FC = () => {
           />
         )}
 
-        {/* TOP CENTER ENGINE SWITCHER: AI Canvas | FigCraft (Figma) | PhotoCraft (PS) | 3D Mockup */}
-        <Panel position="top-center" className="!m-3 hidden md:block">
-          <div
-            onPointerDown={(e) => e.stopPropagation()}
-            className={`nodrag nopan flex items-center gap-0.5 p-1 rounded-[12px] backdrop-blur-md border text-[11px] font-medium ${chromeCardCls}`}
-          >
-            <button
-              type="button"
-              onClick={() => setFullOverlay(null)}
-              className={`px-2.5 py-1 rounded-[8px] transition ${
-                !fullOverlay
-                  ? 'bg-[#0d99ff] text-white font-semibold'
-                  : isDark
-                    ? 'text-[#d4d4d4] hover:bg-[#383838]'
-                    : 'text-[#444444] hover:bg-[#f0f0f0]'
-              }`}
-            >
-              AI 无限画布
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                const selectedImg = selectedNodes.find((n): n is ImageCanvasNode => n.type === 'imageNode');
-                setFullOverlay(
-                  selectedImg
-                    ? { kind: 'figcraft', file: selectedImg.data.file, token: Date.now() }
-                    : figDraft ?? { kind: 'figcraft', file: null, token: Date.now() }
-                );
-              }}
-              className={`px-2.5 py-1 rounded-[8px] transition ${
-                fullOverlay?.kind === 'figcraft'
-                  ? 'bg-[#0d99ff] text-white font-semibold'
-                  : isDark
-                    ? 'text-[#d4d4d4] hover:bg-[#383838]'
-                    : 'text-[#444444] hover:bg-[#f0f0f0]'
-              }`}
-            >
-              FigCraft
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                const selectedImgs = selectedNodes.filter((n): n is ImageCanvasNode => n.type === 'imageNode');
-                setFullOverlay(
-                  selectedImgs.length > 0
-                    ? {
-                        kind: 'ps',
-                        nodeId: selectedImgs[0].id,
-                        nodeIds: selectedImgs.map((n) => n.id),
-                        files: selectedImgs.map((n) => n.data.file),
-                        token: Date.now(),
-                      }
-                    : psDraft ?? { kind: 'ps', nodeId: null, nodeIds: [], files: [], token: Date.now() }
-                );
-              }}
-              className={`px-2.5 py-1 rounded-[8px] transition ${
-                fullOverlay?.kind === 'ps'
-                  ? 'bg-[#0d99ff] text-white font-semibold'
-                  : isDark
-                    ? 'text-[#d4d4d4] hover:bg-[#383838]'
-                    : 'text-[#444444] hover:bg-[#f0f0f0]'
-              }`}
-            >
-              PhotoCraft (PS)
-            </button>
-            <button
-              type="button"
-              onClick={handleOpenTopMockup}
-              className={`px-2.5 py-1 rounded-[8px] transition ${
-                fullOverlay?.kind === 'mockup'
-                  ? 'bg-[#0d99ff] text-white font-semibold'
-                  : isDark
-                    ? 'text-[#d4d4d4] hover:bg-[#383838]'
-                    : 'text-[#444444] hover:bg-[#f0f0f0]'
-              }`}
-            >
-              3D 样机
-            </button>
-          </div>
-        </Panel>
-
         {/* LEFT SIDEBAR: Figma Layers Panel */}
         {leftSidebarOpen ? (
           <Panel position="top-left" className="canvas-sidebar !m-0 !top-3 !left-3 !bottom-3 flex">
             <CanvasLayersPanel
               nodes={nodes}
               uiTheme={uiTheme}
+              projectMenu={
+                <ProjectMenuButton
+                  uiTheme={uiTheme}
+                  onNewProject={(name) => {
+                    setNodes([]);
+                    setEdges([]);
+                    notify(`已新建：${name}`);
+                  }}
+                  onImportFiles={(files) => {
+                    setDrawDraft(null);
+                    setInteractionMode('select');
+                    void addFilesToCanvas(files, { tag: '上传' });
+                  }}
+                />
+              }
               settingsMenu={settingsMenuNode}
               onSelect={(id,mode,range) => {
                 setDrawDraft(null);
@@ -2475,27 +2412,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
 
               <button
                 type="button"
-                title="FigCraft (Figma 引擎)"
-                onClick={() => {
-                  setDrawDraft(null);
-                  setInteractionMode('select');
-                  setShowArtboardMenu(false);
-                  const selectedImg = selectedNodes.find((n): n is ImageCanvasNode => n.type === 'imageNode');
-                  setFullOverlay(
-                    selectedImg
-                      ? { kind: 'figcraft', file: selectedImg.data.file, token: Date.now() }
-                      : figDraft ?? { kind: 'figcraft', file: null, token: Date.now() }
-                  );
-                }}
-                className={`px-2.5 py-1.5 rounded-lg flex items-center gap-1 font-medium ${isDark ? 'hover:bg-[#3c3c3c]' : 'hover:bg-[#f0f0f0]'}`}
-              >
-                <Layers className="w-4 h-4 text-[#0d99ff]" />
-                <span className="hidden sm:inline">FigCraft</span>
-              </button>
-
-              <button
-                type="button"
-                title="PhotoCraft (PS 引擎)"
+                title="PS 精修"
                 onClick={() => {
                   setDrawDraft(null);
                   setInteractionMode('select');
@@ -2505,7 +2422,7 @@ const InfiniteCanvasWorkspace: React.FC = () => {
                 className={`px-2.5 py-1.5 rounded-lg flex items-center gap-1 font-medium ${isDark ? 'hover:bg-[#3c3c3c]' : 'hover:bg-[#f0f0f0]'}`}
               >
                 <Palette className="w-4 h-4 text-[#0d99ff]" />
-                <span className="hidden sm:inline">{psDraft ? '继续 PS' : 'PhotoCraft'}</span>
+                <span className="hidden sm:inline">{psDraft ? '继续 PS' : 'PS 精修'}</span>
               </button>
             </div>
           </div>

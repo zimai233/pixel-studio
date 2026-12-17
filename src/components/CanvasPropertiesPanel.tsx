@@ -150,12 +150,12 @@ const FIGMA_PRESETS = ['#0d99ff', '#14ae5c', '#ffcd29', '#f24822', '#ffffff', '#
 const ARTBOARD_PRESETS_HEX = ['#ffffff', '#f5f5f5', '#e5f4ff', '#1e1e1e'];
 
 const BLEND_MODES: Array<{ id: BlendModeKind; label: string }> = [
-  { id: 'normal', label: '正常 (Normal)' },
-  { id: 'multiply', label: '正片叠底 (Multiply)' },
-  { id: 'screen', label: '滤色 (Screen)' },
-  { id: 'overlay', label: '叠加 (Overlay)' },
-  { id: 'darken', label: '变暗 (Darken)' },
-  { id: 'lighten', label: '变亮 (Lighten)' },
+  { id: 'normal', label: '正常' },
+  { id: 'multiply', label: '正片叠底' },
+  { id: 'screen', label: '滤色' },
+  { id: 'overlay', label: '叠加' },
+  { id: 'darken', label: '变暗' },
+  { id: 'lighten', label: '变亮' },
 ];
 
 export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
@@ -447,7 +447,7 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                   </span>
 
                   <div className="space-y-1.5">
-                    <span className="block font-medium text-[11px]">描边 (Stroke)</span>
+                    <span className="block font-medium text-[11px]">描边</span>
                     <FigmaColorField
                       value={penStrokeColor}
                       onChange={(hex) => onSetPenStrokeColor?.(hex)}
@@ -456,7 +456,7 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                       presets={FIGMA_PRESETS}
                       uiTheme={uiTheme}
                       ariaLabel="画笔描边颜色"
-                      popoverTitle="Stroke"
+                      popoverTitle="描边"
                     />
                     <FigmaNumberInput
                       icon={<Minus className="w-3 h-3" />}
@@ -477,7 +477,7 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                 <div className="flex items-center justify-between">
                   <span className="font-semibold text-xs flex items-center gap-1.5">
                     <Paintbrush className="w-3.5 h-3.5 text-[#0d99ff]" />
-                    页面 (Page)
+                    页面背景
                   </span>
                   {customCanvasBg && (
                     <button
@@ -497,7 +497,7 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                   presets={CANVAS_BG_PRESETS}
                   uiTheme={uiTheme}
                   ariaLabel="画布背景色"
-                  popoverTitle="Page"
+                  popoverTitle="页面背景"
                 />
               </div>
             </>
@@ -512,7 +512,7 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                 <div className="space-y-2">
                   <span className="font-semibold text-xs flex items-center gap-1.5">
                     <Frame className="w-3.5 h-3.5 text-[#0d99ff]" />
-                    画板属性 (Frame)
+                    画板属性
                   </span>
                   <input
                     type="text"
@@ -530,7 +530,7 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
 
                 <div className={`pt-3 border-t space-y-2 ${dividerCls}`}>
                   <span className={`block text-[10px] font-semibold uppercase ${mutedCls}`}>
-                    外观 (Appearance)
+                    外观
                   </span>
                   <div className="grid grid-cols-2 gap-1.5">
                     <FigmaNumberInput
@@ -559,7 +559,7 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
 
                 <div className={`pt-3 border-t space-y-2 ${dividerCls}`}>
                   <span className={`block text-[10px] font-semibold uppercase ${mutedCls}`}>
-                    填充 (Fill)
+                    填充
                   </span>
                   <FigmaColorField
                     value={ab.backgroundColor}
@@ -568,7 +568,7 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                     presets={ARTBOARD_PRESETS_HEX}
                     uiTheme={uiTheme}
                     ariaLabel="画板填充颜色"
-                    popoverTitle="Fill"
+                    popoverTitle="填充"
                   />
                 </div>
 
@@ -621,7 +621,7 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                 <div className={`pt-3 border-t space-y-2 ${dividerCls}`}>
                   <div className="flex items-center justify-between">
                     <span className={`text-[10px] font-semibold uppercase ${mutedCls}`}>
-                      效果 (Effects)
+                      效果
                     </span>
                     <button
                       type="button"
@@ -632,7 +632,7 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                     </button>
                   </div>
                   {ab.shadowEnabled && (
-                    <span className={`block text-[11px] ${mutedCls}`}>Drop Shadow</span>
+                    <span className={`block text-[11px] ${mutedCls}`}>投影已开启</span>
                   )}
                 </div>
 
@@ -652,21 +652,29 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                     <Download className="w-3.5 h-3.5" />
                     导出画板 {scale}× PNG
                   </button>
-                  <div className="grid grid-cols-2 gap-1.5">
+                  <div className="grid grid-cols-3 gap-1">
+                    <button
+                      type="button"
+                      onClick={() => onArtboardAction(single.id, 'send-to-ps')}
+                      className="studio-option py-1.5 flex items-center justify-center gap-1 text-[10px]"
+                    >
+                      <Paintbrush className="w-3 h-3 text-[#0d99ff]" />
+                      PS 精修
+                    </button>
                     <button
                       type="button"
                       onClick={() => onArtboardAction(single.id, 'flatten-to-canvas')}
-                      className="studio-option py-1.5 flex items-center justify-center gap-1 text-[11px]"
+                      className="studio-option py-1.5 flex items-center justify-center gap-1 text-[10px]"
                     >
-                      <ImagePlus className="w-3.5 h-3.5 text-[#0d99ff]" />
+                      <ImagePlus className="w-3 h-3 text-[#0d99ff]" />
                       合成图片
                     </button>
                     <button
                       type="button"
                       onClick={() => onArtboardAction(single.id, 'send-to-mockup')}
-                      className="studio-option py-1.5 flex items-center justify-center gap-1 text-[11px]"
+                      className="studio-option py-1.5 flex items-center justify-center gap-1 text-[10px]"
                     >
-                      <Smartphone className="w-3.5 h-3.5 text-[#0d99ff]" />
+                      <Smartphone className="w-3 h-3 text-[#0d99ff]" />
                       3D 样机
                     </button>
                   </div>
@@ -699,7 +707,7 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
 
                 <div className={`pt-3 border-t space-y-2 ${dividerCls}`}>
                   <span className={`block text-[10px] font-semibold uppercase ${mutedCls}`}>
-                    外观 (Appearance)
+                    外观
                   </span>
                   <div className={vec.shape === 'rect' ? 'grid grid-cols-2 gap-1.5' : ''}>
                     <FigmaNumberInput
@@ -798,7 +806,7 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                 <div className="space-y-2">
                   <span className="font-semibold text-xs flex items-center gap-1.5">
                     <Type className="w-3.5 h-3.5 text-[#0d99ff]" />
-                    文字属性 (Typography)
+                    文字属性
                   </span>
                   <textarea
                     rows={3}
@@ -1043,7 +1051,7 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                 {/* Appearance */}
                 <div className={`pt-3 border-t space-y-2 ${dividerCls}`}>
                   <span className={`block text-[10px] font-semibold uppercase ${mutedCls}`}>
-                    外观 (Appearance)
+                    外观
                   </span>
                   <div className="grid grid-cols-2 gap-1.5">
                     <FigmaNumberInput
@@ -1231,9 +1239,9 @@ export const CanvasPropertiesPanel: React.FC<CanvasPropertiesPanelProps> = ({
                             onPatchNodeData(single.id, { strokeAlign: v as StrokeAlignKind })
                           }
                           options={[
-                            { value: 'inside', label: '内侧 Inside' },
-                            { value: 'center', label: '居中 Center' },
-                            { value: 'outside', label: '外侧 Outside' },
+                            { value: 'inside', label: '内侧' },
+                            { value: 'center', label: '居中' },
+                            { value: 'outside', label: '外侧' },
                           ]}
                           uiTheme={uiTheme}
                           ariaLabel="描边对齐"
