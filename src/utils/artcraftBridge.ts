@@ -69,6 +69,22 @@ export function sendFileToArtCraft(
   return true;
 }
 
+export function setArtCraftTheme(
+  iframe: HTMLIFrameElement | null,
+  theme: 'light' | 'dark'
+): boolean {
+  const win = iframe?.contentWindow;
+  if (!win) return false;
+  win.postMessage(
+    {
+      type: 'artcraft:set-theme',
+      theme,
+    },
+    '*'
+  );
+  return true;
+}
+
 /**
  * Rasterizes an SVG File (e.g. copied from FigCraft) into a crisp 2x PNG File
  * so raster tools (PhotoCraft, AI Matting, Restore, 3D Mockup) can process it directly.

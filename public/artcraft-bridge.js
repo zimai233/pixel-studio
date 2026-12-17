@@ -3,6 +3,85 @@
   var blobMap = new Map();
   var readySent = false;
 
+  // Force Chinese (zh-CN) locale so ArtCraft WASM apps load built-in Chinese UI
+  try {
+    Object.defineProperty(navigator, 'language', {
+      configurable: true,
+      get: function () { return 'zh-CN'; },
+    });
+    Object.defineProperty(navigator, 'languages', {
+      configurable: true,
+      get: function () { return ['zh-CN', 'zh', 'en']; },
+    });
+  } catch (_err) {
+    // Ignore if browser locks navigator properties
+  }
+
+  // Sync prefers-color-scheme with host uiTheme (?theme=light|dark + postMessage)
+  var params = new URLSearchParams(location.search);
+  var currentTheme = params.get('theme') === 'dark' ? 'dark' : 'light';
+  var darkListeners = [];
+  var origMatchMedia = typeof window.matchMedia === 'function' ? window.matchMedia.bind(window) : null;
+
+  function applyHtmlBg(theme) {
+    var bg = theme === 'dark' ? '#1e1e1e' : '#f5f5f5';
+    if (document.documentElement) {
+      document.documentElement.style.background = bg;
+      document.documentElement.style.colorScheme = theme;
+    }
+    if (document.body) {
+      document.body.style.background = bg;
+    }
+  }
+  applyHtmlBg(currentTheme);
+
+  window.matchMedia = function (query) {
+    if (typeof query === 'string' && query.indexOf('prefers-color-scheme') !== -1) {
+      var wantsDark = query.indexOf('dark') !== -1;
+      var mql = {
+        media: query,
+        get matches() {
+          return wantsDark ? currentTheme === 'dark' : currentTheme === 'light';
+        },
+        onchange: null,
+        addListener: function (fn) {
+          if (typeof fn === 'function') darkListeners.push({ fn: fn, wantsDark: wantsDark });
+        },
+        removeListener: function (fn) {
+          darkListeners = darkListeners.filter(function (x) { return x.fn !== fn; });
+        },
+        addEventListener: function (type, fn) {
+          if (type === 'change' && typeof fn === 'function') {
+            darkListeners.push({ fn: fn, wantsDark: wantsDark });
+          }
+        },
+        removeEventListener: function (type, fn) {
+          if (type === 'change') {
+            darkListeners = darkListeners.filter(function (x) { return x.fn !== fn; });
+          }
+        },
+        dispatchEvent: function () { return true; },
+      };
+      return mql;
+    }
+    return origMatchMedia
+      ? origMatchMedia(query)
+      : { matches: false, media: query, addListener: function () {}, removeListener: function () {}, addEventListener: function () {}, removeEventListener: function () {} };
+  };
+
+  function setTheme(nextTheme) {
+    if (nextTheme !== 'light' && nextTheme !== 'dark') return;
+    currentTheme = nextTheme;
+    applyHtmlBg(nextTheme);
+    darkListeners.forEach(function (entry) {
+      try {
+        entry.fn({ matches: entry.wantsDark ? nextTheme === 'dark' : nextTheme === 'light', media: '(prefers-color-scheme: dark)' });
+      } catch (_err) {
+        // Ignore listener errors
+      }
+    });
+  }
+
   function postToParent(payload) {
     if (window.parent && window.parent !== window) {
       window.parent.postMessage(payload, '*');
@@ -172,7 +251,9 @@
   window.addEventListener('message', function (event) {
     var data = event.data;
     if (!data || typeof data !== 'object') return;
-    if (data.type === 'artcraft:load-file' && data.file) {
+    if (data.type === 'artcraft:set-theme') {
+      setTheme(data.theme);
+    } else if (data.type === 'artcraft:load-file' && data.file) {
       try {
         var f =
           data.file instanceof File
