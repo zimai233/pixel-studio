@@ -3,6 +3,12 @@
   var blobMap = new Map();
   var readySent = false;
 
+  function postToParent(payload) {
+    if (window.parent && window.parent !== window) {
+      window.parent.postMessage(payload, '*');
+    }
+  }
+
   // Preserve WebGL drawing buffer for clean canvas fallback snapshots
   var origGetContext = HTMLCanvasElement.prototype.getContext;
   HTMLCanvasElement.prototype.getContext = function (type, attrs) {
@@ -26,39 +32,96 @@
     return url;
   };
 
-  // Intercept <a download> clicks so exported files are bridged to Pixel Studio
+  // Intercept <a download> clicks so exported files are bridged to host
   var origAnchorClick = HTMLAnchorElement.prototype.click;
   HTMLAnchorElement.prototype.click = function () {
     try {
       var href = this.getAttribute('href') || this.href || '';
-      var filename = this.getAttribute('download') || (app + '-export.png');
+      var filename = this.getAttribute('download') || app + '-export.png';
       if (this.hasAttribute('download') && href.indexOf('blob:') === 0 && blobMap.has(href)) {
         var blob = blobMap.get(href);
         var file = new File([blob], filename, { type: blob.type || 'image/png' });
-        if (window.parent && window.parent !== window) {
-          window.parent.postMessage(
-            {
-              type: 'artcraft:exported',
-              app: app,
-              filename: filename,
-              mimeType: file.type,
-              file: file,
-            },
-            '*'
-          );
-        }
+        postToParent({
+          type: 'artcraft:exported',
+          app: app,
+          filename: filename,
+          mimeType: file.type,
+          file: file,
+        });
       }
     } catch (_err) {
-      // Ignore bridge errors and allow normal download
+      // Allow normal download
     }
     return origAnchorClick.apply(this, arguments);
   };
 
+  // Intercept clipboard writes (Ctrl+C inside FigCraft / PhotoCraft) to capture frames/vectors/images
+  if (navigator.clipboard) {
+    if (typeof navigator.clipboard.write === 'function') {
+      var origWrite = navigator.clipboard.write.bind(navigator.clipboard);
+      navigator.clipboard.write = async function (items) {
+        try {
+          if (Array.isArray(items)) {
+            for (var i = 0; i < items.length; i++) {
+              var item = items[i];
+              var types = item && item.types ? item.types : [];
+              var matchType =
+                types.indexOf('image/png') !== -1
+                  ? 'image/png'
+                  : types.indexOf('image/svg+xml') !== -1
+                    ? 'image/svg+xml'
+                    : types.indexOf('image/webp') !== -1
+                      ? 'image/webp'
+                      : null;
+              if (matchType && typeof item.getType === 'function') {
+                item.getType(matchType).then(function (blob) {
+                  var ext = matchType === 'image/svg+xml' ? 'svg' : matchType === 'image/webp' ? 'webp' : 'png';
+                  var fname = app + '-selection.' + ext;
+                  var f = new File([blob], fname, { type: matchType });
+                  postToParent({
+                    type: 'artcraft:selection-captured',
+                    app: app,
+                    filename: fname,
+                    mimeType: matchType,
+                    file: f,
+                  });
+                }).catch(function () {});
+                break;
+              }
+            }
+          }
+        } catch (_err) {
+          // Ignore clipboard inspection error
+        }
+        return origWrite(items);
+      };
+    }
+
+    if (typeof navigator.clipboard.writeText === 'function') {
+      var origWriteText = navigator.clipboard.writeText.bind(navigator.clipboard);
+      navigator.clipboard.writeText = async function (text) {
+        try {
+          if (typeof text === 'string' && /^\s*<svg[\s>]/i.test(text)) {
+            var fname = app + '-selection.svg';
+            var f = new File([text], fname, { type: 'image/svg+xml' });
+            postToParent({
+              type: 'artcraft:selection-captured',
+              app: app,
+              filename: fname,
+              mimeType: 'image/svg+xml',
+              file: f,
+            });
+          }
+        } catch (_err) {
+          // Ignore
+        }
+        return origWriteText(text);
+      };
+    }
+  }
+
   function getCanvas() {
-    return (
-      document.getElementById(app + '_canvas') ||
-      document.querySelector('canvas')
-    );
+    return document.getElementById(app + '_canvas') || document.querySelector('canvas');
   }
 
   function notifyReady() {
@@ -68,9 +131,7 @@
     var loadingGone = !loading || loading.style.display === 'none' || !document.body.contains(loading);
     if (canvas && canvas.width > 0 && canvas.height > 0 && loadingGone) {
       readySent = true;
-      if (window.parent && window.parent !== window) {
-        window.parent.postMessage({ type: 'artcraft:ready', app: app }, '*');
-      }
+      postToParent({ type: 'artcraft:ready', app: app });
     }
   }
 
@@ -78,14 +139,12 @@
     var poll = setInterval(function () {
       notifyReady();
       if (readySent) clearInterval(poll);
-    }, 120);
+    }, 100);
     setTimeout(function () {
       clearInterval(poll);
       if (!readySent) {
         readySent = true;
-        if (window.parent && window.parent !== window) {
-          window.parent.postMessage({ type: 'artcraft:ready', app: app }, '*');
-        }
+        postToParent({ type: 'artcraft:ready', app: app });
       }
     }, 15000);
   });
@@ -122,23 +181,34 @@
                 type: data.file.type || 'image/png',
               });
         dispatchFileDrop(f);
-        if (window.parent && window.parent !== window) {
-          window.parent.postMessage(
-            { type: 'artcraft:file-loaded', app: app, filename: f.name },
-            '*'
-          );
-        }
+        postToParent({ type: 'artcraft:file-loaded', app: app, filename: f.name });
       } catch (err) {
-        if (window.parent && window.parent !== window) {
-          window.parent.postMessage(
-            {
-              type: 'artcraft:error',
-              app: app,
-              message: err && err.message ? err.message : '导入文件失败',
-            },
-            '*'
-          );
+        postToParent({
+          type: 'artcraft:error',
+          app: app,
+          message: err && err.message ? err.message : '导入文件失败',
+        });
+      }
+    } else if (data.type === 'artcraft:request-snapshot') {
+      try {
+        var canvas = getCanvas();
+        if (canvas && typeof canvas.toBlob === 'function') {
+          canvas.toBlob(function (blob) {
+            if (blob) {
+              var fname = app + '-canvas.png';
+              var f = new File([blob], fname, { type: 'image/png' });
+              postToParent({
+                type: 'artcraft:snapshot',
+                app: app,
+                filename: fname,
+                mimeType: 'image/png',
+                file: f,
+              });
+            }
+          }, 'image/png');
         }
+      } catch (_err) {
+        // Ignore
       }
     }
   });

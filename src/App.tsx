@@ -1,8 +1,8 @@
 import React from 'react';
-import { InfiniteCanvasStudio } from './components/InfiniteCanvasStudio';
+import { UnifiedStudio } from './components/UnifiedStudio';
 
 export const App: React.FC = () => {
-  return <InfiniteCanvasStudio />;
+  return <UnifiedStudio />;
 };
 
 export default App;
