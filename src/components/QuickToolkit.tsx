@@ -20,7 +20,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import type { PsEditorIncoming, PsEditorLoadMode } from '../utils/psEditorBridge';
+import type { PsEditorIncoming, PsEditorLoadMode } from './PsEditorStudio';
 import type { CanvasApplyMode, CanvasApplyPayload } from '../types/canvas';
 
 export interface QuickToolkitProps {

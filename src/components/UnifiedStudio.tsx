@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import {
   ensureRasterImageFile,
+  exportSelectionFromArtCraft,
   isArtCraftMessage,
   sendFileToArtCraft,
   setArtCraftTheme,
@@ -154,30 +155,14 @@ export const UnifiedStudio: React.FC = () => {
     return () => window.removeEventListener('pointerdown', onDown);
   }, [aiMenuOpen, projectMenuOpen]);
 
-  // Background warm-prefetch PhotoCraft WASM chunks into Service Worker cache once FigCraft is ready
+  // Pre-boot PhotoCraft silently in background right after FigCraft renders so switching to PS is instant
   useEffect(() => {
     if (!figReady || warmedRef.current) return;
     warmedRef.current = true;
-    const warm = () => {
-      const urls = [
-        './photocraft/photocraft-web-boot-a84ceaca6ab37a7e.js',
-        './photocraft/photocraft-web-boot-a84ceaca6ab37a7e_bg.wasm',
-        './photocraft/app/parts.txt',
-        './photocraft/app/photocraft-web.js',
-        './photocraft/app/photocraft-web-546203b0e836c332.part-aa',
-        './photocraft/app/photocraft-web-546203b0e836c332.part-ab',
-      ];
-      urls.forEach((u) => {
-        fetch(u, { priority: 'low' } as RequestInit).catch(() => {});
-      });
-    };
-    const ric = (window as unknown as { requestIdleCallback?: (cb: () => void) => number })
-      .requestIdleCallback;
-    if (typeof ric === 'function') {
-      ric(warm);
-    } else {
-      setTimeout(warm, 1200);
-    }
+    const timer = window.setTimeout(() => {
+      setPsMounted(true);
+    }, 600);
+    return () => window.clearTimeout(timer);
   }, [figReady]);
 
   const pushToFigCraft = useCallback(
@@ -242,6 +227,11 @@ export const UnifiedStudio: React.FC = () => {
           event.data.type === 'artcraft:exported'
         ) {
           setFigCapturedFile(event.data.file);
+          if (event.data.target === 'ps') {
+            void pushToPhotoCraft(event.data.file);
+          } else if (event.data.target === 'mockup') {
+            void pushToMockup(event.data.file);
+          }
         } else if (event.data.type === 'artcraft:error') {
           notify(event.data.message);
         }
@@ -267,7 +257,7 @@ export const UnifiedStudio: React.FC = () => {
 
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [notify, uiTheme]);
+  }, [notify, uiTheme, pushToPhotoCraft, pushToMockup]);
 
   const handleToggleTheme = () => {
     const next: CanvasUiTheme = isDark ? 'light' : 'dark';
@@ -390,7 +380,7 @@ export const UnifiedStudio: React.FC = () => {
         )}
         <iframe
           ref={figIframeRef}
-          src={`./figcraft/index.html?theme=${initialTheme}`}
+          src={`./figcraft/index.html?control&theme=${initialTheme}`}
           title="设计画布"
           className="w-full h-full border-0 block"
           allow="clipboard-read; clipboard-write"
@@ -637,9 +627,14 @@ export const UnifiedStudio: React.FC = () => {
         <button
           type="button"
           onClick={() => {
-            setPsMounted(true);
-            setWorkspace('ps');
+            if (workspace === 'figcraft' && figReady) {
+              exportSelectionFromArtCraft(figIframeRef.current, 'ps');
+            } else {
+              setPsMounted(true);
+              setWorkspace('ps');
+            }
           }}
+          title="将选中画板/图形送入 PS 编辑，或切换 PS 工作台"
           className={`h-7 px-2.5 rounded-[8px] flex items-center gap-1.5 font-medium transition ${
             workspace === 'ps'
               ? 'bg-[#0d99ff] text-white font-semibold'
@@ -647,12 +642,18 @@ export const UnifiedStudio: React.FC = () => {
           }`}
         >
           <Paintbrush className="w-3.5 h-3.5" />
-          <span>PS 精修</span>
+          <span>{workspace === 'figcraft' ? '送入 PS' : 'PS 精修'}</span>
         </button>
 
         <button
           type="button"
-          onClick={() => void pushToMockup(activeCapture)}
+          onClick={() => {
+            if (workspace === 'figcraft' && figReady && !activeCapture) {
+              exportSelectionFromArtCraft(figIframeRef.current, 'mockup');
+            } else {
+              void pushToMockup(activeCapture);
+            }
+          }}
           className={`h-7 px-2.5 rounded-[8px] flex items-center gap-1.5 font-medium transition ${
             workspace === 'mockup'
               ? 'bg-[#0d99ff] text-white font-semibold'

@@ -3,18 +3,18 @@
   var blobMap = new Map();
   var readySent = false;
 
-  // Force Chinese (zh-CN) locale so ArtCraft WASM apps load built-in Chinese UI
+  // Force zh-Hans / zh-CN locale so ArtCraft WASM apps boot with Chinese catalog
   try {
     Object.defineProperty(navigator, 'language', {
       configurable: true,
-      get: function () { return 'zh-CN'; },
+      get: function () { return 'zh-Hans'; },
     });
     Object.defineProperty(navigator, 'languages', {
       configurable: true,
-      get: function () { return ['zh-CN', 'zh', 'en']; },
+      get: function () { return ['zh-Hans', 'zh-CN', 'zh']; },
     });
   } catch (_err) {
-    // Ignore if browser locks navigator properties
+    // Ignore
   }
 
   // Sync prefers-color-scheme with host uiTheme (?theme=light|dark + postMessage)
@@ -38,7 +38,7 @@
   window.matchMedia = function (query) {
     if (typeof query === 'string' && query.indexOf('prefers-color-scheme') !== -1) {
       var wantsDark = query.indexOf('dark') !== -1;
-      var mql = {
+      return {
         media: query,
         get matches() {
           return wantsDark ? currentTheme === 'dark' : currentTheme === 'light';
@@ -62,7 +62,6 @@
         },
         dispatchEvent: function () { return true; },
       };
-      return mql;
     }
     return origMatchMedia
       ? origMatchMedia(query)
@@ -77,7 +76,7 @@
       try {
         entry.fn({ matches: entry.wantsDark ? nextTheme === 'dark' : nextTheme === 'light', media: '(prefers-color-scheme: dark)' });
       } catch (_err) {
-        // Ignore listener errors
+        // Ignore
       }
     });
   }
@@ -134,7 +133,7 @@
     return origAnchorClick.apply(this, arguments);
   };
 
-  // Intercept clipboard writes (Ctrl+C inside FigCraft / PhotoCraft) to capture frames/vectors/images
+  // Intercept clipboard writes (Ctrl+C inside FigCraft / PhotoCraft)
   if (navigator.clipboard) {
     if (typeof navigator.clipboard.write === 'function') {
       var origWrite = navigator.clipboard.write.bind(navigator.clipboard);
@@ -170,7 +169,7 @@
             }
           }
         } catch (_err) {
-          // Ignore clipboard inspection error
+          // Ignore
         }
         return origWrite(items);
       };
@@ -218,7 +217,7 @@
     var poll = setInterval(function () {
       notifyReady();
       if (readySent) clearInterval(poll);
-    }, 100);
+    }, 80);
     setTimeout(function () {
       clearInterval(poll);
       if (!readySent) {
@@ -248,6 +247,79 @@
     });
   }
 
+  async function captureFigCraftSelectionOrCanvas(target) {
+    try {
+      var api = window.figcraft;
+      if (api && typeof api.inspect === 'function') {
+        var doc = await api.inspect();
+        var sel = doc && (doc.selection || (doc.document && doc.document.selection));
+        var nodeId = Array.isArray(sel) && sel.length > 0 ? (typeof sel[0] === 'object' ? sel[0].id : sel[0]) : null;
+        if (nodeId && typeof api.captureDownloads === 'function' && typeof api.execute === 'function') {
+          api.captureDownloads(true);
+          try {
+            await api.execute('export.png', { id: nodeId, scale: 2 });
+            var saved = api.files();
+            if (Array.isArray(saved) && saved.length > 0) {
+              var last = saved[saved.length - 1];
+              var bytes = api.readFile(last.path);
+              var fname = (last.path || 'figcraft-node.png').split('/').pop() || 'figcraft-node.png';
+              var file = new File([bytes], fname, { type: 'image/png' });
+              api.captureDownloads(false);
+              postToParent({
+                type: 'artcraft:selection-captured',
+                app: app,
+                target: target || 'ps',
+                filename: fname,
+                mimeType: 'image/png',
+                file: file,
+              });
+              return;
+            }
+          } catch (_expErr) {
+            api.captureDownloads(false);
+          }
+        }
+        if (typeof api.screenshot === 'function') {
+          var shot = await api.screenshot();
+          if (shot && shot.data) {
+            var binStr = atob(shot.data);
+            var arr = new Uint8Array(binStr.length);
+            for (var i = 0; i < binStr.length; i++) arr[i] = binStr.charCodeAt(i);
+            var f = new File([arr], 'figcraft-canvas.png', { type: 'image/png' });
+            postToParent({
+              type: 'artcraft:selection-captured',
+              app: app,
+              target: target || 'ps',
+              filename: f.name,
+              mimeType: 'image/png',
+              file: f,
+            });
+            return;
+          }
+        }
+      }
+    } catch (_err) {
+      // Fall through to WebGL canvas snapshot
+    }
+    var canvas = getCanvas();
+    if (canvas && typeof canvas.toBlob === 'function') {
+      canvas.toBlob(function (blob) {
+        if (blob) {
+          var fname = app + '-canvas.png';
+          var f = new File([blob], fname, { type: 'image/png' });
+          postToParent({
+            type: 'artcraft:selection-captured',
+            app: app,
+            target: target || 'ps',
+            filename: fname,
+            mimeType: 'image/png',
+            file: f,
+          });
+        }
+      }, 'image/png');
+    }
+  }
+
   window.addEventListener('message', function (event) {
     var data = event.data;
     if (!data || typeof data !== 'object') return;
@@ -270,27 +342,8 @@
           message: err && err.message ? err.message : '导入文件失败',
         });
       }
-    } else if (data.type === 'artcraft:request-snapshot') {
-      try {
-        var canvas = getCanvas();
-        if (canvas && typeof canvas.toBlob === 'function') {
-          canvas.toBlob(function (blob) {
-            if (blob) {
-              var fname = app + '-canvas.png';
-              var f = new File([blob], fname, { type: 'image/png' });
-              postToParent({
-                type: 'artcraft:snapshot',
-                app: app,
-                filename: fname,
-                mimeType: 'image/png',
-                file: f,
-              });
-            }
-          }, 'image/png');
-        }
-      } catch (_err) {
-        // Ignore
-      }
+    } else if (data.type === 'artcraft:export-selection') {
+      void captureFigCraftSelectionOrCanvas(data.target);
     }
   });
 })();

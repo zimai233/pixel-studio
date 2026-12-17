@@ -8,6 +8,7 @@ export interface ArtCraftReadyMessage {
 export interface ArtCraftFileMessage {
   type: 'artcraft:exported' | 'artcraft:selection-captured' | 'artcraft:snapshot';
   app: ArtCraftAppKind;
+  target?: 'ps' | 'mockup' | 'matting' | 'restore';
   filename: string;
   mimeType: string;
   file: File;
@@ -79,6 +80,22 @@ export function setArtCraftTheme(
     {
       type: 'artcraft:set-theme',
       theme,
+    },
+    '*'
+  );
+  return true;
+}
+
+export function exportSelectionFromArtCraft(
+  iframe: HTMLIFrameElement | null,
+  target: 'ps' | 'mockup' | 'matting' | 'restore' = 'ps'
+): boolean {
+  const win = iframe?.contentWindow;
+  if (!win) return false;
+  win.postMessage(
+    {
+      type: 'artcraft:export-selection',
+      target,
     },
     '*'
   );
